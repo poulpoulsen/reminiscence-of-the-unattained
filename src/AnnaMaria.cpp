@@ -39,7 +39,9 @@
 //    Kanal 1-4 werden benutzt), damit alte Patches ihre Param-Indizes behalten. Ein alter
 //    Patch landet damit auf Kanal 1-4; seine Kabel an AUDIO/CV auf Kanal 1 (nur Kanal 1
 //    der Polyphonie wird gelesen, Poly-Eingaenge werden nicht mehr aufgefaechert).
-//  * Eingaenge: IN 1 ist auf IN 2-4 normalisiert (nur wenn dort nichts steckt).
+//  * Eingaenge: IN 1 ist auf IN 2-4 normalisiert (nur wenn dort nichts steckt). Im Kontextmenue
+//    abschaltbar ("Input normalling", Standard an, im Patch gespeichert); aus = ein Kanal ohne
+//    eigenes IN-Kabel ist stumm.
 //  * Globaler MODE- und DEEP-Schalter: Eine Aenderung wird auf alle vier Kanalschalter
 //    geschrieben ("global ueberschreibt"); danach sind die Kanalschalter wieder einzeln
 //    bedienbar. Beim Laden eines Patches wird nichts ueberschrieben.
@@ -430,6 +432,7 @@ struct AnnaMaria : Module {
 	bool boardRepro = false;     // Bauteilvariante: Plan eines Nachbaus (R8 10 k, VCA 10 k, Eingang x2) statt Paper
 	bool saturation = false;     // Zusatz (nicht im Paper): tanh-Saettigung hinter dem Modell, Intensitaet ueber DRIVE
 	bool vcaLinear = true;       // Modi VCA und BOTH: true = linearer Gate-Anteil (Referenzdokumentation der Hardware), false = Paper-Schaltung
+	bool normalIn1 = true;       // true (Standard) = IN 1 ist auf IN 2-4 normalisiert; false = jeder Kanal nur mit eigenem IN
 	bool velAudio = false;       // Velocity-Ziel: false = Steuerpegel (Standard, Hardware-Vorbild), true = Gleichanteil auf dem Audiosignal
 	bool bothLowpass = true;     // BOTH mit linearem Gate-Anteil: true = Lowpass-Stufe (Standard), false = Paper-Stufe von BOTH (C3 = 0, ohne Resonanz)
 	// V/OCT-Resonator: Klingdauer aus dem FEEDBACK-Wert (exponentiell 0,05 ... 3 s), nur bei Aenderung neu rechnen
@@ -495,7 +498,7 @@ struct AnnaMaria : Module {
 		for (int c = 0; c < NUM_LPG; c++) {
 			configSwitch(DEEP_PARAM + c, 0.f, 1.f, 0.f,
 			             string::f("Deep (channel %d; placeholder, no function yet)", c + 1), {"Off", "On"});
-			configInput(audioIn(c), string::f("Audio %d%s", c + 1, c > 0 ? " (normalled to 1)" : ""));
+			configInput(audioIn(c), string::f("Audio %d%s", c + 1, c > 0 ? " (normalled to 1, see menu)" : ""));
 			configInput(cvIn(c), string::f("ATT CV %d (replaces the ATT knob when patched, 0...10 V)", c + 1));
 			configInput(velCvIn(c), string::f("Velocity CV %d (replaces the velocity knob when patched, 1 V per V)", c + 1));
 			configInput(thrCvIn(c), string::f("Threshold CV %d (replaces the threshold knob when patched; 1 V per V, 0...7.5 V)", c + 1));
@@ -526,6 +529,7 @@ struct AnnaMaria : Module {
 		vcaLinear = true;
 		bothLowpass = true;
 		velAudio = false;
+		normalIn1 = true;
 		cachedSampleRate = -1.f;
 		lastModeAll = -1.f;
 		lastDeepAll = -1.f;
@@ -545,6 +549,8 @@ struct AnnaMaria : Module {
 		json_object_set_new(rootJ, "vcaLinear", json_boolean(vcaLinear));
 		json_object_set_new(rootJ, "bothLowpass", json_boolean(bothLowpass));
 		json_object_set_new(rootJ, "velAudio", json_boolean(velAudio));
+		// Fehlt der Schluessel (aeltere Patches), ist IN 1 auf IN 2-4 normalisiert.
+		json_object_set_new(rootJ, "normalIn1", json_boolean(normalIn1));
 		// 4 = Quad-LPG (4 Kanaele, VELOCITY, MODE/DEEP global); 3 = THRESHOLD 0...7,5 V, Standard 7,5 V
 		// (Layout 2: -1...9 V, Standard 4,1 V; Layout 1: OFFSET/TRIM statt THRESHOLD/DEPTH)
 		// 5 = ATT 0...10 V als Steuerpegel (CV ersetzt den Regler), Velocity als Offset (vorher 4: ATT = +-400 %)
@@ -582,6 +588,8 @@ struct AnnaMaria : Module {
 		bothLowpass = j ? json_is_true(j) : true;
 		j = json_object_get(rootJ, "velAudio");
 		velAudio = j ? json_is_true(j) : false;
+		j = json_object_get(rootJ, "normalIn1");
+		normalIn1 = j ? json_is_true(j) : true;
 		// Alte Patches (ohne paramLayout) hatten OFFSET und TRIM in den ersten beiden
 		// Reglerbloecken: in Schwelle (V) und Tiefe umrechnen. Rack hat die Params zu diesem
 		// Zeitpunkt schon geladen.
@@ -739,11 +747,14 @@ struct AnnaMaria : Module {
 
 		// Kanaele ohne OUT-Kabel nicht rechnen (spart bis zu drei Viertel der Rechenzeit); ALL braucht alle vier.
 		const bool allUsed = outputs[ALL_OUTPUT].isConnected();
+		// Normalisierung IN 1 -> IN 2-4 (Kontextmenue). Kanal 1 hat immer nur IN 1 als Quelle.
+		const bool in1Normal = normalIn1 && inputs[AUDIO_INPUT].isConnected();
 
 		for (int c = 0; c < NUM_LPG; c++) {
-			// Ohne Audioquelle (eigener IN und IN 1 leer) gibt es nichts zu hoeren: Kanal nicht rechnen,
-			// Ausgang auf 0 V. Ohne OUT-Kabel (und ohne ALL) braucht niemand das Ergebnis.
-			const bool hasSource = inputs[audioIn(c)].isConnected() || inputs[AUDIO_INPUT].isConnected();
+			// Ohne Audioquelle (eigener IN leer und keine Normalisierung von IN 1) gibt es nichts zu hoeren:
+			// Kanal nicht rechnen, Ausgang auf 0 V. Ohne OUT-Kabel (und ohne ALL) braucht niemand das Ergebnis.
+			const bool ownIn = inputs[audioIn(c)].isConnected();
+			const bool hasSource = ownIn || in1Normal;
 			if (!hasSource || (!allUsed && !outputs[outId(c)].isConnected())) {
 				chActive[c] = false;
 				if (outputs[outId(c)].isConnected()) {
@@ -754,9 +765,8 @@ struct AnnaMaria : Module {
 			}
 			AnnaMariaLpg::Params p = channelParams(c, modeOverride);
 
-			// Eingang: IN 1 ist auf IN 2-4 normalisiert, wenn dort nichts steckt. Unbelegt = 0 V.
-			Input& inA = inputs[audioIn(c)].isConnected() ? inputs[audioIn(c)] : inputs[AUDIO_INPUT];
-			float in = inA.isConnected() ? inA.getVoltage() : 0.f;
+			// Eingang: eigener IN, sonst (Normalisierung an) IN 1. hasSource stellt sicher, dass einer steckt.
+			float in = ownIn ? inputs[audioIn(c)].getVoltage() : inputs[AUDIO_INPUT].getVoltage();
 
 			Input& inC = inputs[cvIn(c)];
 			// Hardware-Vorbild: gesteckte CV ersetzt den ATT-Regler; Velocity (Regler oder gesteckte
@@ -1290,6 +1300,19 @@ struct AnnaMariaWidget : ModuleWidget {
 			addDepthSlider(sub, m, 0, NUM_LPG, "All channels (sets all four)");
 			for (int c = 0; c < NUM_LPG; c++)
 				addDepthSlider(sub, m, c, 1, string::f("Channel %d", c + 1));
+		}));
+
+		// Normalisierung IN 1 -> IN 2-4 (Standard an)
+		menu->addChild(createSubmenuItem("Input normalling", m->normalIn1 ? "IN 1 -> IN 2-4" : "Off", [m](Menu* sub) {
+			sub->addChild(createCheckMenuItem("IN 1 -> IN 2-4 (default)", "",
+				[m]() { return m->normalIn1; },
+				[m]() { m->normalIn1 = true; }));
+			sub->addChild(createCheckMenuItem("Off (each channel only from its own IN)", "",
+				[m]() { return !m->normalIn1; },
+				[m]() { m->normalIn1 = false; }));
+			sub->addChild(new MenuSeparator);
+			sub->addChild(createMenuLabel("On: an empty IN 2-4 takes the signal from IN 1."));
+			sub->addChild(createMenuLabel("Off: a channel without its own IN cable is silent."));
 		}));
 
 		menu->addChild(new MenuSeparator);

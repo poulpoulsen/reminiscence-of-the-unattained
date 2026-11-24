@@ -37,7 +37,7 @@ Each channel has two paths. The **audio path** carries the signal from IN to OUT
 **Audio path (one channel):**
 
 ```
- IN  (IN 1 is normalized to IN 2–4)
+ IN  (IN 1 is normalized to IN 2–4, switchable)
                         │
                         ▼
 ┌──────────────────────────────────────────────┐
@@ -121,7 +121,7 @@ All knobs and switches except those in the ALL column apply per channel. The ALL
 
 | Element | Range / default | Short description |
 |---|---|---|
-| IN | Audio | Input. IN 1 is normalled to IN 2–4 as long as nothing is patched there. |
+| IN | Audio | Input. IN 1 is normalled to IN 2–4 as long as nothing is patched there (can be switched off in the context menu, "Input normalling"). |
 | OUT | Audio | Channel output (mono). |
 | ATT | 0…10 V, 0 V | Control level of the gate. A patched ATT CV replaces the knob. |
 | VEL | −10…+10 V, 0 V | Velocity, DC offset on the control level. A patched velocity CV replaces the knob. |
@@ -640,7 +640,7 @@ So the "decay" is not a free parameter. It depends on where the CV falls back to
 
 **Channels and inputs.**
 
-* There are four separate, monophonic channels. Each has its own state, its own knobs and its own switches. IN 1 is normalled to IN 2–4 as long as nothing is patched there.
+* There are four separate, monophonic channels. Each has its own state, its own knobs and its own switches. IN 1 is normalled to IN 2–4 as long as nothing is patched there. An empty IN 2–4 then processes the signal from IN 1 with the controls of its own channel. With "Input normalling" set to "Off" in the context menu, a channel without its own IN cable is silent.
 * Each channel has its own V/OCT input. The WET CV input in the ALL column is polyphonic: Channels 1–4 of the cable control LPG 1–4.
 * A channel without an audio source (neither its own IN nor IN 1) is not computed; its output sits at 0 V. A channel without an OUT cable is skipped as long as ALL is not patched. This saves up to three quarters of the CPU time. When reactivated, the channel starts in the settled state, so the vactrol does not have to settle.
 
@@ -659,6 +659,7 @@ The knobs are on the panel. The context menu contains DEPTH and the model settin
 | Entry | Options (default in bold) | Effect |
 |---|---|---|
 | Depth | Slider "All channels" and one each for channels 1–4 (default 100 %) | How deeply the gate closes below the threshold (section 3) |
+| Input normalling | **IN 1 -> IN 2-4** / Off | On: an empty IN 2–4 takes the signal from IN 1. Off: a channel without its own IN cable is silent (section 9). |
 | Resonance | **Normalized** / Circuit-accurate | Section 6 |
 | Vactrol response | **Reference** / State-based / Conductance | Section 8 |
 | NL solver | Reference / **Corrected** | Section 11 (model limits) |
@@ -669,7 +670,7 @@ The knobs are on the panel. The context menu contains DEPTH and the model settin
 | Saturation | **Off** / On | Add-on, not in the Paper model (section 7a) |
 | Oversampling | **Off** / 2x | 2× oversampling of the audio path. It doubles the CPU time and can reduce aliasing caused by the nonlinearity (to be checked in the listening test). |
 
-The settings are saved in the patch. Older patches without the keys for Gate response, BOTH filter stage and Velocity target load with the default values (Linear, Lowpass, Control level).
+The settings are saved in the patch. Older patches without the keys for Gate response, BOTH filter stage, Velocity target and Input normalling load with the default values (Linear, Lowpass, Control level, IN 1 -> IN 2-4).
 
 ## 11. Model limits and peculiarities of the reference
 
@@ -768,3 +769,4 @@ My decisions, in chronological order:
 * **DRY and direct path (2026-10-29).** New global knob DRY (gain `k²`, default 30 %) for the direct signal in resonator operation. The direct signal additionally passes through a fixed high-pass (0.5 × pitch, at least 150 Hz) and a low-pass (4 kHz), first order each, without controls. The occasion was the deep "plop" that a unipolar needle pulse produces in the direct path through the open gate. The resonator is still fed from the unfiltered input.
 * **Resonator output (2026-10-29).** The output now has zeros at 0 Hz and at the Nyquist frequency; the peak gain stays the same.
 * **Panel (2026-10-29).** In the ALL column, DRY and WET sit side by side in one row, with WET CV below.
+* **Normalling switchable (2026-11-24).** After pulling an input cable, its output kept carrying a signal, because the channel then received IN 1. That is the normalling as decided, but I want to be able to choose. The context menu "Input normalling" offers "IN 1 -> IN 2-4" (default, previous behavior) and "Off" (each channel only from its own IN). The setting is saved in the patch.

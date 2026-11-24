@@ -23,7 +23,8 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   C/D, E/F, G/H) with rate/time mode and auto-pulse, optional DC blocker.
 - **Anna-Maria** – quad low-pass gate with Lowpass/Both/VCA modes, vactrol-style
   response, threshold/depth, feedback resonance, tuned V/Oct resonator, wet/dry,
-  optional saturation, circuit variant selectable in the context menu.
+  optional saturation, circuit variant selectable in the context menu; IN 1 is
+  normalled to IN 2–4 (can be switched off in the context menu).
 - **Ritornello** – loop expander for Sofonisba and Lucia. Loop begin/end
   markers per stage via gate inputs, pass counter (1 V = 2 passes, up to 10),
   nested loops, EXIT trigger, DONE trigger when the overall loop is finished,

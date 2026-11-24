@@ -37,7 +37,7 @@ Jeder Kanal hat zwei Wege. Der **Audiopfad** führt das Signal von IN nach OUT. 
 **Audiopfad (ein Kanal):**
 
 ```
- IN  (IN 1 ist auf IN 2–4 normalisiert)
+ IN  (IN 1 ist auf IN 2–4 normalisiert, abschaltbar)
                         │
                         ▼
 ┌──────────────────────────────────────────────┐
@@ -121,7 +121,7 @@ Alle Regler und Schalter außer denen in der Spalte ALL gelten pro Kanal. Die Sp
 
 | Element | Bereich / Standard | Kurzwirkung |
 |---|---|---|
-| IN | Audio | Eingang. IN 1 ist auf IN 2–4 normalisiert, solange dort nichts steckt. |
+| IN | Audio | Eingang. IN 1 ist auf IN 2–4 normalisiert, solange dort nichts steckt (abschaltbar im Kontextmenü, „Input normalling“). |
 | OUT | Audio | Kanalausgang (mono). |
 | ATT | 0…10 V, 0 V | Steuerpegel des Gate. Eine gesteckte ATT-CV ersetzt den Regler. |
 | VEL | −10…+10 V, 0 V | Velocity, Gleichanteil auf dem Steuerpegel. Eine gesteckte Velocity-CV ersetzt den Regler. |
@@ -640,7 +640,7 @@ Der „Decay“ ist also kein freier Parameter. Er hängt davon ab, wohin die CV
 
 **Kanäle und Eingänge.**
 
-* Es gibt vier getrennte, monophone Kanäle. Jeder hat einen eigenen Zustand, eigene Regler und eigene Schalter. IN 1 ist auf IN 2–4 normalisiert, solange dort nichts steckt.
+* Es gibt vier getrennte, monophone Kanäle. Jeder hat einen eigenen Zustand, eigene Regler und eigene Schalter. IN 1 ist auf IN 2–4 normalisiert, solange dort nichts steckt. Ein leerer IN 2–4 bearbeitet dann das Signal von IN 1 mit den Reglern seines eigenen Kanals. Ist „Input normalling“ im Kontextmenü auf „Off“, ist ein Kanal ohne eigenes IN-Kabel stumm.
 * Jeder Kanal hat einen eigenen V/OCT-Eingang. Der Eingang WET CV in der Spalte ALL ist polyphon: Kanal 1–4 des Kabels steuern LPG 1–4.
 * Ein Kanal ohne Audioquelle (weder eigener IN noch IN 1) wird nicht gerechnet, sein Ausgang liegt auf 0 V. Ein Kanal ohne OUT-Kabel wird übersprungen, solange ALL nicht belegt ist. Das spart bis zu drei Viertel der Rechenzeit. Beim Reaktivieren startet der Kanal im eingeschwungenen Zustand, das Vactrol schwingt also nicht ein.
 
@@ -658,6 +658,7 @@ Die Regler liegen auf dem Panel. Das Kontextmenü enthält DEPTH und die Modell-
 | Eintrag | Optionen (Standard fett) | Wirkung |
 |---|---|---|
 | Depth | Schieber „All channels“ und je Kanal 1–4 (Standard 100 %) | Wie tief das Gate unter der Schwelle schließt (Abschnitt 3) |
+| Input normalling | **IN 1 -> IN 2-4** / Off | An: Ein leerer IN 2–4 bekommt das Signal von IN 1. Aus: Ein Kanal ohne eigenes IN-Kabel ist stumm (Abschnitt 9). |
 | Resonance | **Normalized** / Circuit-accurate | Abschnitt 6 |
 | Vactrol response | **Reference** / State-based / Conductance | Abschnitt 8 |
 | NL solver | Reference / **Corrected** | Abschnitt 11 (Modellgrenzen) |
@@ -668,7 +669,7 @@ Die Regler liegen auf dem Panel. Das Kontextmenü enthält DEPTH und die Modell-
 | Saturation | **Off** / On | Zusatz, nicht im Paper-Modell (Abschnitt 7a) |
 | Oversampling | **Off** / 2x | 2× Oversampling des Audiopfads. Es verdoppelt die Rechenzeit und kann Aliasing durch die Nichtlinearität verringern (im Hörtest zu prüfen). |
 
-Die Einstellungen werden im Patch gespeichert. Ältere Patches ohne die Schlüssel für Gate response, BOTH filter stage und Velocity target laden mit den Standardwerten (Linear, Lowpass, Control level).
+Die Einstellungen werden im Patch gespeichert. Ältere Patches ohne die Schlüssel für Gate response, BOTH filter stage, Velocity target und Input normalling laden mit den Standardwerten (Linear, Lowpass, Control level, IN 1 -> IN 2-4).
 
 ## 11. Modellgrenzen und Auffälligkeiten der Referenz
 
@@ -767,3 +768,4 @@ Meine Entscheidungen, in chronologischer Reihenfolge:
 * **DRY und Direktpfad (2026-10-29).** Neuer globaler Regler DRY (Verstärkung `k²`, Standard 30 %) für das Direktsignal im Resonatorbetrieb. Das Direktsignal läuft zusätzlich durch einen festen Hochpass (0,5 × Tonhöhe, mindestens 150 Hz) und einen Tiefpass (4 kHz), jeweils 1. Ordnung, ohne Regler. Anlass war der tiefe „Plopp“, den ein unipolarer Nadelimpuls im Direktpfad durch das offene Gate erzeugt. Der Resonator wird weiter vom ungefilterten Eingang gespeist.
 * **Resonatorausgang (2026-10-29).** Der Ausgang hat jetzt Nullstellen bei 0 Hz und bei der Nyquist-Frequenz, die Spitzenverstärkung bleibt gleich.
 * **Panel (2026-10-29).** In der Spalte ALL stehen DRY und WET nebeneinander in einer Reihe, WET CV darunter.
+* **Normalisierung abschaltbar (2026-11-24).** Beim Abziehen eines Eingangs lief an seinem Ausgang weiter ein Signal, weil der Kanal dann IN 1 bekam. Das ist die beschlossene Normalisierung, aber ich will sie wählen können. Das Kontextmenü „Input normalling“ bietet „IN 1 -> IN 2-4“ (Standard, bisheriges Verhalten) und „Off“ (jeder Kanal nur mit eigenem IN). Die Einstellung wird im Patch gespeichert.
