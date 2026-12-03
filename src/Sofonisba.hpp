@@ -821,6 +821,24 @@ struct Afg {
 	bool advanceModeActive = false;
 	float elapsed = 0.f;
 
+	// Rampenuhr fuer MOD_SLOPED (Session "Strobe + Slope", 2026-12-02):
+	// eigene Zeitbasis NUR fuer den Spannungsverlauf, getrennt von elapsed.
+	// elapsed bleibt die Verweilzeit der Stage (Weiterschalten, TOUT/
+	// Reference, Ratchet) und pausiert wie bisher bei gestoppter Section,
+	// Stop/Sustain/Enable. slopeElapsed laeuft dagegen IMMER weiter
+	// (gecappt auf stageTime), damit eine Slope-Rampe auch dann zum
+	// Zielwert gleitet, wenn die Stage per Strobe/Reset/Recall bei
+	// gestoppter Section angesprungen wurde oder eine Halte-Stage ist.
+	// Vorher fror der Ausgang in diesen Faellen auf voltageFrom ein (phase
+	// blieb 0) - derselbe Fehler, den die Community-Firmware des Vorbilds
+	// fuer "slope when strobing" behoben hat (Suzanne-Ciani-String-Patch).
+	// Hochgezaehlt ganz oben in process(), VOR jedem moeglichen
+	// advanceStage(); zurueckgesetzt in advanceStage()/jumpToStage(). In
+	// allen Faellen, in denen elapsed ungebremst laeuft (freier Lauf,
+	// Advance, Continuous), ist slopeElapsed Sample fuer Sample gleich
+	// elapsed - dort aendert sich am Ausgang nichts.
+	float slopeElapsed = 0.f;
+
 	// Slew-Zustand: voltageOut ist der zuletzt ausgegebene Wert; voltageFrom
 	// ist der Startwert der aktuellen Stage (Ausgangspunkt der Rampe, falls
 	// MOD_SLOPED gesetzt ist). Ohne MOD_SLOPED springt voltageOut sofort auf
@@ -1190,6 +1208,7 @@ struct Afg {
 		voltageFrom = voltageOut;
 		currentStage = rack::clamp(stage, 0, NUM_STAGES - 1);
 		elapsed = 0.f;
+		slopeElapsed = 0.f;
 		// MOD_MUTE unterdrueckt jetzt auch APOUT (Kinovice-Entscheidung:
 		// sonst muesste man P1 UND P2 einzeln deaktivieren, um eine Stage
 		// wirklich komplett stumm zu bekommen) - allPulseGen feuert sonst
@@ -1225,14 +1244,17 @@ struct Afg {
 	//          (Manual/MARF-Book: "sweeps through stages ... stops the
 	//          internal clock").
 	//   Strobe: einmaliger Sprung auf die aktuelle Adresse, danach laeuft
-	//          der normale Zeitablauf/Slew wieder wie gewohnt weiter.
+	//          der normale Zeitablauf/Slew wieder wie gewohnt weiter. Eine
+	//          Slope-Rampe gleitet dabei auch bei gestoppter Section bzw.
+	//          auf einer Stop-Stage zum Zielwert (eigene Rampenuhr
+	//          slopeElapsed, Session "Strobe + Slope").
 	// frozen (Session "Continuous Freeze", siehe STAGE_ADDR_FREEZE_POLY_INPUT
 	// in Marf248TriggerExpander.hpp): nur im continuous-Zweig relevant. Haelt
 	// currentStage fest, indem der jumpToStage()-Aufruf bei geaendertem addr
 	// unterdrueckt wird - die eingehende Adress-CV (Phasor o.ae.) wird also
 	// weiterhin ausgewertet (addr aendert sich normal), aber ignoriert,
-	// solange frozen true ist. elapsed laeuft in process() unabhaengig davon
-	// weiter (siehe dortiger continuousActive-Block) - eine zum Zeitpunkt des
+	// solange frozen true ist. elapsed und die Rampenuhr slopeElapsed laufen
+	// in process() unabhaengig davon weiter - eine zum Zeitpunkt des
 	// Einfrierens bereits laufende Slope-Rampe zur zuletzt adressierten Stage
 	// laeuft also sauber zu Ende, statt hart auf dem aktuellen Wert
 	// abzubrechen (Kinovice-Entscheidung, analog zur bestehenden
@@ -1515,6 +1537,7 @@ struct Afg {
 		bool sameStageReentry = (next == currentStage);
 		currentStage = next;
 		elapsed = 0.f;
+		slopeElapsed = 0.f;
 		// MOD_MUTE unterdrueckt jetzt auch APOUT, siehe identischer Kommentar
 		// in jumpToStage() oben.
 		if (!(stageModifier[currentStage] & MOD_MUTE)) {
@@ -1578,6 +1601,14 @@ struct Afg {
 	             float* outEos,
 	             float* outLoopExit, float* outLoopRest,
 	             float* outLoopDone) {
+		// Rampenuhr (siehe slopeElapsed-Kommentar oben): laeuft unabhaengig
+		// von Run/Stop/Sustain/Enable weiter. Bewusst VOR allen Zweigen, die
+		// advanceStage() aufrufen koennen - ein Stage-Wechsel in diesem
+		// Sample setzt sie dort wieder auf 0, genau wie elapsed.
+		{
+			float tSlope = stageTime[currentStage];
+			slopeElapsed = (tSlope > 0.f) ? std::min(slopeElapsed + sampleTime, tSlope) : 0.f;
+		}
 		// Konfiguration fuer die Loop-Schleifen (nur innerhalb dieses Aufrufs
 		// dereferenziert).
 		loopFlags = stageLoopFlags;
@@ -1947,7 +1978,11 @@ struct Afg {
 			target = cachedQuantTargetOut;
 		}
 		if (stageModifier[currentStage] & MOD_SLOPED) {
-			float shaped = applySlewCurve(phase, stageModifier[currentStage], stageCurvePower[currentStage]);
+			// Rampen-Phase aus slopeElapsed statt aus elapsed (siehe
+			// Member-Kommentar): die Rampe laeuft auch bei gestoppter
+			// Section und auf Stop/Sustain/Enable-Stages zum Zielwert.
+			float slopePhase = t > 0.f ? rack::clamp(slopeElapsed / t, 0.f, 1.f) : 0.f;
+			float shaped = applySlewCurve(slopePhase, stageModifier[currentStage], stageCurvePower[currentStage]);
 			voltageOut = voltageFrom + (target - voltageFrom) * shaped;
 			if (stageModifier[currentStage] & MOD_QUANT_GLIDE) {
 				// Quantized Glide: snappt jeden Sample-Wert waehrend des

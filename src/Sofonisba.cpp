@@ -40,6 +40,9 @@ static std::string normalizeDecimalComma(std::string s) {
 struct StageVoltageQuantity : ParamQuantity {
 	int stageIndex = 0;
 	std::string getDisplayValueString() override;
+	// Fuellhoehe fuer den Slider-Hintergrund bei gepatchter VOLT EXT CH-CV,
+	// siehe Definition nach struct Marf248.
+	float getExtCvLevel();
 	// Notennamen-Eingabe (Kinovice-Bugreport "Slider nehmen keine
 	// Notenbezeichnungen an") wird IMMER akzeptiert, unabhaengig vom
 	// Quantize-Zustand der Stage (MOD_QUANT_OCT beeinflusst nur die
@@ -470,6 +473,16 @@ struct Marf248 : Module, Marf248Host {
 	// der Berechnungsstelle in process()).
 	int voltExtChannelOverride[NUM_STAGES];
 	int timeExtChannelOverride[NUM_STAGES];
+	// Anzeige-Zustand der VOLT EXT CH-CV (Amilcare) pro Stage, nur fuer die
+	// GUI (Voltage-Slider-Tooltip + Hintergrundfuellung): -1 = kein Kabel
+	// gepatcht (Slider/Tooltip wie bisher), 0 = Intern, 1-4 = Ext A-D.
+	// Noetig, weil voltExtChannelOverride[i] == -1 sowohl "kein Kabel" als
+	// auch "CV in der Intern-Zone" bedeutet. voltExtCvLevel[i] haelt die
+	// geklemmte CV (0-10V) fuer die Fuellhoehe im Slider. Beide werden nur
+	// im Engine-Thread geschrieben (dekimierter Override-Tick), die GUI
+	// liest nur.
+	int voltExtCvZone[NUM_STAGES];
+	float voltExtCvLevel[NUM_STAGES];
 	int stageRatchetCount[NUM_STAGES];
 	float stageRatchetOffset[NUM_STAGES];
 
@@ -758,6 +771,8 @@ struct Marf248 : Module, Marf248Host {
 			// da die Arrays jetzt zwischen den Samples persistieren.
 			voltExtChannelOverride[i] = -1;
 			timeExtChannelOverride[i] = -1;
+			voltExtCvZone[i] = -1;
+			voltExtCvLevel[i] = 0.f;
 			stageRatchetCount[i] = 0;
 			stageRatchetOffset[i] = 0.f;
 		}
@@ -1567,6 +1582,8 @@ struct Marf248 : Module, Marf248Host {
 				if (voltExtChConn) {
 					float v = rack::clamp(voltExtChIn->getPolyVoltage(i), 0.f, 10.f);
 					int zone = (int) rack::clamp(v / 2.f, 0.f, 4.f);
+					voltExtCvZone[i] = zone;
+					voltExtCvLevel[i] = v;
 					if (zone == 0) {
 						stageModifier[i] &= ~MOD_VOLT_EXT;
 						voltExtChannelOverride[i] = -1;
@@ -1584,6 +1601,7 @@ struct Marf248 : Module, Marf248Host {
 					// zuletzt per Klick gesetzten Zustand, exakt wie vorher
 					// (siehe Kommentar an urspruenglicher Stelle).
 					voltExtChannelOverride[i] = -1;
+					voltExtCvZone[i] = -1;
 				}
 				if (timeExtChConn) {
 					float v = rack::clamp(timeExtChIn->getPolyVoltage(i), 0.f, 10.f);
@@ -2748,6 +2766,23 @@ struct Marf248 : Module, Marf248Host {
 // dessen Member (stageModifier) zugegriffen werden.
 std::string StageVoltageQuantity::getDisplayValueString() {
 	Marf248* m = dynamic_cast<Marf248*>(module);
+	// VOLT EXT CH-CV auf Amilcare gepatcht: die CV bestimmt Quelle und
+	// Kanal, nicht die Sliderposition - also auch genau das anzeigen.
+	// In der Intern-Zone ist der Slider wieder Pegel, daher "Int" plus
+	// der normale Wert (Volt bzw. Notenname bei Quantize).
+	if (m) {
+		int zone = m->voltExtCvZone[stageIndex];
+		if (zone >= 1 && zone <= 4) {
+			static const char* channels[4] = {"Ext A", "Ext B", "Ext C", "Ext D"};
+			return string::f("%s (CV)", channels[zone - 1]);
+		}
+		if (zone == 0) {
+			std::string v = (m->stageModifier[stageIndex] & MOD_QUANT_OCT)
+				? voltageToNoteName(getValue())
+				: ParamQuantity::getDisplayValueString();
+			return "Int (CV) " + v;
+		}
+	}
 	if (m && (m->stageModifier[stageIndex] & MOD_VOLT_EXT)) {
 		// Im External-Modus ist der Sliderwert keine Spannung mehr, sondern
 		// eine Kanalwahl (A-D) - Notenname/Volt-Anzeige waere hier irrefuehrend.
@@ -2759,6 +2794,18 @@ std::string StageVoltageQuantity::getDisplayValueString() {
 		return voltageToNoteName(getValue());
 	}
 	return ParamQuantity::getDisplayValueString();
+}
+
+// Fuellhoehe fuer den Voltage-Slider-Hintergrund: bei gepatchter VOLT EXT
+// CH-CV (Amilcare) die anliegende Spannung 0-10V, sonst -1 (= keine
+// Fuellung). Der Slider selbst bewegt sich dabei nicht - die CV aendert
+// nur die Quelle, nicht den Param-Wert.
+float StageVoltageQuantity::getExtCvLevel() {
+	Marf248* m = dynamic_cast<Marf248*>(module);
+	if (!m || m->voltExtCvZone[stageIndex] < 0) {
+		return -1.f;
+	}
+	return m->voltExtCvLevel[stageIndex];
 }
 
 // Loest die normalisierte 0..1-Position des Time-Reglers gegen den aktuell
@@ -3358,6 +3405,27 @@ struct StageSlider : ParamWidget {
 		nvgStrokeColor(args.vg, nvgRGBA(90, 90, 100, 200));
 		nvgStrokeWidth(args.vg, 1.f);
 		nvgStroke(args.vg);
+
+		// VOLT EXT CH-CV (Amilcare) gepatcht: Gehaeuse-Hintergrund von unten
+		// bis zur Hoehe der anliegenden CV (0-10V auf denselben Weg wie der
+		// Griff) blau einfaerben - Blau = Kanal-/Zustandswahl laut Farbschema.
+		// Der Griff bleibt stehen (kein Param-Schreiben aus der Engine), die
+		// gewaehlte Quelle steht zusaetzlich im Tooltip. Halbtransparent,
+		// damit Nut, Amber-Fuellung und Griffziffer lesbar bleiben.
+		StageVoltageQuantity* vq = dynamic_cast<StageVoltageQuantity*>(pq);
+		if (vq) {
+			float cv = vq->getExtCvLevel();
+			if (cv >= 0.f) {
+				float cvY = railBottom - math::clamp(cv / 10.f, 0.f, 1.f) * travelPx;
+				float bottom = box.size.y - 1.5f;
+				if (cvY < bottom) {
+					nvgBeginPath(args.vg);
+					nvgRoundedRect(args.vg, 1.5f, cvY, w - 3.f, bottom - cvY, 1.5f);
+					nvgFillColor(args.vg, nvgRGBA(110, 175, 255, 130));
+					nvgFill(args.vg);
+				}
+			}
+		}
 
 		// Nut (dunkel).
 		nvgBeginPath(args.vg);
