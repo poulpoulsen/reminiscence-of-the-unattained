@@ -23,10 +23,11 @@ static constexpr double PI_D = 3.14159265358979323846;
 // Mindest-Rate, mit der die Phasennetzwerke laufen sollen
 static constexpr float MIN_INTERNAL_RATE = 88000.f;
 
-// Oversampling-Faktor, den das Modul für eine Host-Rate wählen soll
+// Oversampling-Faktor fuer eine Host-Rate: 2 unterhalb von 88 kHz, sonst 1.
+// (Mehr als 2-fach wird nicht unterstuetzt; Host-Raten unter 44,1 kHz
+// laufen ebenfalls mit 2-fach, die Genauigkeit nimmt dort leicht ab.)
 inline int internalOversampling(float hostRate) {
-	int n = (int) std::ceil(MIN_INTERNAL_RATE / hostRate - 1e-3f);
-	return n < 1 ? 1 : n;
+	return (hostRate < MIN_INTERNAL_RATE) ? 2 : 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,20 +182,112 @@ struct DcBlock1 {
 	}
 };
 
-// Vactrol-Näherung: asymmetrischer Tiefpass (schnell an, langsam aus).
-// Platzhalter – soll später durch das Vactrol-Modell aus Anna-Maria ersetzt
-// werden, sobald dessen Code vorliegt.
+// Vactrol-Naeherung fuer den Ausgang VAR: Trapezintegration mit
+// richtungsabhaengiger Zeitkonstante wie in AnnaMariaLpg.hpp (dort
+// trise = 2,4 ms, tfall = 50 ms, Richtung nach Zustand). Angewendet auf den
+// normierten Leitwert 0..1, nicht auf den Widerstand: die genaue Schaltung
+// um die beiden Vactrols ist aus dem Plan nicht sicher abzuleiten (Annahme).
 struct VactrolLag {
-	float coefOn = 0.f, coefOff = 0.f;
-	float g = 0.f;
-	void setTimes(float onSec, float offSec, float fs) {
-		coefOn = 1.f - std::exp(-1.f / (onSec * fs));
-		coefOff = 1.f - std::exp(-1.f / (offSec * fs));
-	}
+	static constexpr float T_RISE = 0.0024f;
+	static constexpr float T_FALL = 0.050f;
+	float fs = 44100.f;
+	float x1 = 0.f, g = 0.f;
+	bool valid = false;
+	void setSampleRate(float rate) { fs = rate; }
 	float process(float target) {
-		float c = (target > g) ? coefOn : coefOff;
-		g += c * (target - g);
+		if (!valid) { x1 = target; g = target; valid = true; return g; }
+		// (Kopie in lokale Variable: in C++11 darf eine static constexpr nicht als
+		// lvalue im ?:-Operator stehen, sonst fehlt beim Linken die Definition)
+		const float tRise = T_RISE, tFall = T_FALL;
+		float t = (target > g) ? tRise : tFall;
+		float k1 = 1.f / (1.f + 2.f * fs * t);
+		float k2 = k1 * (2.f * fs * t - 1.f);
+		g = k1 * (target + x1) + k2 * g;
+		x1 = target;
 		return g;
+	}
+};
+
+// ---------------------------------------------------------------------------
+// Halbband-FIR fuer 2-fach Oversampling (47 Taps, Kaiser beta = 6):
+// flach bis 18 kHz (Abweichung < 0,01 dB bei 44,1 kHz), Spiegelfrequenzen
+// ab 26 kHz um mindestens 62 dB gedaempft. Polyphasen-Form: jeder zweite
+// Koeffizient ist 0, daher 24 Multiplikationen pro Basis-Sample und Richtung.
+// ---------------------------------------------------------------------------
+struct HalfbandCoefs {
+	static const int L = 47;
+	static const int C = 23;        // Mitte (ungerade, wichtig fuer die Polyphasen-Zerlegung)
+	static const int NE = 24;       // Anzahl gerader Koeffizienten h[0], h[2], ... h[46]
+	float even[NE];                 // h[2k]
+	float center;                   // h[C]
+
+	static double besselI0(double x) {
+		double sum = 1.0, term = 1.0;
+		for (int k = 1; k < 30; k++) {
+			term *= (x / (2.0 * k)) * (x / (2.0 * k));
+			sum += term;
+		}
+		return sum;
+	}
+
+	HalfbandCoefs() {
+		const double beta = 6.0;
+		double h[L];
+		double total = 0.0;
+		for (int n = 0; n < L; n++) {
+			double t = n - C;
+			double sinc = (t == 0.0) ? 1.0 : std::sin(0.5 * PI_D * t) / (0.5 * PI_D * t);
+			double r = 2.0 * n / (L - 1) - 1.0;
+			double w = besselI0(beta * std::sqrt(1.0 - r * r)) / besselI0(beta);
+			h[n] = 0.5 * sinc * w;
+			total += h[n];
+		}
+		for (int n = 0; n < L; n++) h[n] /= total;   // Gleichspannungsverstaerkung 1
+		for (int k = 0; k < NE; k++) even[k] = (float) h[2 * k];
+		center = (float) h[C];
+	}
+
+	static const HalfbandCoefs& get() {
+		static const HalfbandCoefs c;
+		return c;
+	}
+};
+
+// Hochtasten 1 -> 2 Samples
+struct Upsampler2 {
+	float hist[HalfbandCoefs::NE] = {};   // x[n], x[n-1], ...
+	int pos = 0;
+	void reset() { for (float& v : hist) v = 0.f; pos = 0; }
+	void process(float x, float& out0, float& out1) {
+		const HalfbandCoefs& c = HalfbandCoefs::get();
+		const int N = HalfbandCoefs::NE;
+		pos = (pos + N - 1) % N;
+		hist[pos] = x;
+		float acc = 0.f;
+		for (int k = 0; k < N; k++) acc += c.even[k] * hist[(pos + k) % N];
+		out0 = 2.f * acc;
+		// ungerade Phase: nur der Mittel-Koeffizient, Verzoegerung (C-1)/2 = 11
+		out1 = 2.f * c.center * hist[(pos + (HalfbandCoefs::C - 1) / 2) % N];
+	}
+};
+
+// Heruntertasten 2 -> 1 Sample
+struct Decimator2 {
+	float histE[HalfbandCoefs::NE] = {};  // gerade Samples v[2n], v[2n-2], ...
+	float histO[HalfbandCoefs::NE] = {};  // ungerade Samples v[2n+1], ...
+	int pos = 0;
+	void reset() { for (int i = 0; i < HalfbandCoefs::NE; i++) histE[i] = histO[i] = 0.f; pos = 0; }
+	float process(float in0, float in1) {
+		const HalfbandCoefs& c = HalfbandCoefs::get();
+		const int N = HalfbandCoefs::NE;
+		pos = (pos + N - 1) % N;
+		histE[pos] = in0;
+		histO[pos] = in1;
+		float acc = 0.f;
+		for (int k = 0; k < N; k++) acc += c.even[k] * histE[(pos + k) % N];
+		// ungerade Phase: v[2n-23] = ungerades Sample von vor 12 Basis-Samples
+		acc += c.center * histO[(pos + (HalfbandCoefs::C + 1) / 2) % N];
+		return acc;
 	}
 };
 
@@ -214,7 +307,7 @@ struct FsInput {
 
 struct FsOutput {
 	float sum = 0.f, diff = 0.f, refOut = 0.f;
-	float refFreq = 0.f;      // aktuelle Oszillatorfrequenz [Hz] (für Tests/Anzeige)
+	float refFreq = 0.f;      // aktuelle Oszillatorfrequenz [Hz] (fuer Tests/Anzeige)
 };
 
 struct BmInput {
@@ -230,6 +323,9 @@ struct BmOutput {
 	float ring = 0.f, var = 0.f;
 };
 
+// Frequenzschieber eines Kanals auf der INTERNEN Rate (ein Aufruf = ein
+// internes Sample). Der Balanced Modulator laeuft auf der Basisrate, siehe
+// AsdrubaleVoice.
 struct AsdrubaleCore {
 	// Skalierungen (Konzept, Abschnitt 1 + 4)
 	static constexpr float F_MIN = 1.f;           // Hz
@@ -243,14 +339,12 @@ struct AsdrubaleCore {
 	float fs = 88200.f;
 	PhaseMode mode = PHASE_ANALOG;
 	bool throughZero = false;
-	bool bmNormalled = true;
 
 	DomePair sigDome, refDome;
 	DcBlock1 sigHp, refHp, fmHp;
-	float phase = 0.f;            // Oszillatorphase 0..1
-	float tzError = 0.f;          // Phasenfehler für Through-Zero-Quadratur
+	double phase = 0.0;           // Oszillatorphase 0..1 (double: kein Drift bei 1 Hz)
+	float tzError = 0.f;          // Phasenfehler fuer Through-Zero-Quadratur
 	int tzCounter = 0;
-	VactrolLag vacRing, vacDry;   // zwei gegenläufige Vactrols
 
 	void setSampleRate(float rate) {
 		fs = rate;
@@ -259,9 +353,6 @@ struct AsdrubaleCore {
 		sigHp.setCutoff(IN_HP_HZ, fs);
 		refHp.setCutoff(IN_HP_HZ, fs);
 		fmHp.setCutoff(FM_HP_HZ, fs);
-		// VTL-Typ: ca. 2,5 ms an, ca. 35 ms aus (Datenblattgrößenordnung)
-		vacRing.setTimes(0.0025f, 0.035f, fs);
-		vacDry.setTimes(0.0025f, 0.035f, fs);
 	}
 
 	void setPhaseMode(PhaseMode m) {
@@ -283,14 +374,13 @@ struct AsdrubaleCore {
 		return f;
 	}
 
-	// Ein Sample beider Sektionen. Der Oszillator gehört zum Frequenzschieber,
-	// der Balanced Modulator nutzt ihn bei leerem BM REF (Weg A).
-	void process(const FsInput& fi, FsOutput& fo, const BmInput& bi, BmOutput& bo) {
+	void process(const FsInput& fi, FsOutput& fo) {
 		// --- Oszillator ---
 		float f = oscFrequency(fi);
-		phase += f / fs;
+		phase += (double) f / fs;
 		phase -= std::floor(phase);
-		float s = LEVEL * std::sin(TWO_PI_F * phase);
+		float th = (float)(2.0 * PI_D * phase);
+		float s = LEVEL * std::sin(th);
 		fo.refOut = s;
 		fo.refFreq = f;
 
@@ -303,34 +393,86 @@ struct AsdrubaleCore {
 			refDome.process(refHp.process(fi.refExt), iR, qR);
 		}
 		else if (!throughZero) {
-			// wie Original: interner Sinus läuft durch das eigene Dome-Netzwerk
+			// wie Original: interner Sinus laeuft durch das eigene Dome-Netzwerk
 			refDome.process(s, iR, qR);
 		}
 		else {
 			// Through-Zero: Quadratur direkt aus der Phase, damit sich die
-			// Richtung bei negativer Frequenz umkehrt. Der stationäre
-			// Phasenfehler d des gewählten Netzwerks wird nachgebildet:
-			// stationär gilt I = cos(th + phB), Q = sin(th + phB - d).
+			// Richtung bei negativer Frequenz umkehrt. Der stationaere
+			// Phasenfehler d des gewaehlten Netzwerks wird nachgebildet:
+			// stationaer gilt I = cos(th + phB), Q = sin(th + phB - d).
 			if (tzCounter-- <= 0) {
 				tzCounter = 32;
 				tzError = domePhaseError(mode, f);
 			}
-			float th = TWO_PI_F * phase;
 			iR = LEVEL * std::cos(th);
 			qR = LEVEL * std::sin(th - tzError);
 		}
 		fo.sum = (iS * iR - qS * qR) / LEVEL;
 		fo.diff = (iS * iR + qS * qR) / LEVEL;
+	}
+};
 
-		// --- Balanced Modulator ---
-		float ref = bi.refPatched ? bi.refExt : (bmNormalled ? s : 0.f);
-		bo.ring = bi.sig * ref / LEVEL;
+// Balanced Modulator eines Kanals auf der Basisrate (keine Phasennetzwerke,
+// kein Oversampling noetig).
+struct BalancedMod {
+	bool normalled = true;      // BM REF leer -> interner Oszillator (Weg A)
+	VactrolLag vacRing, vacDry; // zwei gegenlaeufige Vactrols
+
+	void setSampleRate(float rate) {
+		vacRing.setSampleRate(rate);
+		vacDry.setSampleRate(rate);
+	}
+
+	void process(const BmInput& bi, float internalRef, BmOutput& bo) {
+		float ref = bi.refPatched ? bi.refExt : (normalled ? internalRef : 0.f);
+		bo.ring = bi.sig * ref / AsdrubaleCore::LEVEL;
 		float m = bi.amount + bi.ctrlV * bi.ctrlAtt / 10.f;
 		if (m < 0.f) m = 0.f;
 		if (m > 1.f) m = 1.f;
 		float gRing = vacRing.process(m);
 		float gDry = vacDry.process(1.f - m);
 		bo.var = gDry * bi.sig + gRing * bo.ring;
+	}
+};
+
+// Kompletter Kanal auf der Basisrate: Oversampling des Frequenzschiebers
+// (Signal und externe Referenz hoch, SUM/DIFF wieder herunter) plus
+// Balanced Modulator. Das ist die Einheit, die das Modul pro Kanal nutzt.
+struct AsdrubaleVoice {
+	AsdrubaleCore core;
+	BalancedMod bm;
+	Upsampler2 upSig, upRef;
+	Decimator2 dnSum, dnDiff;
+	int os = 2;
+
+	void setSampleRate(float baseRate) {
+		os = internalOversampling(baseRate);
+		core.setSampleRate(baseRate * os);
+		bm.setSampleRate(baseRate);
+		upSig.reset(); upRef.reset(); dnSum.reset(); dnDiff.reset();
+	}
+
+	void process(const FsInput& fiBase, FsOutput& fo, const BmInput& bi, BmOutput& bo) {
+		if (os == 1) {
+			core.process(fiBase, fo);
+		}
+		else {
+			float s0, s1, r0 = 0.f, r1 = 0.f;
+			upSig.process(fiBase.sig, s0, s1);
+			if (fiBase.useExtRef) upRef.process(fiBase.refExt, r0, r1);
+			FsInput fi = fiBase;
+			FsOutput o0, o1;
+			fi.sig = s0; fi.refExt = r0;
+			core.process(fi, o0);
+			fi.sig = s1; fi.refExt = r1;
+			core.process(fi, o1);
+			fo.sum = dnSum.process(o0.sum, o1.sum);
+			fo.diff = dnDiff.process(o0.diff, o1.diff);
+			fo.refOut = o1.refOut;     // Sinus <= 1 kHz: einfaches Weglassen genuegt
+			fo.refFreq = o1.refFreq;
+		}
+		bm.process(bi, fo.refOut, bo);
 	}
 };
 

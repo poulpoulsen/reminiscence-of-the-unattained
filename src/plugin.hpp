@@ -44,3 +44,7 @@ extern Model* modelAnnaMaria;
 // Restwert und Panel-Ziffernanzeige. Reiner Jack-Traeger wie Amilcare/Bianca,
 // eigene Dateien src/SofonisbaLoopExpander.hpp/.cpp, Logik in Afg (Marf248.hpp).
 extern Model* modelMarf248LoopExpander;
+
+// Zehntes Modul "Asdrubale" (polyphoner Frequenzschieber mit Balanced
+// Modulator), eigene Datei src/Asdrubale.cpp, Engine in src/FreqShiftCore.hpp.
+extern Model* modelAsdrubale;
