@@ -34,7 +34,34 @@ static inline float fmCurve(float knob) {
 	return knob * knob * knob;
 }
 
-struct FmDepthQuantity : ParamQuantity {
+// Basis aller Regler-Anzeigen (Muster AmQuantity aus AnnaMaria.cpp). Rack wertet
+// getippte Werte mit tinyexpr aus, dort ist das Komma ein Listen-Trenner ("7,5"
+// ergibt 5). Deshalb wird das Komma vor der Auswertung durch einen Punkt ersetzt.
+// Tausendertrennzeichen gibt es in Rack nicht, ein Komma ist hier immer ein
+// Dezimalzeichen.
+struct AsQuantity : ParamQuantity {
+	void setDisplayValueString(std::string s) override {
+		std::replace(s.begin(), s.end(), ',', '.');
+		ParamQuantity::setDisplayValueString(s);
+	}
+};
+
+// REFERENCE-Regler (Anzeige in Hz). Racks Formelparser kennt Notennamen:
+// "c4" = Frequenz in Hz, "c4v" = Spannung (C4 = 0 V). Im Hz-Feld ergaebe
+// "c4v" also 0 Hz (Anschlag 1 Hz, Kinovice-Bugreport 2026-12-05). Endet die
+// Eingabe auf "v", wird sie deshalb mit Racks eigener Funktion vtof() in Hz
+// umgerechnet ("c4v" -> vtof(c4v) = 261,6 Hz).
+struct RefFreqQuantity : AsQuantity {
+	void setDisplayValueString(std::string s) override {
+		std::replace(s.begin(), s.end(), ',', '.');
+		size_t end = s.find_last_not_of(" \t");
+		if (end != std::string::npos && (s[end] == 'v' || s[end] == 'V'))
+			s = "vtof(" + s + ")";
+		ParamQuantity::setDisplayValueString(s);
+	}
+};
+
+struct FmDepthQuantity : AsQuantity {
 	float getDisplayValue() override {
 		return asdrubale::AsdrubaleCore::FM_HZ_PER_V * fmCurve(getValue());
 	}
@@ -97,18 +124,18 @@ struct Asdrubale : Module {
 		static_assert(NUM_PARAMS == NUM_PT * NUM_CH, "paramIndex() passt nicht zum Enum");
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		for (int c = 0; c < NUM_CH; c++) {
-			configParam(paramIndex(PT_FS_CTRL_ATT, c), -1.f, 1.f, 0.f,
+			configParam<AsQuantity>(paramIndex(PT_FS_CTRL_ATT, c), -1.f, 1.f, 0.f,
 			            string::f("Shifter control amount (channel %d)", c + 1), "%", 0.f, 100.f);
 			// Anzeige in Hz: 1 Hz * 1000^Wert (exponentiell, 1 Hz .. 1 kHz)
-			configParam(paramIndex(PT_FS_FREQ, c), 0.f, 1.f, 0.5f,
+			configParam<RefFreqQuantity>(paramIndex(PT_FS_FREQ, c), 0.f, 1.f, 0.5f,
 			            string::f("Reference frequency (channel %d)", c + 1), " Hz", 1000.f, 1.f);
 			configParam<FmDepthQuantity>(paramIndex(PT_FS_FM, c), 0.f, 1.f, 0.f,
 			                             string::f("FM depth (channel %d)", c + 1), " Hz/V");
 			configSwitch(paramIndex(PT_FS_REF_SRC, c), 0.f, 1.f, 0.f,
 			             string::f("Reference source (channel %d)", c + 1), {"Internal", "External"});
-			configParam(paramIndex(PT_BM_CTRL_ATT, c), -1.f, 1.f, 0.f,
+			configParam<AsQuantity>(paramIndex(PT_BM_CTRL_ATT, c), -1.f, 1.f, 0.f,
 			            string::f("Modulation control amount (channel %d)", c + 1), "%", 0.f, 100.f);
-			configParam(paramIndex(PT_BM_AMOUNT, c), 0.f, 1.f, 0.f,
+			configParam<AsQuantity>(paramIndex(PT_BM_AMOUNT, c), 0.f, 1.f, 0.f,
 			            string::f("Modulation zero .. ring (channel %d)", c + 1), "%", 0.f, 100.f);
 		}
 		configInput(FS_CTRL_INPUT, "Shifter control (1 V = 100 Hz)");
