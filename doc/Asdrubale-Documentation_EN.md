@@ -1,6 +1,6 @@
 # Asdrubale – Frequency Shifter and Balanced Modulator
 
-Module of the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-04
+Module of the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-05
 
 > **Note:** Asdrubale is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their respective owners. It is based on schematics and documents of an analog frequency shifter with balanced modulator from the early 1970s (referred to below as "reference documentation" or "the original").
 >
@@ -61,14 +61,14 @@ All inputs and outputs are polyphonic. All knobs and switches (except channel se
 
 Values outside 1 Hz … 1 kHz are clamped (e.g. `c6` = 1046 Hz → 1 kHz). Note names require a recent version of Rack.
 
-Row of knobs, each with its input jack below:
+Row of knobs, each with its input jack below (REF SOURCE has two jacks below it: `GATE` on the left, `REF` on the right):
 
 | Knob | Jack below | Function |
 |---|---|---|
 | **CTRL** (small, ⊖/⊕) | `CTRL` | attenuverter for the control voltage at `CTRL`; full ⊕ = +100 Hz/V, centre = no effect, full ⊖ = −100 Hz/V |
 | **REFERENCE** (large) | `SIG` | frequency of the internal oscillator, 1 Hz … 1 kHz, exponential; centre ≈ 31.6 Hz. `SIG` is the audio input of the frequency shifter |
 | **FM** (small) | `MOD` | depth of frequency modulation via `MOD`, 0 … 200 Hz/V, cubic curve; tooltip and text entry in Hz/V |
-| **REF SOURCE** (INT/EXT) | `REF` | reference of the frequency shifter: internal oscillator (INT) or the signal at `REF` (EXT) |
+| **REF SOURCE** (INT/EXT) | `GATE`, `REF` | source of the reference: internal oscillator (INT) or the signal at `REF` (EXT). With `GATE` patched, the gate switches per channel (high = EXT) and the switch is locked, see [Reference: internal or external](#as-ref) ([[#3.2 Reference: internal or external\|Obsidian]]) |
 
 Outputs (dark plate):
 
@@ -116,13 +116,37 @@ A ring modulator would deliver both sidebands at once (800 Hz **and** 1200 Hz); 
 
 **Important:** the signal to be shifted goes into `SIG` of the **upper** section. `SIG` of the lower section only affects `RING` and `VAR`.
 
+<a id="as-ref"></a>
+
 ### 3.2 Reference: internal or external
+
+**What the reference is:** The frequency shifter moves every frequency in the input signal by the same amount in hertz. That amount is supplied by the reference – a sine at exactly this frequency. A reference of 100 Hz means: 1000 Hz becomes 1100 Hz at `SUM` and 900 Hz at `DIFF`. The **REF SOURCE** switch ("source of the reference") determines where this sine comes from:
 
 - **INT** (default): the internal sine oscillator is the reference. Frequency via REFERENCE, `CTRL` and `MOD`.
 - **EXT**: the signal at `REF` is the reference. Since the reference also passes through a phase network, not only sine waves but also complex signals work. The result is a kind of single-sided ring modulation (only sum or only difference frequencies).
 - **EXT with nothing patched to `REF`** = silence at `SUM` and `DIFF` (as in the original).
 
 `REF OUT` always carries the internal oscillator, regardless of REF SOURCE.
+
+**Switching by gate (`GATE`):** Instead of using the switch, REF SOURCE can also be switched by voltage, per channel:
+
+- Gate **high** = EXT, gate **low** = INT. Schmitt trigger: high from 1 V, low again only below 0.1 V – noisy or slowly falling voltages do not chatter.
+- With `GATE` patched, **only the gate** counts. The switch is then shown faded, cannot be operated and displays the state set by the gate. Its own value stays stored and applies again as soon as the cable is removed.
+- **Polyphonic:** channel 1 of the gate cable switches channel 1, and so on. A mono gate switches all channels together. Channels not carried by the gate cable (e.g. channels 5–16 with a 4-channel gate) stay on INT.
+- With channel count "Auto", `GATE` counts as well: a 16-channel gate turns on 16 frequency shifters.
+- Switching is **hard** (no crossfade) – rhythmically sharp, but it can click.
+
+**Tooltip of the switch with the gate patched:**
+
+```
+Reference source (channel 1): External (gate)
+Gate patched, switch inactive:
+Ch 1 Ext   Ch 2 Ext   Ch 3 Ext
+```
+
+- The first line names the channel **whose switch is currently displayed** (selected with `CHANNEL`/`ACTIVATE`) – not the number of active channels. "(gate)" shows that the value comes from the gate.
+- Below it, all active channels are listed with their state, four per line. The display updates live.
+- Without a gate cable the tooltip shows only the switch value of the displayed channel, as before.
 
 ### 3.3 REFERENCE, CTRL and MOD
 
@@ -266,6 +290,19 @@ Asdrubale processes up to 16 channels. Each channel has its own values for all s
 
 A mono cable at a control input affects all channels.
 
+**"(channel n)" in tooltips:** All knobs and switches name the channel whose values are currently displayed – not how many channels are running.
+
+**Controlling each channel individually:** All inputs are polyphonic; each channel reads its own voltage from the cable. This lets you modulate 16 frequency shifters independently:
+
+1. Plug up to 16 separate CV sources (LFOs, envelopes, sequencer tracks) into a **Merge** module → one cable with 16 channels.
+2. Patch this cable to `CTRL` or `MOD` (or `GATE`) – channel 1 controls frequency shifter 1, channel 2 frequency shifter 2, and so on.
+3. A mono cable at `SIG` is enough; it feeds all channels → 16 differently shifted versions of the same signal.
+4. `SUM`/`DIFF` carry 16 channels: send them to a polyphonic mixer or spread them to separate cables with **Split** (e.g. for a stereo panorama).
+
+Inputs can be mixed, e.g. `CTRL` with 16 channels and `MOD` mono as a shared vibrato. If a polyphonic cable carries fewer channels than are running, the remaining ones get 0 V. The same applies to the balanced modulator (`CTRL`, `SIG`, `REF` below).
+
+**CPU load in groups of four:** Internally Asdrubale always processes four channels at once. 1–4 channels therefore cost the same; the load only rises in steps at 5, 9 and 13 channels. 16 channels need about a third of what 16 individually processed channels would.
+
 ---
 
 <a id="as-menu"></a>
@@ -296,7 +333,7 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **Input coupling:** `SIG` and `REF` of the frequency shifter are AC-coupled as in the original (high-pass approx. 1 Hz); any DC offset is removed.
 - **Oscillator:** sine ±5 V, phase in double precision. Lower limit without through-zero: 1 Hz.
 - **Bypass:** upper `SIG` → `SUM`, lower `SIG` → `VAR`.
-- **CPU load:** mono below 1 % of a CPU core, 16 channels at 44.1 kHz approx. 9 % (engine measured outside Rack).
+- **CPU load:** the engine uses SIMD to process four channels at once (groups 1–4, 5–8, 9–12, 13–16); the oscillator runs per channel in double precision. Rack CPU meter at 44.1 kHz: 1–4 channels approx. 1.6–1.9 %, 16 channels approx. 5 % (13 % before the SIMD conversion). Values from my own computer; other systems will differ.
 
 ---
 
@@ -324,6 +361,8 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **Audio FM:** a second oscillator (50–500 Hz) at `MOD` creates dense, metallic spectra.
 - **Controlled ring modulation:** envelope at `CTRL` of the balanced modulator, MODULATION ⊕, ZERO – RING left → the ring modulation fades in with every note and then glides back.
 - **Dropping the ring modulation:** ZERO – RING right, MODULATION ⊖, gate at `CTRL` → the unprocessed signal is heard while the gate is high.
+- **Wandering sound cloud from one signal:** REFERENCE at a few hertz on all channels, channel count 16. 16 slow LFOs at slightly different rates via Merge to `CTRL`, a mono signal at `SIG`. `SUM` into a polyphonic mixer with panning – each channel wanders differently, creating a wide, constantly moving cloud.
+- **Switching the reference in time:** a clock or gate sequence at `GATE`, a second oscillator at `REF`. The shift jumps in time between the internal sine (INT) and the external signal (EXT); polyphonically via Merge, even with its own rhythm per channel.
 - **One oscillator for everything:** leave `REF` of the balanced modulator empty – frequency shifter and ring modulator run from the same internal oscillator; additionally use `REF OUT` as an LFO or audio signal elsewhere.
 
 ---
@@ -332,7 +371,10 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 
 ## 9. Notes and quirks
 
-- **REF SOURCE set to EXT, but nothing at `REF`:** `SUM` and `DIFF` are silent (as in the original).
+- **REF SOURCE set to EXT, but nothing at `REF`:** `SUM` and `DIFF` are silent (as in the original). This also applies when the gate switches to EXT.
+- **REF SOURCE switch faded and unresponsive:** a cable is plugged into `GATE` – then only the gate counts. Remove the cable and the switch works again.
+- **Tooltip shows "channel 1" although several channels are running:** it refers to the displayed channel; the list below shows all channels.
+- **Switching via `GATE` clicks:** intended (hard switching). For smooth transitions, change the reference via `CTRL`/`MOD` instead.
 - **Signal at the wrong `SIG` jack:** the frequency shifter only processes `SIG` of the upper section.
 - **Residual sideband in the analyser:** in Analog mode the opposite sideband is visible about 20–46 dB lower and moves in the opposite direction under modulation. This is intended; for a clean measurement choose Ideal mode.
 - **A constant voltage at `MOD` only acts briefly** (AC coupling). Use `CTRL` for permanent detuning.
@@ -360,4 +402,7 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **Oversampling only for the frequency shifter.** The phase response of the chains needs twice the rate at 44.1/48 kHz; the balanced modulator has no phase networks and runs at the base rate.
 - **Vactrol timing as in Anna-Maria** (approx. 2.4 ms in, approx. 50 ms back) as an approximation, since the circuitry in the original could not be read reliably.
 - **EXT without a cable = silence,** as in the original (no automatic fallback to INT).
-- **20 HP panel:** header as on the other modules, channel selection left and right of the name; each input jack of the frequency shifter sits below its knob; outputs on a dark plate.
+- **20 HP panel:** header as on the other modules, channel selection left and right of the name; each input jack of the frequency shifter sits below its knob (below REF SOURCE, `GATE` and `REF` side by side with the switch centred above them); outputs on a dark plate.
+- **SIMD for polyphony.** The engine processes four channels at once. With 16 channels the load in Rack dropped from 13 % to about 5 %; the sound is bit-identical to the previous version. With 1–4 channels it gains nothing, but costs nothing either. The oscillator stays per channel in double precision, so that even 1 Hz does not drift.
+- **Gate input for REF SOURCE.** I wanted to be able to switch the reference source per channel by voltage. With `GATE` patched, only the gate counts (no combination with the switch) – clearer when patching. Schmitt trigger 0.1 V / 1 V, as usual for gates in Rack. Hard switching instead of a crossfade: rhythmically sharp and without extra CPU load (a crossfade would need a second reference network per channel).
+- **Gate states in the tooltip.** The locked switch shows the gate state of the displayed channel, the tooltip shows all channels – so even with 16 channels you can see which ones are currently on EXT.

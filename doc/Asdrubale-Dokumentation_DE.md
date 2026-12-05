@@ -1,6 +1,6 @@
 # Asdrubale – Frequenzschieber und Balanced Modulator
 
-Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-04
+Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-05
 
 > **Hinweis:** Asdrubale ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren Schaltpläne und Unterlagen eines analogen Frequenzschiebers mit Balanced Modulator aus den frühen 1970er-Jahren (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -61,14 +61,14 @@ Alle Ein- und Ausgänge sind polyphon. Alle Regler und Schalter (außer Kanalwah
 
 Werte außerhalb von 1 Hz … 1 kHz landen am Anschlag (z. B. `c6` = 1046 Hz → 1 kHz). Notennamen brauchen eine aktuelle Rack-Version.
 
-Reglerreihe, darunter jeweils die zugehörige Eingangsbuchse:
+Reglerreihe, darunter jeweils die zugehörige Eingangsbuchse (unter REF SOURCE stehen zwei Buchsen: `GATE` links, `REF` rechts):
 
 | Regler | Buchse darunter | Funktion |
 |---|---|---|
 | **CTRL** (klein, ⊖/⊕) | `CTRL` | Attenuverter für die Steuerspannung an `CTRL`; voll ⊕ = +100 Hz/V, Mitte = keine Wirkung, voll ⊖ = −100 Hz/V |
 | **REFERENCE** (groß) | `SIG` | Frequenz des internen Oszillators, 1 Hz … 1 kHz, exponentiell; Mitte ≈ 31,6 Hz. `SIG` ist der Audioeingang des Frequenzschiebers |
 | **FM** (klein) | `MOD` | Tiefe der Frequenzmodulation über `MOD`, 0 … 200 Hz/V, kubische Kurve; Tooltip und Eingabe in Hz/V |
-| **REF SOURCE** (INT/EXT) | `REF` | Referenz des Frequenzschiebers: interner Oszillator (INT) oder Signal an `REF` (EXT) |
+| **REF SOURCE** (INT/EXT) | `GATE`, `REF` | Quelle der Referenz: interner Oszillator (INT) oder Signal an `REF` (EXT). Ist `GATE` gesteckt, schaltet das Gate pro Kanal um (high = EXT), der Schalter ist dann gesperrt, siehe [Referenz: intern oder extern](#as-ref) ([[#3.2 Referenz: intern oder extern\|Obsidian]]) |
 
 Ausgänge (dunkle Platte):
 
@@ -116,13 +116,37 @@ Ein Ringmodulator würde beide Seitenbänder gleichzeitig liefern (800 Hz **und*
 
 **Wichtig:** Das zu verschiebende Signal gehört an `SIG` der **oberen** Sektion. `SIG` der unteren Sektion wirkt nur auf `RING` und `VAR`.
 
+<a id="as-ref"></a>
+
 ### 3.2 Referenz: intern oder extern
+
+**Was die Referenz ist:** Der Frequenzschieber verschiebt jede Frequenz im Eingangssignal um denselben Betrag in Hertz. Diesen Betrag liefert die Referenz – ein Sinus mit genau dieser Frequenz. Referenz 100 Hz heißt: Aus 1000 Hz wird an `SUM` 1100 Hz und an `DIFF` 900 Hz. Der Schalter **REF SOURCE** („Quelle der Referenz“) legt fest, woher dieser Sinus kommt:
 
 - **INT** (Standard): Der interne Sinus-Oszillator ist die Referenz. Frequenz über REFERENCE, `CTRL` und `MOD`.
 - **EXT**: Das Signal an `REF` ist die Referenz. Da auch die Referenz durch ein Phasennetzwerk läuft, funktionieren nicht nur Sinusschwingungen, sondern auch komplexe Signale. Das Ergebnis ist dann eine Art einseitige Ringmodulation (nur Summen- bzw. nur Differenzfrequenzen).
 - **EXT ohne Kabel an `REF`** = Stille an `SUM` und `DIFF` (wie im Original).
 
 `REF OUT` liefert immer den internen Oszillator, unabhängig von REF SOURCE.
+
+**Umschalten per Gate (`GATE`):** Statt mit dem Schalter lässt sich REF SOURCE auch per Spannung umschalten, pro Kanal:
+
+- Gate **high** = EXT, Gate **low** = INT. Schmitt-Trigger: high ab 1 V, wieder low erst unter 0,1 V – verrauschte oder langsam abfallende Spannungen flattern nicht.
+- Ist `GATE` gesteckt, gilt **nur das Gate**. Der Schalter ist dann blass dargestellt, lässt sich nicht bedienen und zeigt den Zustand laut Gate. Sein eigener Wert bleibt gespeichert und gilt wieder, sobald das Kabel gezogen wird.
+- **Polyphon:** Kanal 1 des Gate-Kabels schaltet Kanal 1 usw. Ein Mono-Gate schaltet alle Kanäle gemeinsam. Kanäle, die das Gate-Kabel nicht führt (z. B. Kanal 5–16 bei einem 4-kanaligen Gate), stehen auf INT.
+- Bei Kanalzahl „Auto“ zählt `GATE` mit: Ein 16-kanaliges Gate schaltet 16 Frequenzschieber ein.
+- Das Umschalten ist **hart** (ohne Überblendung) – rhythmisch scharf, kann aber knacken.
+
+**Tooltip des Schalters bei gestecktem Gate:**
+
+```
+Reference source (channel 1): External (gate)
+Gate patched, switch inactive:
+Ch 1 Ext   Ch 2 Ext   Ch 3 Ext
+```
+
+- Die erste Zeile nennt den Kanal, **dessen Schalter gerade angezeigt wird** (gewählt mit `CHANNEL`/`ACTIVATE`) – nicht die Zahl der aktiven Kanäle. „(gate)“ zeigt, dass der Wert vom Gate kommt.
+- Darunter stehen alle aktiven Kanäle mit ihrem Zustand, vier pro Zeile. Die Anzeige läuft live mit.
+- Ohne Gate-Kabel zeigt der Tooltip wie gewohnt nur den Schalterwert des angezeigten Kanals.
 
 ### 3.3 REFERENCE, CTRL und MOD
 
@@ -266,6 +290,19 @@ Asdrubale verarbeitet bis zu 16 Kanäle. Jeder Kanal hat eigene Werte für alle 
 
 Mono-Kabel an einem Steuereingang wirken auf alle Kanäle.
 
+**„(channel n)“ in Tooltips:** Alle Regler und Schalter nennen im Tooltip den Kanal, dessen Werte gerade angezeigt werden – nicht, wie viele Kanäle laufen.
+
+**Jeden Kanal einzeln steuern:** Alle Eingänge sind polyphon, jeder Kanal liest seine eigene Spannung aus dem Kabel. So lassen sich 16 Frequenzschieber unabhängig modulieren:
+
+1. Bis zu 16 einzelne CV-Quellen (LFOs, Hüllkurven, Sequenzer-Spuren) in ein **Merge**-Modul stecken → ein Kabel mit 16 Kanälen.
+2. Dieses Kabel an `CTRL` oder `MOD` (bzw. `GATE`) – Kanal 1 steuert Frequenzschieber 1, Kanal 2 Frequenzschieber 2 usw.
+3. An `SIG` genügt ein Mono-Kabel; es wirkt auf alle Kanäle → 16 unterschiedlich verschobene Fassungen desselben Signals.
+4. `SUM`/`DIFF` liefern 16 Kanäle: in einen polyphonen Mixer oder per **Split** auf einzelne Kabel verteilen (z. B. Stereo-Panorama).
+
+Pro Eingang lässt sich mischen, z. B. `CTRL` mit 16 Kanälen und `MOD` mono als gemeinsames Vibrato. Führt ein polyphones Kabel weniger Kanäle als laufen, bekommen die übrigen 0 V. Für den Balanced Modulator (`CTRL`, `SIG`, `REF` unten) gilt dasselbe.
+
+**Rechenlast in Vierergruppen:** Asdrubale rechnet intern immer vier Kanäle gleichzeitig. 1–4 Kanäle kosten daher gleich viel, erst ab 5, 9 und 13 Kanälen steigt die Last stufenweise. 16 Kanäle brauchen etwa ein Drittel dessen, was 16 einzeln gerechnete Kanäle bräuchten.
+
 ---
 
 <a id="as-menu"></a>
@@ -296,7 +333,7 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **Eingangskopplung:** `SIG` und `REF` des Frequenzschiebers sind wie im Original wechselspannungsgekoppelt (Hochpass ca. 1 Hz); ein Gleichanteil wird entfernt.
 - **Oszillator:** Sinus ±5 V, Phase mit doppelter Genauigkeit. Untergrenze ohne Through-Zero: 1 Hz.
 - **Bypass:** `SIG` oben → `SUM`, `SIG` unten → `VAR`.
-- **Rechenlast:** mono unter 1 % eines CPU-Kerns, 16 Kanäle bei 44,1 kHz ca. 9 % (Messung der Engine außerhalb von Rack).
+- **Rechenlast:** Die Engine rechnet mit SIMD je vier Kanäle gleichzeitig (Gruppen 1–4, 5–8, 9–12, 13–16); der Oszillator läuft pro Kanal mit doppelter Genauigkeit. CPU-Anzeige in Rack bei 44,1 kHz: 1–4 Kanäle ca. 1,6–1,9 %, 16 Kanäle ca. 5 % (vor der SIMD-Umstellung 13 %). Werte vom eigenen Rechner, andere Systeme weichen ab.
 
 ---
 
@@ -324,6 +361,8 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **Audio-FM:** Ein zweiter Oszillator (50–500 Hz) an `MOD` erzeugt dichte, metallische Spektren.
 - **Gesteuerte Ringmodulation:** Hüllkurve an `CTRL` des Balanced Modulators, MODULATION ⊕, ZERO – RING links → die Ringmodulation blendet mit jeder Note ein und gleitet danach zurück.
 - **Ringmodulation abwerfen:** ZERO – RING rechts, MODULATION ⊖, Gate an `CTRL` → solange das Gate anliegt, ist das unveränderte Signal zu hören.
+- **Wandernde Klangwolke aus einem Signal:** REFERENCE bei allen Kanälen auf wenige Hertz, Kanalzahl 16. 16 langsame LFOs mit leicht unterschiedlichen Raten per Merge an `CTRL`, ein Mono-Signal an `SIG`. `SUM` in einen polyphonen Mixer mit Panning – jeder Kanal wandert anders, es entsteht eine breite, sich ständig bewegende Wolke.
+- **Referenz im Takt wechseln:** Clock oder Gate-Sequenz an `GATE`, ein zweiter Oszillator an `REF`. Die Verschiebung springt im Takt zwischen internem Sinus (INT) und externem Signal (EXT); polyphon per Merge auch mit eigenem Rhythmus pro Kanal.
 - **Ein Oszillator für alles:** `REF` des Balanced Modulators leer lassen – Frequenzschieber und Ringmodulator laufen mit demselben internen Oszillator; zusätzlich `REF OUT` als LFO oder Audiosignal weiterverwenden.
 
 ---
@@ -332,7 +371,10 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 
 ## 9. Hinweise und Eigenheiten
 
-- **REF SOURCE auf EXT, aber kein Kabel an `REF`:** `SUM` und `DIFF` sind stumm (wie im Original).
+- **REF SOURCE auf EXT, aber kein Kabel an `REF`:** `SUM` und `DIFF` sind stumm (wie im Original). Das gilt auch, wenn das Gate auf EXT schaltet.
+- **Schalter REF SOURCE blass und ohne Reaktion:** An `GATE` steckt ein Kabel – dann gilt nur das Gate. Kabel ziehen, und der Schalter wirkt wieder.
+- **Tooltip zeigt „channel 1“, obwohl mehrere Kanäle laufen:** Gemeint ist der angezeigte Kanal; die Liste darunter zeigt alle Kanäle.
+- **Umschalten per `GATE` knackt:** gewollt (hartes Umschalten). Für weiche Übergänge die Referenz eher über `CTRL`/`MOD` verändern.
 - **Signal an der falschen `SIG`-Buchse:** Der Frequenzschieber verarbeitet nur `SIG` der oberen Sektion.
 - **Rest-Seitenband im Analyzer:** Im Modus Analog ist das Gegen-Seitenband ca. 20–46 dB leiser sichtbar und bewegt sich bei Modulation gegenläufig. Das ist gewollt; für eine saubere Messung Modus Ideal wählen.
 - **Konstante Spannung an `MOD` wirkt nur kurz** (Wechselspannungskopplung). Für dauerhafte Verstimmung `CTRL` nutzen.
@@ -360,4 +402,7 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **Oversampling nur für den Frequenzschieber.** Die Phasenlage der Ketten braucht bei 44,1/48 kHz die doppelte Rate; der Balanced Modulator hat keine Phasennetzwerke und läuft auf der Basisrate.
 - **Vactrol-Zeitverhalten wie Anna-Maria** (ca. 2,4 ms ein, ca. 50 ms zurück) als Näherung, weil die Beschaltung im Original nicht sicher ablesbar war.
 - **EXT ohne Kabel = Stille,** wie im Original (keine automatische Rückfallebene auf INT).
-- **Panel 20 HP:** Kopfzeile wie bei den anderen Modulen, Kanalwahl links und rechts neben dem Namen; jede Eingangsbuchse des Frequenzschiebers steht unter ihrem Regler; Ausgänge auf dunkler Platte.
+- **Panel 20 HP:** Kopfzeile wie bei den anderen Modulen, Kanalwahl links und rechts neben dem Namen; jede Eingangsbuchse des Frequenzschiebers steht unter ihrem Regler (unter REF SOURCE `GATE` und `REF` nebeneinander, der Schalter mittig darüber); Ausgänge auf dunkler Platte.
+- **SIMD für die Polyphonie.** Die Engine rechnet vier Kanäle gleichzeitig. Bei 16 Kanälen sank die Last in Rack von 13 % auf etwa 5 %, klanglich ist das Ergebnis bitgleich zur vorherigen Fassung. Mit 1–4 Kanälen bringt das nichts, schadet aber auch nicht. Der Oszillator bleibt pro Kanal mit doppelter Genauigkeit, damit auch 1 Hz nicht driftet.
+- **Gate-Eingang für REF SOURCE.** Ich wollte die Referenzquelle pro Kanal per Spannung umschalten können. Ist `GATE` gesteckt, gilt nur das Gate (keine Verknüpfung mit dem Schalter) – eindeutiger beim Patchen. Schmitt-Trigger 0,1 V / 1 V wie für Gates in Rack üblich. Hartes Umschalten statt Überblendung: rhythmisch scharf und ohne zusätzliche Rechenlast (eine Überblendung bräuchte ein zweites Referenz-Netzwerk pro Kanal).
+- **Gate-Zustände im Tooltip.** Der gesperrte Schalter zeigt den Gate-Zustand des angezeigten Kanals, der Tooltip alle Kanäle – so ist auch bei 16 Kanälen sichtbar, welcher gerade auf EXT steht.

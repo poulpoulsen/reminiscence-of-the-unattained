@@ -80,6 +80,14 @@ struct FmDepthQuantity : AsQuantity {
 	}
 };
 
+// Schalter REF SOURCE: Ist das Gate gesteckt, zeigt der Tooltip den
+// Gate-Zustand dieses Kanals als Wert und darunter alle aktiven Kanaele
+// ("Ch 1 Ext  Ch 2 Int ..."). Definition nach struct Asdrubale.
+struct RefSrcQuantity : SwitchQuantity {
+	std::string getDisplayValueString() override;
+	std::string getDescription() override;
+};
+
 struct Asdrubale : Module {
 	// Enum-Disziplin: nur am Ende erweitern.
 	enum ParamId {
@@ -99,6 +107,7 @@ struct Asdrubale : Module {
 		BM_CTRL_INPUT,
 		BM_SIG_INPUT,
 		BM_REF_INPUT,
+		FS_REF_GATE_INPUT,   // 2026-12-05: Poly-Gate fuer REF SOURCE (high = EXT)
 		NUM_INPUTS
 	};
 	// Jeder Ausgang einfach: im Original doppelt (Mult), in Rack lassen sich
@@ -130,6 +139,17 @@ struct Asdrubale : Module {
 	asdrubale::AsdrubaleVoiceT<float_4> voices[NUM_GROUPS];
 	float curRate = 0.f;
 
+	// REF-SOURCE-Gate: Schmitt-Trigger pro Kanal (0,1 V / 1 V), Zustand als
+	// Bitmaske je Vierergruppe. Fuer die Anzeige des Schalters schreibt die
+	// Engine Zustand und "gesteckt" mit; die GUI liest nur (Tearing bei bool
+	// harmlos, Muster wie displayedCh).
+	static constexpr float GATE_LOW = 0.1f;
+	static constexpr float GATE_HIGH = 1.f;
+	float_4 refGateState[NUM_GROUPS];
+	bool refGateHigh[NUM_CH] = {};
+	bool refGatePatched = false;
+	int fsChannels = 1;   // aktive Kanaele Frequenzschieber (fuer den Tooltip)
+
 	Asdrubale() {
 		static_assert(NUM_PARAMS == NUM_PT * NUM_CH, "paramIndex() passt nicht zum Enum");
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -141,7 +161,7 @@ struct Asdrubale : Module {
 			            string::f("Reference frequency (channel %d)", c + 1), " Hz", 1000.f, 1.f);
 			configParam<FmDepthQuantity>(paramIndex(PT_FS_FM, c), 0.f, 1.f, 0.f,
 			                             string::f("FM depth (channel %d)", c + 1), " Hz/V");
-			configSwitch(paramIndex(PT_FS_REF_SRC, c), 0.f, 1.f, 0.f,
+			configSwitch<RefSrcQuantity>(paramIndex(PT_FS_REF_SRC, c), 0.f, 1.f, 0.f,
 			             string::f("Reference source (channel %d)", c + 1), {"Internal", "External"});
 			configParam<AsQuantity>(paramIndex(PT_BM_CTRL_ATT, c), -1.f, 1.f, 0.f,
 			            string::f("Modulation control amount (channel %d)", c + 1), "%", 0.f, 100.f);
@@ -155,6 +175,9 @@ struct Asdrubale : Module {
 		configInput(BM_CTRL_INPUT, "Modulation control (0..10 V = zero .. ring)");
 		configInput(BM_SIG_INPUT, "Modulator signal");
 		configInput(BM_REF_INPUT, "Modulator reference (normalled to internal oscillator)");
+		configInput(FS_REF_GATE_INPUT, "Shifter reference source gate (high = external, overrides switch)");
+		for (int g = 0; g < NUM_GROUPS; g++)
+			refGateState[g] = float_4::zero();
 		configOutput(DIFF_OUTPUT, "Difference (shifted down)");
 		configOutput(SUM_OUTPUT, "Sum (shifted up)");
 		configOutput(REF_OUTPUT, "Internal reference (sine)");
@@ -202,8 +225,10 @@ struct Asdrubale : Module {
 
 		int nFs = channelsOverride[0];
 		if (nFs <= 0)
-			nFs = maxChannels(fsCtrl, fsRef, fsSig, fsMod);
+			nFs = std::max(maxChannels(fsCtrl, fsRef, fsSig, fsMod),
+			               inputs[FS_REF_GATE_INPUT].getChannels());
 		nFs = rack::clamp(nFs, 1, NUM_CH);
+		fsChannels = nFs;
 		int nBm = channelsOverride[1];
 		if (nBm <= 0)
 			nBm = std::max(maxChannels(bmCtrl, bmSig, bmRef, bmRef), 1);
@@ -219,6 +244,9 @@ struct Asdrubale : Module {
 			outputs[o].setChannels(nBm);
 
 		const bool bmRefPatched = bmRef.isConnected();
+		Input& refGate = inputs[FS_REF_GATE_INPUT];
+		const bool gatePatched = refGate.isConnected();
+		refGatePatched = gatePatched;
 		const asdrubale::PhaseMode mode = (asdrubale::PhaseMode) phaseMode;
 
 		// Gruppen zu je 4 Kanaelen. Ueberzaehlige Kanaele der letzten Gruppe
@@ -235,7 +263,22 @@ struct Asdrubale : Module {
 			asdrubale::FsInputT<float_4> fi;
 			fi.sig = readIn4(fsSig, c);
 			fi.refExt = readIn4(fsRef, c);
-			fi.useExtRef = param4(PT_FS_REF_SRC, c) > float_4(0.5f);   // Bitmaske pro Kanal
+			// REF SOURCE als Bitmaske pro Kanal: Gate gesteckt -> nur das Gate
+			// (Schmitt-Trigger, Mono-Gate wirkt auf alle Kanaele), sonst Schalter.
+			if (gatePatched) {
+				float_4 gv = refGate.getPolyVoltageSimd<float_4>(c);
+				float_4 st = refGateState[g];
+				st = asdrubale::vselect(gv >= float_4(GATE_HIGH), float_4::mask(), st);
+				st = asdrubale::vselect(gv <= float_4(GATE_LOW), float_4::zero(), st);
+				refGateState[g] = st;
+				fi.useExtRef = st;
+				int bits = simd::movemask(st);
+				for (int l = 0; l < 4; l++)
+					refGateHigh[c + l] = (bits >> l) & 1;
+			}
+			else {
+				fi.useExtRef = param4(PT_FS_REF_SRC, c) > float_4(0.5f);
+			}
 			fi.freqKnob = param4(PT_FS_FREQ, c);
 			fi.ctrlV = readIn4(fsCtrl, c);
 			fi.ctrlAtt = param4(PT_FS_CTRL_ATT, c);
@@ -274,6 +317,8 @@ struct Asdrubale : Module {
 		phaseMode = asdrubale::PHASE_ANALOG;
 		bmNormalled = true;
 		throughZero = false;
+		for (int g = 0; g < NUM_GROUPS; g++)
+			refGateState[g] = float_4::zero();
 		curRate = 0.f;   // erzwingt Neuinitialisierung aller Kanaele im naechsten process()
 	}
 
@@ -311,6 +356,29 @@ struct Asdrubale : Module {
 		throughZero = j ? json_is_true(j) : false;
 	}
 };
+
+
+std::string RefSrcQuantity::getDisplayValueString() {
+	Asdrubale* m = dynamic_cast<Asdrubale*>(module);
+	if (!m || !m->refGatePatched)
+		return SwitchQuantity::getDisplayValueString();
+	int ch = rack::clamp(paramId - paramIndex(PT_FS_REF_SRC, 0), 0, NUM_CH - 1);
+	return std::string(m->refGateHigh[ch] ? "External" : "Internal") + " (gate)";
+}
+
+std::string RefSrcQuantity::getDescription() {
+	Asdrubale* m = dynamic_cast<Asdrubale*>(module);
+	if (!m || !m->refGatePatched)
+		return SwitchQuantity::getDescription();
+	// vier Kanaele pro Zeile, wie die Vierergruppen der Engine
+	std::string s = "Gate patched, switch inactive:";
+	const int n = rack::clamp(m->fsChannels, 1, NUM_CH);
+	for (int c = 0; c < n; c++) {
+		s += (c % 4 == 0) ? "\n" : "   ";
+		s += string::f("Ch %d %s", c + 1, m->refGateHigh[c] ? "Ext" : "Int");
+	}
+	return s;
+}
 
 
 // ---------------------------------------------------------------------
@@ -515,15 +583,47 @@ struct AsdrubaleToggle : app::Switch {
 		menu->addChild(createMenuItem("Apply to all 16 channels", "", [this]() { asdrubaleApplyToAllChannels(this, baseParamId); }));
 	}
 
+	// REF-SOURCE-Gate gesteckt? Dann gilt nur das Gate, der Schalter ist
+	// gesperrt und zeigt blass den Gate-Zustand seines Kanals.
+	bool gated(bool* gateOn = nullptr) {
+		Asdrubale* m = dynamic_cast<Asdrubale*>(module);
+		if (!m || !m->refGatePatched)
+			return false;
+		if (gateOn) {
+			int ch = rack::clamp(paramId - baseParamId, 0, NUM_CH - 1);
+			*gateOn = m->refGateHigh[ch];
+		}
+		return true;
+	}
+
+	void onDragStart(const DragStartEvent& e) override {
+		if (gated())
+			return;
+		app::Switch::onDragStart(e);
+	}
+
+	void onDoubleClick(const DoubleClickEvent& e) override {
+		if (gated())
+			return;
+		app::Switch::onDoubleClick(e);
+	}
+
 	void draw(const DrawArgs& args) override {
 		ParamQuantity* pq = getParamQuantity();
 		bool on = pq && pq->getValue() > 0.5f;
+		bool gateOn = false;
+		const bool isGated = gated(&gateOn);
+		if (isGated)
+			on = gateOn;
 
 		nvgBeginPath(args.vg);
 		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 1.5f);
-		nvgFillColor(args.vg, on ? colorOn : nvgRGB(205, 205, 200));
+		NVGcolor fill = on ? colorOn : nvgRGB(205, 205, 200);
+		if (isGated)
+			fill = nvgLerpRGBA(fill, nvgRGB(228, 228, 226), 0.55f);   // blass zur Panelfarbe hin
+		nvgFillColor(args.vg, fill);
 		nvgFill(args.vg);
-		nvgStrokeColor(args.vg, nvgRGBA(90, 90, 100, 220));
+		nvgStrokeColor(args.vg, nvgRGBA(90, 90, 100, isGated ? 110 : 220));
 		nvgStrokeWidth(args.vg, 1.f);
 		nvgStroke(args.vg);
 
@@ -532,7 +632,10 @@ struct AsdrubaleToggle : app::Switch {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 8.f);
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			nvgFillColor(args.vg, on ? nvgRGB(255, 255, 255) : nvgRGB(60, 60, 60));
+			NVGcolor textCol = on ? nvgRGB(255, 255, 255) : nvgRGB(60, 60, 60);
+			if (isGated)
+				textCol = on ? nvgRGB(255, 255, 255) : nvgRGB(140, 140, 140);
+			nvgFillColor(args.vg, textCol);
 			const std::string& t = on ? textOn : textOff;
 			nvgText(args.vg, box.size.x / 2.f, box.size.y / 2.f + 0.5f, t.c_str(), NULL);
 		}
@@ -641,25 +744,32 @@ struct AsdrubaleWidget : ModuleWidget {
 			// Reglerreihe: vier Spalten, jede Buchse steht unter ihrem Regler
 			const float ky = f + KNOB_Y;
 			const float colX[4] = {14.f, 38.f, 62.f, 86.f};
+			// Spalte 4 (2026-12-05): GATE und REF nebeneinander, der Schalter
+			// REF SOURCE mittig darueber (statt REF direkt unter dem Schalter).
+			const float GATE_X = 78.f, REF_X = 91.f;
+			const float REF_SRC_X = 0.5f * (GATE_X + REF_X);
 			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_CTRL_ATT, Vec(colX[0], ky), "CTRL", col, LBL_SMALL);
 			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_FS_FREQ, Vec(colX[1], ky), "REFERENCE", col, LBL_BIG);
 			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_FM, Vec(colX[2], ky), "FM", col, LBL_SMALL);
 			for (int c = 0; c < NUM_CH; c++) {
-				AsdrubaleToggle* t = createParamCentered<AsdrubaleToggle>(mm2px(Vec(colX[3], ky)), module, paramIndex(PT_FS_REF_SRC, c));
+				AsdrubaleToggle* t = createParamCentered<AsdrubaleToggle>(mm2px(Vec(REF_SRC_X, ky)), module, paramIndex(PT_FS_REF_SRC, c));
 				t->baseParamId = paramIndex(PT_FS_REF_SRC, 0);
 				ctl[PT_FS_REF_SRC][c] = t;
 				addParam(t);
 			}
-			addLabel(Vec(colX[3], ky + LBL_SMALL), "REF SOURCE", col);
+			addLabel(Vec(REF_SRC_X, ky + LBL_SMALL), "REF SOURCE", col);
 
 			// Eingaenge, Reihenfolge nach Zugehoerigkeit:
-			// CTRL unter CTRL, SIG unter REFERENCE, MOD unter FM, REF unter REF SOURCE.
+			// CTRL unter CTRL, SIG unter REFERENCE, MOD unter FM,
+			// GATE und REF unter REF SOURCE (GATE links, REF rechts).
 			const float iy = f + 28.f;
-			const char* il[4] = {"CTRL", "SIG", "MOD", "REF"};
-			const int iid[4] = {Asdrubale::FS_CTRL_INPUT, Asdrubale::FS_SIG_INPUT, Asdrubale::FS_MOD_INPUT, Asdrubale::FS_REF_INPUT};
-			for (int j = 0; j < 4; j++) {
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colX[j], iy)), module, iid[j]));
-				addLabel(Vec(colX[j], iy + JACK_LBL), il[j], col);
+			const float ix[5] = {colX[0], colX[1], colX[2], GATE_X, REF_X};
+			const char* il[5] = {"CTRL", "SIG", "MOD", "GATE", "REF"};
+			const int iid[5] = {Asdrubale::FS_CTRL_INPUT, Asdrubale::FS_SIG_INPUT, Asdrubale::FS_MOD_INPUT,
+			                    Asdrubale::FS_REF_GATE_INPUT, Asdrubale::FS_REF_INPUT};
+			for (int j = 0; j < 5; j++) {
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(ix[j], iy)), module, iid[j]));
+				addLabel(Vec(ix[j], iy + JACK_LBL), il[j], col);
 			}
 
 			// Ausgaenge auf dunkler Platte (Oberkante 6 mm unter der
