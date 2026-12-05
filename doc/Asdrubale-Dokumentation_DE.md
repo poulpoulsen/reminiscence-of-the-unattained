@@ -1,0 +1,363 @@
+# Asdrubale – Frequenzschieber und Balanced Modulator
+
+Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-04
+
+> **Hinweis:** Asdrubale ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren Schaltpläne und Unterlagen eines analogen Frequenzschiebers mit Balanced Modulator aus den frühen 1970er-Jahren (im Folgenden „Referenzdokumentation“ bzw. „Original“).
+>
+> Der Name stammt von Asdrubale Anguissola, dem einzigen Bruder von Sofonisba.
+
+---
+
+## Inhalt
+
+1. [Überblick](#as-ueberblick) ([[#1. Überblick|Obsidian]])
+2. [Panel](#as-panel) ([[#2. Panel|Obsidian]])
+3. [Frequenzschieber](#as-fs) ([[#3. Frequenzschieber|Obsidian]])
+4. [Balanced Modulator](#as-bm) ([[#4. Balanced Modulator|Obsidian]])
+5. [Polyphonie und Kanalwahl](#as-poly) ([[#5. Polyphonie und Kanalwahl|Obsidian]])
+6. [Kontextmenü](#as-menu) ([[#6. Kontextmenü|Obsidian]])
+7. [Technische Details](#as-technik) ([[#7. Technische Details|Obsidian]])
+8. [Patch-Ideen](#as-patches) ([[#8. Patch-Ideen|Obsidian]])
+9. [Hinweise und Eigenheiten](#as-hinweise) ([[#9. Hinweise und Eigenheiten|Obsidian]])
+10. [Designentscheidungen](#as-entscheidungen) ([[#10. Designentscheidungen|Obsidian]])
+
+---
+
+<a id="as-ueberblick"></a>
+
+## 1. Überblick
+
+Asdrubale vereint zwei Geräte in einem Modul:
+
+- **Frequenzschieber** (obere Sektion): verschiebt alle Frequenzanteile eines Signals um denselben Betrag in Hertz – nach oben (`SUM`) und gleichzeitig nach unten (`DIFF`). Anders als beim Tonhöhenwechsel bleiben die Abstände zwischen den Teiltönen gleich, die Verhältnisse verschieben sich. Harmonische Klänge werden dadurch unharmonisch, glockig oder metallisch; bei kleinen Verschiebungen (wenige Hertz) entstehen Schwebungen und Phasing-artige Bewegungen. Ein eingebauter Sinus-Oszillator liefert die Referenz (1 Hz … 1 kHz), alternativ eine externe Referenz.
+- **Balanced Modulator** (untere Sektion): ein Ringmodulator (`RING`) plus ein spannungsgesteuerter Überblender (`VAR`), der stufenlos zwischen dem unveränderten Eingangssignal und der Ringmodulation wechselt.
+
+Beide Sektionen sind unabhängig nutzbar. Bleibt der Referenzeingang des Balanced Modulators leer, liegt dort der interne Oszillator des Frequenzschiebers an – so gibt es Ringmodulation ohne zusätzliches Modul.
+
+Die Phasenschieber sind standardmäßig aus den Bauteilwerten des Originals nachgebildet (Modus **Analog**). Dadurch bleibt wie beim Original ein leises Rest-Seitenband hörbar. Der Modus **Ideal** im Kontextmenü unterdrückt es fast vollständig.
+
+---
+
+<a id="as-panel"></a>
+
+## 2. Panel
+
+Alle Ein- und Ausgänge sind polyphon. Alle Regler und Schalter (außer Kanalwahl) gelten **pro Kanal**, siehe [Polyphonie und Kanalwahl](#as-poly) ([[#5. Polyphonie und Kanalwahl|Obsidian]]).
+
+### 2.1 Kopfzeile
+
+| Element | Funktion |
+|---|---|
+| `CHANNEL` (links neben dem Namen) | wählt den Kanal 1–16, dessen Werte die Regler zeigen sollen |
+| `ACTIVATE` (rechts neben dem Namen) | übernimmt die Kanalwahl: die Regler springen auf die gespeicherten Werte dieses Kanals |
+
+### 2.2 Frequenzschieber (obere Sektion, blau)
+
+**Werteingabe per Rechtsklick:** Alle Regler von Asdrubale, auch die des Balanced Modulators, nehmen getippte Werte mit Komma oder Punkt als Dezimaltrenner an (`7,5` und `7.5` sind gleich). Beim Regler **REFERENCE** kann die Frequenz außerdem als Note eingegeben werden:
+
+- **Zahl in Hz:** z. B. `261,6` oder `440`
+- **Notenname:** z. B. `c4`, `a#3`, `db5` – ergibt die Frequenz der Note (C4 = 261,6 Hz, A4 = 440 Hz)
+- **Notenname mit „v“:** z. B. `c4v` oder `a4v` – wirkt hier genauso wie ohne „v“
+
+Werte außerhalb von 1 Hz … 1 kHz landen am Anschlag (z. B. `c6` = 1046 Hz → 1 kHz). Notennamen brauchen eine aktuelle Rack-Version.
+
+Reglerreihe, darunter jeweils die zugehörige Eingangsbuchse:
+
+| Regler | Buchse darunter | Funktion |
+|---|---|---|
+| **CTRL** (klein, ⊖/⊕) | `CTRL` | Attenuverter für die Steuerspannung an `CTRL`; voll ⊕ = +100 Hz/V, Mitte = keine Wirkung, voll ⊖ = −100 Hz/V |
+| **REFERENCE** (groß) | `SIG` | Frequenz des internen Oszillators, 1 Hz … 1 kHz, exponentiell; Mitte ≈ 31,6 Hz. `SIG` ist der Audioeingang des Frequenzschiebers |
+| **FM** (klein) | `MOD` | Tiefe der Frequenzmodulation über `MOD`, 0 … 200 Hz/V, kubische Kurve; Tooltip und Eingabe in Hz/V |
+| **REF SOURCE** (INT/EXT) | `REF` | Referenz des Frequenzschiebers: interner Oszillator (INT) oder Signal an `REF` (EXT) |
+
+Ausgänge (dunkle Platte):
+
+| Buchse | Signal |
+|---|---|
+| `DIFF` | Eingangssignal nach unten verschoben (Frequenz − Referenz) |
+| `SUM` | Eingangssignal nach oben verschoben (Frequenz + Referenz) |
+| `REF OUT` | Sinus des internen Oszillators, ±5 V – auch wenn REF SOURCE auf EXT steht |
+
+### 2.3 Balanced Modulator (untere Sektion)
+
+| Element | Funktion |
+|---|---|
+| **MODULATION** (klein, ⊖/⊕, über `CTRL`) | Attenuverter für die Steuerspannung an `CTRL` der unteren Sektion |
+| **ZERO – RING** (groß) | Grundstellung der Überblendung an `VAR`: links unverändertes Signal, rechts volle Ringmodulation |
+| `CTRL` | Steuerspannung für die Überblendung; 0 … 10 V = voller Weg (bei MODULATION voll ⊕) |
+| `SIG` | Audioeingang des Balanced Modulators |
+| `REF` | Referenz (Modulator) für die Ringmodulation; leer → interner Oszillator des Frequenzschiebers (abschaltbar) |
+
+Ausgänge (dunkle Platte):
+
+| Buchse | Signal |
+|---|---|
+| `RING` | Ringmodulation `SIG` × `REF` |
+| `VAR` | Überblendung zwischen `SIG` und `RING` |
+
+---
+
+<a id="as-fs"></a>
+
+## 3. Frequenzschieber
+
+### 3.1 Funktionsweise
+
+Das Eingangssignal wird von zwei parallelen Allpass-Ketten in zwei Anteile zerlegt, die über den gesamten Hörbereich etwa 90° gegeneinander phasenverschoben sind. Die Referenz läuft – wie im Original – durch ein zweites, gleich aufgebautes Netzwerk. Zwei Multiplizierer und ein Summierer bilden daraus:
+
+- **SUM** – nur das obere Seitenband: jeder Teilton liegt um die Referenzfrequenz höher.
+- **DIFF** – nur das untere Seitenband: jeder Teilton liegt um die Referenzfrequenz tiefer.
+
+Beispiel: Sinus 1 kHz an `SIG`, REFERENCE 200 Hz → `SUM` 1200 Hz, `DIFF` 800 Hz.
+
+Pegel: ein Signal mit ±5 V und die interne Referenz (±5 V) ergeben ±5 V an `SUM` und `DIFF`.
+
+Ein Ringmodulator würde beide Seitenbänder gleichzeitig liefern (800 Hz **und** 1200 Hz); der Frequenzschieber trennt sie.
+
+**Wichtig:** Das zu verschiebende Signal gehört an `SIG` der **oberen** Sektion. `SIG` der unteren Sektion wirkt nur auf `RING` und `VAR`.
+
+### 3.2 Referenz: intern oder extern
+
+- **INT** (Standard): Der interne Sinus-Oszillator ist die Referenz. Frequenz über REFERENCE, `CTRL` und `MOD`.
+- **EXT**: Das Signal an `REF` ist die Referenz. Da auch die Referenz durch ein Phasennetzwerk läuft, funktionieren nicht nur Sinusschwingungen, sondern auch komplexe Signale. Das Ergebnis ist dann eine Art einseitige Ringmodulation (nur Summen- bzw. nur Differenzfrequenzen).
+- **EXT ohne Kabel an `REF`** = Stille an `SUM` und `DIFF` (wie im Original).
+
+`REF OUT` liefert immer den internen Oszillator, unabhängig von REF SOURCE.
+
+### 3.3 REFERENCE, CTRL und MOD
+
+Die Referenzfrequenz setzt sich zusammen aus:
+
+**Referenz = REFERENCE-Regler + CTRL-Spannung × CTRL-Regler × 100 Hz/V + FM-Anteil von `MOD`**
+
+Der REFERENCE-Regler ist exponentiell: links 1 Hz, Mitte ≈ 31,6 Hz, rechts 1 kHz. Der Tooltip zeigt die Frequenz in Hz.
+
+`CTRL` und `MOD` verändern beide die Referenzfrequenz – also die Frequenz, um die das Signal verschoben wird und die an `REF OUT` anliegt. Sie unterscheiden sich so:
+
+| | `CTRL` | `MOD` |
+|---|---|---|
+| Regler | CTRL, ⊖/⊕ (Attenuverter, kann umkehren) | FM, 0 … 200 Hz/V (nur Tiefe, kubische Kurve) |
+| Stärke bei vollem Regler | 100 Hz/V | 200 Hz/V |
+| Gleichspannung | wirkt (dauerhafte Verstimmung) | wirkt nicht – wechselspannungsgekoppelt wie im Original |
+| typischer Einsatz | Referenz einstellen oder langsam steuern, z. B. per Hüllkurve oder Sequenzer | Modulation: LFO oder Audiosignal für metallische, bewegte Klänge |
+
+Beide Eingänge sind linear (Hz pro Volt), nicht V/Oct.
+
+**Folgen der Wechselspannungskopplung an `MOD`** (Eckfrequenz ca. 1 Hz):
+
+- Eine konstante Spannung an `MOD` verschiebt die Frequenz nur kurz und gleitet dann in etwa einer Sekunde zurück.
+- Sehr langsame LFOs werden abgeschwächt (bei 0,5 Hz kommt nur knapp die Hälfte an). Für deutliche Wirkung: LFO ab ca. 2 Hz.
+- Für dauerhafte oder sehr langsame Verstimmung ist `CTRL` der richtige Eingang.
+
+Ohne Through-Zero (Standard) bleibt die Referenz bei **1 Hz** stehen, wenn die Summe darunter fallen würde. Mit Through-Zero läuft sie in negative Frequenzen weiter, siehe [Through-Zero und Umklappen](#as-tz) ([[#3.5 Through-Zero und Umklappen|Obsidian]]).
+
+**Beispiel:** REFERENCE 200 Hz, FM 100 %, LFO ±5 V an `MOD`, Sinus 1 kHz an `SIG`:
+
+| LFO | Referenz | SUM |
+|---|---|---|
+| +5 V | 200 + 1000 = 1200 Hz | 2200 Hz |
+| 0 V | 200 Hz | 1200 Hz |
+| −5 V, ohne Through-Zero | bleibt bei 1 Hz stehen | 1001 Hz |
+| −5 V, mit Through-Zero | −800 Hz | 200 Hz |
+
+Im Analyzer wandert außerdem das schwache Rest-Seitenband (1000 Hz − Referenz, im Modus Analog ca. 40 dB tiefer) mit und läuft nach unten – nicht mit der Hauptlinie verwechseln.
+
+### 3.4 FM-Regler mit kubischer Kurve
+
+Ein linearer FM-Regler wäre unpraktisch: fast die ganze Wirkung läge auf den ersten 10–20 % des Wegs. Der Regler arbeitet deshalb kubisch:
+
+**wirksame Stärke = 200 Hz/V × Regler³**
+
+| Regler | wirksame Stärke |
+|---|---|
+| 10 % | 0,2 Hz/V |
+| 25 % | 3 Hz/V |
+| 50 % | 25 Hz/V |
+| 75 % | 84 Hz/V |
+| 100 % | 200 Hz/V |
+
+Der Tooltip zeigt die wirksame Stärke direkt in Hz/V. Per Rechtsklick lässt sich ein Wert in Hz/V eintippen.
+
+<a id="as-tz"></a>
+
+### 3.5 Through-Zero und Umklappen
+
+**Negative Frequenz** bedeutet: Der Referenzoszillator läuft rückwärts. An `REF OUT` (ein einzelner Sinus) ist das nicht zu erkennen, nur die Phase ist umgekehrt. Der Frequenzschieber nutzt dagegen Kosinus und Sinus gleichzeitig und erkennt so die Drehrichtung: Bei negativer Referenz schiebt `SUM` nach unten und `DIFF` nach oben.
+
+Mit **FM through zero** (Kontextmenü) gleitet die Verschiebung bei Modulation stetig von „nach oben“ über „keine Verschiebung“ nach „unten“. Ohne bleibt sie bei 1 Hz stehen. Die Option betrifft die Summe aus REFERENCE, `CTRL` und `MOD`.
+
+Beispiel: Sinus 1 kHz an `SIG`, REFERENCE ganz links (1 Hz), CTRL-Regler voll ⊕:
+
+| CV an `CTRL` | Referenz | SUM | DIFF |
+|---|---|---|---|
+| −1 V | −99 Hz (nur mit Through-Zero) | 901 Hz | 1099 Hz |
+| 0 V | 1 Hz | 1001 Hz | 999 Hz |
+| +1 V | 101 Hz | 1101 Hz | 899 Hz |
+| +5 V | 501 Hz | 1501 Hz | 499 Hz |
+
+**Umklappen:** Ist die Referenz größer als die Signalfrequenz, ergäbe `DIFF` eine negative Frequenz. Hörbar ist sie als positive Frequenz: Bei Referenz 1201 Hz und Signal 1 kHz liegt `DIFF` bei 201 Hz und steigt bei weiter steigender Referenz wieder an. Das ist beim Original genauso. Im Modus Analog liegt das Rest-Seitenband (hier 2201 Hz) etwa 26 dB tiefer – im Analyzer nicht mit der Hauptlinie verwechseln.
+
+<a id="as-phase"></a>
+
+### 3.6 Phasennetzwerk: Analog oder Ideal
+
+| Modus | Aufbau | Phasendifferenz | Unterdrückung des Gegen-Seitenbands |
+|---|---|---|---|
+| **Analog** (Standard) | zwei Allpass-Ketten mit 6 bzw. 5 Stufen, Polfrequenzen aus den Bauteilwerten des Originals | 90° ± ca. 10° | ca. 20–46 dB, je nach Signal- und Referenzfrequenz |
+| **Ideal** | zwei Ketten mit je 11 Stufen, numerisch optimiert | 90° ± 0,03° (5 Hz … 20 kHz) | über 60 dB |
+
+Im Modus **Analog** bleibt das jeweils andere Seitenband leise hörbar. Das gehört zum Klang des Originals: Die Verschiebung wirkt etwas „verschmierter“, und bei Modulation läuft ein schwacher Schatten gegenläufig mit. Messwerte (Sinus 1 kHz): Referenz 100 Hz → SUM ca. 32 dB, DIFF ca. 20 dB; Referenz 200 Hz → SUM ca. 42–46 dB.
+
+Im Modus **Ideal** ist das Gegen-Seitenband praktisch verschwunden – für saubere, technische Verschiebungen.
+
+---
+
+<a id="as-bm"></a>
+
+## 4. Balanced Modulator
+
+### 4.1 RING
+
+`RING` = `SIG` × `REF` (skaliert, zwei Signale mit ±5 V ergeben ±5 V). Es entstehen Summen- und Differenzfrequenzen beider Eingänge, die Eingangsfrequenzen selbst verschwinden. Beispiel: 1 kHz an `SIG`, 200 Hz an `REF` → 800 Hz und 1200 Hz.
+
+### 4.2 VAR: Überblendung mit MODULATION, CTRL und ZERO – RING
+
+`VAR` blendet zwischen dem unveränderten Signal an `SIG` und der Ringmodulation über. Die Stellung der Überblendung ergibt sich aus:
+
+**Stellung = ZERO–RING-Regler + CTRL-Spannung × MODULATION ÷ 10 V**, begrenzt auf 0 (unverändertes Signal) bis 1 (volle Ringmodulation).
+
+Der große Regler legt den Ausgangspunkt fest, die Steuerspannung verschiebt von dort aus. MODULATION ist ein **Attenuverter** für `CTRL` (wie ⊖/⊕ beim Frequenzschieber); in der Mitte hat die Steuerspannung keine Wirkung.
+
+- **Negative CV** (MODULATION auf ⊕) schiebt in Richtung unverändertes Signal – hörbar nur, wenn ZERO – RING nicht ganz links steht.
+- **MODULATION auf ⊖** kehrt die Wirkung um: Positive Spannung zieht Richtung Signal. Typisch: ZERO – RING ganz rechts, MODULATION auf ⊖ → ein Gate an `CTRL` blendet die Ringmodulation weg, solange es anliegt.
+
+| ZERO – RING | MODULATION | CV | Ergebnis |
+|---|---|---|---|
+| links (zero) | ⊕ | positiv | Gate blendet die Ringmodulation ein |
+| links (zero) | ⊕ oder ⊖ | negativ bzw. positiv | keine Wirkung (schon am Anschlag) |
+| rechts (ring) | ⊖ | positiv | Gate blendet die Ringmodulation weg |
+| Mitte | ⊕ | bipolar, z. B. LFO ±5 V | pendelt um die Mitte, voller Weg |
+
+Wie im Original werden Regler und Steuerspannung addiert und steuern gemeinsam zwei gegenläufig arbeitende Fotowiderstände (Vactrols). Deren Trägheit ist nachgebildet: Einblenden schnell (ca. 2,4 ms), Zurückgleiten langsamer (ca. 50 ms). Schnelle Gates klingen dadurch weich, ohne Knacken. Das Zeitverhalten ist eine Näherung (gleiche Kennwerte wie bei Anna-Maria), da die Beschaltung um die Vactrols in der Referenzdokumentation nicht sicher ablesbar war.
+
+### 4.3 Referenz des Balanced Modulators
+
+- `REF` gesteckt: Das Signal an `REF` ist der Modulator.
+- `REF` leer, Option **Modulator REF normalled to internal oscillator** an (Standard): Der interne Oszillator des Frequenzschiebers ist der Modulator – derselbe Sinus wie an `REF OUT`, gesteuert von REFERENCE, `CTRL` und `MOD` der oberen Sektion. Das gilt auch, wenn REF SOURCE oben auf EXT steht.
+- `REF` leer, Option aus: Keine Referenz – `RING` bleibt stumm, `VAR` liefert nur den Signalanteil.
+
+---
+
+<a id="as-poly"></a>
+
+## 5. Polyphonie und Kanalwahl
+
+Asdrubale verarbeitet bis zu 16 Kanäle. Jeder Kanal hat eigene Werte für alle sechs Regler/Schalter (CTRL, REFERENCE, FM, REF SOURCE, MODULATION, ZERO – RING) – z. B. für jede Stimme eine andere Verschiebung.
+
+**Bedienung wie bei Minerva:**
+
+1. Mit `CHANNEL` den gewünschten Kanal wählen.
+2. `ACTIVATE` drücken – die Regler zeigen jetzt die Werte dieses Kanals.
+3. Regler einstellen; sie wirken nur auf diesen Kanal.
+
+**Rechtsklick** auf einen Regler oder Schalter → **Apply to all 16 channels** überträgt den aktuellen Wert auf alle Kanäle (ein Undo-Schritt).
+
+**Kanalzahl:** Standardmäßig richtet sich jede Sektion nach dem Eingang mit den meisten Kanälen (Auto). Im Kontextmenü lässt sich die Kanalzahl je Sektion fest auf 1–16 einstellen. Es laufen intern immer so viele Kanäle, wie die größere Sektion braucht, weil der Oszillator des Frequenzschiebers auch die Referenz für den Balanced Modulator liefern kann.
+
+Mono-Kabel an einem Steuereingang wirken auf alle Kanäle.
+
+---
+
+<a id="as-menu"></a>
+
+## 6. Kontextmenü
+
+Die Einstellungen gelten für das ganze Modul und werden mit dem Patch gespeichert.
+
+| Eintrag | Optionen | Standard |
+|---|---|---|
+| **Phase network** | Analog / Ideal | Analog |
+| **FM through zero** | aus / an | aus |
+| **Modulator REF normalled to internal oscillator** | an / aus | an |
+| **Channels frequency shifter** | Auto / 1–16 | Auto |
+| **Channels balanced modulator** | Auto / 1–16 | Auto |
+
+Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Analog oder Ideal|Obsidian]]) und [Through-Zero und Umklappen](#as-tz) ([[#3.5 Through-Zero und Umklappen|Obsidian]]).
+
+---
+
+<a id="as-technik"></a>
+
+## 7. Technische Details
+
+- **Polfrequenzen Modus Analog:** Kette A (6 Stufen) 0,234 Hz / 3,19 Hz / 31,9 Hz / 319 Hz / 3,50 kHz / 48,2 kHz; Kette B (5 Stufen) 1,1 Hz / 11 Hz / 110 Hz / 1,1 kHz / 11 kHz. Die Pole liegen jeweils um den Faktor ≈ 3,2 (√10) versetzt ineinander verschachtelt.
+- **Oversampling:** Die Ketten reichen bis fast 50 kHz. Damit die Phasenlage auch bei 44,1/48 kHz stimmt, läuft der Frequenzschieber unterhalb von 88 kHz Abtastrate intern mit doppelter Rate (eigenes Halbband-Filter, flach bis 18 kHz, Spiegelfrequenzen mindestens 62 dB gedämpft). Ab 88 kHz läuft er ohne Oversampling. **Latenz** des Frequenzschiebers bei 44,1/48 kHz: ca. 0,5 ms.
+- Der **Balanced Modulator** läuft auf der normalen Abtastrate. Ringmodulation mit einer Audio-Referenz kann deshalb – wie bei den meisten Ringmodulatoren in Rack – bei hohen Frequenzen leicht spiegeln (Aliasing).
+- **Eingangskopplung:** `SIG` und `REF` des Frequenzschiebers sind wie im Original wechselspannungsgekoppelt (Hochpass ca. 1 Hz); ein Gleichanteil wird entfernt.
+- **Oszillator:** Sinus ±5 V, Phase mit doppelter Genauigkeit. Untergrenze ohne Through-Zero: 1 Hz.
+- **Bypass:** `SIG` oben → `SUM`, `SIG` unten → `VAR`.
+- **Rechenlast:** mono unter 1 % eines CPU-Kerns, 16 Kanäle bei 44,1 kHz ca. 9 % (Messung der Engine außerhalb von Rack).
+
+---
+
+<a id="as-patches"></a>
+
+## 8. Patch-Ideen
+
+- **Stereo-Raum / Kreiseffekt:** `SUM` auf den linken, `DIFF` auf den rechten Kanal, REFERENCE auf wenige Hertz (ganz links = 1 Hz). Der Klang scheint im Raum zu kreisen.
+- **Barberpole-Phasing:** Signal und unbearbeitetes Original mischen, REFERENCE 0,5–3 Hz. Eine Hälfte über `SUM`, die andere über `DIFF` ergibt gegenläufige Bewegungen.
+- **Glocken und Metall:** Obertonreiches Signal (Sägezahn, Rechteck) an `SIG`, REFERENCE 50–300 Hz – die Teiltöne verlieren ihr harmonisches Verhältnis.
+- **Harmonische Verschiebung mit mitlaufender Referenz:** REF SOURCE auf EXT, an `REF` einen Sinus-Oszillator, der dieselbe V/Oct bekommt wie die Klangquelle, aber versetzt. Die Verschiebung steht dann für jede gespielte Note im selben Verhältnis zum Grundton, und der Klang bleibt harmonisch:
+  - Referenz = Grundton (gleiche V/Oct): An `SUM` liegen die Teiltöne bei 2f, 3f, 4f … Der Grundton fehlt, die Tonhöhe bleibt, der Klang wird dünner.
+  - Referenz eine Oktave tiefer (−1 V): An `SUM` und `DIFF` liegen nur ungerade Vielfache von f/2. Der Klang wirkt eine Oktave tiefer und hohl.
+  - Andere ganzzahlige Verhältnisse (z. B. f/3, −1,585 V) bleiben ebenfalls harmonisch. Die hörbare Tonhöhe liegt dann aber meist beim gemeinsamen Teiler (bei f/3 also Oktave plus Quinte unter dem Grundton), nicht bei einem transponierten Grundton.
+
+  So arbeiten intern auch Frequenzschieber mit V/Oct-Eingang. Im Modus Analog bleibt das leise Rest-Seitenband hörbar.
+- **Feste Referenz auf einer Note – harmonisch nur für „verwandte“ Töne:** REF SOURCE auf INT, REFERENCE auf die Frequenz eines Tons stellen, z. B. 261,6 Hz (C4; per Rechtsklick eintippen). Obertonreiches Signal an `SIG`, Melodie spielen. Ob das Ergebnis an `SUM` harmonisch klingt, hängt vom Verhältnis zwischen Verschiebung und gespielter Note ab:
+  - C3, C4, C5 (Verhältnis 2 : 1, 1 : 1, 1 : 2): harmonisch; bei C5 klingt es eine Oktave tiefer und hohl.
+  - G4 (≈ 2 : 3): fast harmonisch, sehr leicht schief.
+  - E4 (≈ 4 : 5): eher unharmonisch.
+  - F#4 (≈ 0,707 : 1, kein einfaches Verhältnis): deutlich glockig.
+
+  Die Abstände zwischen den Teiltönen bleiben dabei immer gleich (Frequenz der gespielten Note). Es ändert sich nur, ob die verschobenen Teiltöne noch auf Vielfachen eines gemeinsamen Grundtons liegen. So entsteht eine Melodie, bei der manche Töne sauber und andere metallisch klingen – je nach Abstand zum Bezugston.
+- **Lebendige Verschiebung:** LFO (2–8 Hz) an `MOD`, FM 30–60 %. Mit Through-Zero pendelt die Verschiebung durch null hindurch.
+- **Audio-FM:** Ein zweiter Oszillator (50–500 Hz) an `MOD` erzeugt dichte, metallische Spektren.
+- **Gesteuerte Ringmodulation:** Hüllkurve an `CTRL` des Balanced Modulators, MODULATION ⊕, ZERO – RING links → die Ringmodulation blendet mit jeder Note ein und gleitet danach zurück.
+- **Ringmodulation abwerfen:** ZERO – RING rechts, MODULATION ⊖, Gate an `CTRL` → solange das Gate anliegt, ist das unveränderte Signal zu hören.
+- **Ein Oszillator für alles:** `REF` des Balanced Modulators leer lassen – Frequenzschieber und Ringmodulator laufen mit demselben internen Oszillator; zusätzlich `REF OUT` als LFO oder Audiosignal weiterverwenden.
+
+---
+
+<a id="as-hinweise"></a>
+
+## 9. Hinweise und Eigenheiten
+
+- **REF SOURCE auf EXT, aber kein Kabel an `REF`:** `SUM` und `DIFF` sind stumm (wie im Original).
+- **Signal an der falschen `SIG`-Buchse:** Der Frequenzschieber verarbeitet nur `SIG` der oberen Sektion.
+- **Rest-Seitenband im Analyzer:** Im Modus Analog ist das Gegen-Seitenband ca. 20–46 dB leiser sichtbar und bewegt sich bei Modulation gegenläufig. Das ist gewollt; für eine saubere Messung Modus Ideal wählen.
+- **Konstante Spannung an `MOD` wirkt nur kurz** (Wechselspannungskopplung). Für dauerhafte Verstimmung `CTRL` nutzen.
+- **Verschiebung in Hertz, kein Transponieren:** Der Frequenzschieber addiert zu allen Teiltönen denselben Betrag in Hertz. Eine Einstellung, die z. B. C4 auf F4 schiebt (+87,6 Hz), trifft bei jeder anderen Note kein Intervall. Auch bei der C4 selbst landen die Obertöne nicht auf denen von F4 (2. Teilton 610,9 Hz statt 698,5 Hz) – daher der unharmonische Klang. Für eine harmonische, mit der Note mitlaufende Verschiebung siehe die Patch-Idee [Harmonische Verschiebung mit mitlaufender Referenz](#as-patches) ([[#8. Patch-Ideen|Obsidian]]).
+- **`CTRL` und `MOD` sind linear** (Hz/V), nicht V/Oct – ein Keyboard-Pitch-CV ergibt keine musikalisch gestimmte Verschiebung.
+- **`REF OUT` zeigt keine negative Frequenz:** Mit Through-Zero sieht der Sinus bei negativer Referenz aus wie bei positiver; der Unterschied zeigt sich nur an `SUM`/`DIFF`.
+- **Umklappen:** Referenz größer als die Signalfrequenz → `DIFF` steigt wieder an, statt weiter zu fallen.
+
+---
+
+<a id="as-entscheidungen"></a>
+
+## 10. Designentscheidungen
+
+- **Notennamen mit „v“ im Hz-Feld:** In Rack steht `c4v` für die Spannung (C4 = 0 V). Im Hz-Feld von REFERENCE ergäbe das 0 Hz. Weil ich Noten gewohnheitsmäßig so eingebe, wird eine Eingabe mit „v“ am Ende hier in die Frequenz der Note umgerechnet.
+- **Analoge Allpass-Ketten als Standard.** Ich wollte das Original nachbilden, nicht einen beliebigen Frequenzschieber. Die Polfrequenzen stammen aus den Bauteilwerten der Referenzdokumentation; das Rest-Seitenband gehört zum Klang. Das präzise Netzwerk gibt es als Option „Ideal“.
+- **Polyphon im Minerva-Muster.** Bis 16 Kanäle, alle Regler pro Kanal einstellbar über Kanalwahl und ACTIVATE, „Apply to all 16 channels“ im Rechtsklick.
+- **Keine eigene Oszillator-Sektion für den Balanced Modulator.** Ist dessen `REF` leer, liegt der interne Oszillator des Frequenzschiebers an (abschaltbar). So bleibt das Panel bei 20 HP, und Ringmodulation geht ohne Zusatzmodul.
+- **REFERENCE exponentiell (1 Hz … 1 kHz).** Ein linearer Regler hätte den musikalisch wichtigen Bereich unter 50 Hz auf wenige Millimeter zusammengedrückt.
+- **Steuereingänge:** Frequenzschieber 1 V = 100 Hz, additiv zum Regler; Balanced Modulator 0 … 10 V = voller Weg von zero nach ring.
+- **FM wechselspannungsgekoppelt wie im Original,** Through-Zero als Option im Kontextmenü.
+- **FM-Regler kubisch.** Nach dem ersten Test im Rack: Linear lag fast die ganze Wirkung auf den ersten 10–20 % des Wegs. Jetzt 200 Hz/V × Regler³, Anzeige und Eingabe in Hz/V.
+- **Zusätzliche Buchse `REF OUT`** für den internen Oszillator.
+- **Alle Ausgänge einfach.** Das Original hat jeden Ausgang doppelt; in Rack lassen sich mehrere Kabel an einen Ausgang stecken.
+- **Oversampling nur für den Frequenzschieber.** Die Phasenlage der Ketten braucht bei 44,1/48 kHz die doppelte Rate; der Balanced Modulator hat keine Phasennetzwerke und läuft auf der Basisrate.
+- **Vactrol-Zeitverhalten wie Anna-Maria** (ca. 2,4 ms ein, ca. 50 ms zurück) als Näherung, weil die Beschaltung im Original nicht sicher ablesbar war.
+- **EXT ohne Kabel = Stille,** wie im Original (keine automatische Rückfallebene auf INT).
+- **Panel 20 HP:** Kopfzeile wie bei den anderen Modulen, Kanalwahl links und rechts neben dem Namen; jede Eingangsbuchse des Frequenzschiebers steht unter ihrem Regler; Ausgänge auf dunkler Platte.

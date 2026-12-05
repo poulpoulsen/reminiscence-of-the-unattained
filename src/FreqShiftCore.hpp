@@ -1,7 +1,21 @@
 // FreqShiftCore.hpp – Engine für Asdrubale (Frequenzschieber + Balanced Modulator)
 //
 // Rack-frei (nur C++11-Standardbibliothek), damit die Engine in tests/ ohne
-// Rack-SDK geprüft werden kann. Ein Objekt AsdrubaleCore = ein Polyphonie-Kanal.
+// Rack-SDK geprüft werden kann.
+//
+// SIMD (2026-12-05): Alle Bausteine sind Templates über den Rechentyp T.
+//   T = float              -> ein Polyphonie-Kanal (Referenz, Tests, alte Namen
+//                             wie AsdrubaleVoice bleiben als typedef erhalten)
+//   T = rack::simd::float_4 -> vier Kanäle gleichzeitig (Modul)
+// Die Engine braucht von T nur die Rechenoperatoren (+ - * /), Vergleiche
+// (< > liefern bei float_4 eine Bitmaske) und die Bitoperatoren ^ und & fuer
+// vselect(). Einzelne Kanaele ("Lanes") werden ueber T::s[i] gelesen und
+// geschrieben (Lanes<T>), so wie Racks float_4 sie anbietet.
+//
+// Bewusst NICHT vektorisiert: der Oszillator. Seine Phase bleibt double (kein
+// Drift bei 1 Hz) und wird pro Lane skalar weitergezaehlt, ebenso Sinus und
+// Through-Zero-Quadratur. Die teuren Teile (Allpass-Ketten, Halbband-FIR,
+// Hochpaesse, Vactrols, Multiplizierer) laufen vektoriell.
 //
 // Abtastrate: Die Engine erwartet eine interne Rate von mindestens ca. 88 kHz.
 // Bei 44,1/48 kHz läuft das Modul daher mit 2-fachem Oversampling
@@ -28,6 +42,39 @@ static constexpr float MIN_INTERNAL_RATE = 88000.f;
 // laufen ebenfalls mit 2-fach, die Genauigkeit nimmt dort leicht ab.)
 inline int internalOversampling(float hostRate) {
 	return (hostRate < MIN_INTERNAL_RATE) ? 2 : 1;
+}
+
+// ---------------------------------------------------------------------------
+// SIMD-Hilfen
+// ---------------------------------------------------------------------------
+
+// Zugriff auf einzelne Lanes. Allgemeiner Fall: Vektortyp mit Member s[]
+// (Racks float_4), Spezialisierung fuer den skalaren Fall.
+template <typename T>
+struct Lanes {
+	static const int N = sizeof(T) / sizeof(float);
+	static float get(const T& x, int i) { return x.s[i]; }
+	static void set(T& x, int i, float v) { x.s[i] = v; }
+};
+template <>
+struct Lanes<float> {
+	static const int N = 1;
+	static float get(float x, int) { return x; }
+	static void set(float& x, int, float v) { x = v; }
+};
+
+// Typ einer Bedingung pro Lane: bool beim Skalar, Bitmaske beim Vektor
+template <typename T> struct MaskOf { typedef T type; };
+template <> struct MaskOf<float> { typedef bool type; };
+
+// Auswahl pro Lane: m ? a : b. Vektorfall bitgenau ueber XOR/AND
+// (b ^ ((a ^ b) & m)), braucht nur die Operatoren von T, keine Rack-Funktion.
+template <typename T>
+inline T vselect(const T& m, const T& a, const T& b) {
+	return b ^ ((a ^ b) & m);
+}
+inline float vselect(bool m, float a, float b) {
+	return m ? a : b;
 }
 
 // ---------------------------------------------------------------------------
@@ -69,12 +116,14 @@ enum PhaseMode { PHASE_ANALOG = 0, PHASE_IDEAL = 1 };
 // ---------------------------------------------------------------------------
 // Allpass erster Ordnung: H(z) = (a + z^-1) / (1 + a z^-1)
 // Entspricht dem analogen (1 - s/w) / (1 + s/w) – Phase 0° bei DC, -180° oben.
+// Koeffizient a gilt fuer alle Lanes gleich (feste Pole), Zustand pro Lane.
 // ---------------------------------------------------------------------------
-struct Allpass1 {
+template <typename T>
+struct Allpass1T {
 	float a = 0.f;
-	float x1 = 0.f, y1 = 0.f;
+	T x1 = T(0.f), y1 = T(0.f);
 
-	void reset() { x1 = y1 = 0.f; }
+	void reset() { x1 = y1 = T(0.f); }
 
 	// Analog-Modus: Vorverzerrung auf die Polfrequenz, aber höchstens auf
 	// 0,1 * fs. Pole darüber (z.B. 48 kHz) werden so an einer tieferen
@@ -92,8 +141,8 @@ struct Allpass1 {
 		a = (c - 1.f) / (c + 1.f);
 	}
 
-	float process(float x) {
-		float y = a * x + x1 - a * y1;
+	T process(T x) {
+		T y = a * x + x1 - a * y1;
 		x1 = x;
 		y1 = y;
 		return y;
@@ -107,10 +156,11 @@ struct Allpass1 {
 //   SUM  = I_s*I_r - Q_s*Q_r  (Frequenzen addiert)
 //   DIFF = I_s*I_r + Q_s*Q_r  (Frequenzen subtrahiert)
 // ---------------------------------------------------------------------------
-struct DomePair {
+template <typename T>
+struct DomePairT {
 	static const int MAX_STAGES = 11;
-	Allpass1 chainA[MAX_STAGES];
-	Allpass1 chainB[MAX_STAGES];
+	Allpass1T<T> chainA[MAX_STAGES];
+	Allpass1T<T> chainB[MAX_STAGES];
 	int nA = 0, nB = 0;
 
 	void configure(PhaseMode mode, float fs) {
@@ -135,10 +185,10 @@ struct DomePair {
 		}
 	}
 
-	void process(float x, float& outI, float& outQ) {
-		float q = x;
+	void process(T x, T& outI, T& outQ) {
+		T q = x;
 		for (int i = 0; i < nA; i++) q = chainA[i].process(q);
-		float in = x;
+		T in = x;
 		for (int i = 0; i < nB; i++) in = chainB[i].process(in);
 		outI = in;
 		outQ = q;
@@ -147,7 +197,7 @@ struct DomePair {
 
 // Phasenfehler eines Netzwerks für einen stationären Sinus der Frequenz f
 // (analoge Formel): Abweichung der Phasendifferenz B - A von 90°, in rad.
-// Wird nur bei "Through zero" gebraucht (siehe AsdrubaleCore).
+// Wird nur bei "Through zero" gebraucht (siehe AsdrubaleCoreT).
 inline float domePhaseError(PhaseMode mode, float f) {
 	f = std::fabs(f);
 	if (f < 1e-3f) f = 1e-3f;
@@ -169,13 +219,14 @@ inline float domePhaseError(PhaseMode mode, float f) {
 }
 
 // Einfacher Hochpass erster Ordnung (Koppelkondensator)
-struct DcBlock1 {
+template <typename T>
+struct DcBlock1T {
 	float r = 0.9999f;
-	float x1 = 0.f, y1 = 0.f;
+	T x1 = T(0.f), y1 = T(0.f);
 	void setCutoff(float hz, float fs) { r = std::exp(-TWO_PI_F * hz / fs); }
-	void reset() { x1 = y1 = 0.f; }
-	float process(float x) {
-		float y = x - x1 + r * y1;
+	void reset() { x1 = y1 = T(0.f); }
+	T process(T x) {
+		T y = x - x1 + r * y1;
 		x1 = x;
 		y1 = y;
 		return y;
@@ -187,21 +238,36 @@ struct DcBlock1 {
 // trise = 2,4 ms, tfall = 50 ms, Richtung nach Zustand). Angewendet auf den
 // normierten Leitwert 0..1, nicht auf den Widerstand: die genaue Schaltung
 // um die beiden Vactrols ist aus dem Plan nicht sicher abzuleiten (Annahme).
-struct VactrolLag {
+// SIMD: Die beiden Koeffizientensaetze (steigend/fallend) werden bei
+// setSampleRate() vorberechnet und pro Lane ausgewaehlt – gleiche Formel und
+// gleiche Rundung wie vorher die Berechnung in jedem Sample.
+template <typename T>
+struct VactrolLagT {
 	static constexpr float T_RISE = 0.0024f;
 	static constexpr float T_FALL = 0.050f;
 	float fs = 44100.f;
-	float x1 = 0.f, g = 0.f;
+	float k1Rise = 0.f, k2Rise = 0.f, k1Fall = 0.f, k2Fall = 0.f;
+	T x1 = T(0.f), g = T(0.f);
 	bool valid = false;
-	void setSampleRate(float rate) { fs = rate; }
-	float process(float target) {
-		if (!valid) { x1 = target; g = target; valid = true; return g; }
-		// (Kopie in lokale Variable: in C++11 darf eine static constexpr nicht als
-		// lvalue im ?:-Operator stehen, sonst fehlt beim Linken die Definition)
+
+	VactrolLagT() { setSampleRate(44100.f); }
+
+	void setSampleRate(float rate) {
+		fs = rate;
+		// (Kopie in lokale Variable: in C++11 darf eine static constexpr nicht
+		// per Referenz benutzt werden, sonst fehlt beim Linken die Definition)
 		const float tRise = T_RISE, tFall = T_FALL;
-		float t = (target > g) ? tRise : tFall;
-		float k1 = 1.f / (1.f + 2.f * fs * t);
-		float k2 = k1 * (2.f * fs * t - 1.f);
+		k1Rise = 1.f / (1.f + 2.f * fs * tRise);
+		k2Rise = k1Rise * (2.f * fs * tRise - 1.f);
+		k1Fall = 1.f / (1.f + 2.f * fs * tFall);
+		k2Fall = k1Fall * (2.f * fs * tFall - 1.f);
+	}
+
+	T process(T target) {
+		if (!valid) { x1 = target; g = target; valid = true; return g; }
+		typename MaskOf<T>::type rising = target > g;
+		T k1 = vselect(rising, T(k1Rise), T(k1Fall));
+		T k2 = vselect(rising, T(k2Rise), T(k2Fall));
 		g = k1 * (target + x1) + k2 * g;
 		x1 = target;
 		return g;
@@ -253,81 +319,97 @@ struct HalfbandCoefs {
 	}
 };
 
+// Ringpuffer mit doppelter Laenge: jedes Sample steht an pos und pos + N,
+// damit die FIR-Schleife ohne Modulo durchlaufen kann (hist[pos + k]).
+// Gleiche Werte in gleicher Reihenfolge wie vorher -> gleiches Ergebnis.
+
 // Hochtasten 1 -> 2 Samples
-struct Upsampler2 {
-	float hist[HalfbandCoefs::NE] = {};   // x[n], x[n-1], ...
+template <typename T>
+struct Upsampler2T {
+	static const int N = HalfbandCoefs::NE;
+	T hist[2 * N];   // x[n], x[n-1], ... (doppelt abgelegt)
 	int pos = 0;
-	void reset() { for (float& v : hist) v = 0.f; pos = 0; }
-	void process(float x, float& out0, float& out1) {
+	Upsampler2T() { reset(); }
+	void reset() { for (int i = 0; i < 2 * N; i++) hist[i] = T(0.f); pos = 0; }
+	void process(T x, T& out0, T& out1) {
 		const HalfbandCoefs& c = HalfbandCoefs::get();
-		const int N = HalfbandCoefs::NE;
 		pos = (pos + N - 1) % N;
 		hist[pos] = x;
-		float acc = 0.f;
-		for (int k = 0; k < N; k++) acc += c.even[k] * hist[(pos + k) % N];
+		hist[pos + N] = x;
+		const T* h = hist + pos;
+		T acc = T(0.f);
+		for (int k = 0; k < N; k++) acc += c.even[k] * h[k];
 		out0 = 2.f * acc;
 		// ungerade Phase: nur der Mittel-Koeffizient, Verzoegerung (C-1)/2 = 11
-		out1 = 2.f * c.center * hist[(pos + (HalfbandCoefs::C - 1) / 2) % N];
+		out1 = 2.f * c.center * h[(HalfbandCoefs::C - 1) / 2];
 	}
 };
 
 // Heruntertasten 2 -> 1 Sample
-struct Decimator2 {
-	float histE[HalfbandCoefs::NE] = {};  // gerade Samples v[2n], v[2n-2], ...
-	float histO[HalfbandCoefs::NE] = {};  // ungerade Samples v[2n+1], ...
+template <typename T>
+struct Decimator2T {
+	static const int N = HalfbandCoefs::NE;
+	T histE[2 * N];  // gerade Samples v[2n], v[2n-2], ...
+	T histO[2 * N];  // ungerade Samples v[2n+1], ...
 	int pos = 0;
-	void reset() { for (int i = 0; i < HalfbandCoefs::NE; i++) histE[i] = histO[i] = 0.f; pos = 0; }
-	float process(float in0, float in1) {
+	Decimator2T() { reset(); }
+	void reset() { for (int i = 0; i < 2 * N; i++) histE[i] = histO[i] = T(0.f); pos = 0; }
+	T process(T in0, T in1) {
 		const HalfbandCoefs& c = HalfbandCoefs::get();
-		const int N = HalfbandCoefs::NE;
 		pos = (pos + N - 1) % N;
 		histE[pos] = in0;
+		histE[pos + N] = in0;
 		histO[pos] = in1;
-		float acc = 0.f;
-		for (int k = 0; k < N; k++) acc += c.even[k] * histE[(pos + k) % N];
+		histO[pos + N] = in1;
+		const T* e = histE + pos;
+		T acc = T(0.f);
+		for (int k = 0; k < N; k++) acc += c.even[k] * e[k];
 		// ungerade Phase: v[2n-23] = ungerades Sample von vor 12 Basis-Samples
-		acc += c.center * histO[(pos + (HalfbandCoefs::C + 1) / 2) % N];
+		acc += c.center * histO[pos + (HalfbandCoefs::C + 1) / 2];
 		return acc;
 	}
 };
 
 // ---------------------------------------------------------------------------
-// Ein Kanal Asdrubale
+// Ein Kanal (T = float) bzw. vier Kanaele (T = float_4) Asdrubale
 // ---------------------------------------------------------------------------
-struct FsInput {
-	float sig = 0.f;          // FS SIG [V]
-	float refExt = 0.f;       // FS REF [V]
-	bool useExtRef = false;   // Schalter INT/EXT (EXT ohne Kabel = Stille, wie Original)
-	float freqKnob = 0.5f;    // REFERENCE 0..1, exponentiell 1 Hz..1 kHz
-	float ctrlV = 0.f;        // FS CTRL [V]
-	float ctrlAtt = 0.f;      // -1..+1
-	float modV = 0.f;         // FS MOD [V]
-	float fmDepth = 0.f;      // 0..1
+template <typename T>
+struct FsInputT {
+	typedef typename MaskOf<T>::type Mask;
+	T sig = T(0.f);           // FS SIG [V]
+	T refExt = T(0.f);        // FS REF [V]
+	Mask useExtRef = Mask(0); // Schalter INT/EXT pro Lane (EXT ohne Kabel = Stille, wie Original)
+	T freqKnob = T(0.5f);     // REFERENCE 0..1, exponentiell 1 Hz..1 kHz
+	T ctrlV = T(0.f);         // FS CTRL [V]
+	T ctrlAtt = T(0.f);       // -1..+1
+	T modV = T(0.f);          // FS MOD [V]
+	T fmDepth = T(0.f);       // 0..1
 };
 
-struct FsOutput {
-	float sum = 0.f, diff = 0.f, refOut = 0.f;
-	float refFreq = 0.f;      // aktuelle Oszillatorfrequenz [Hz] (fuer Tests/Anzeige)
+template <typename T>
+struct FsOutputT {
+	T sum = T(0.f), diff = T(0.f), refOut = T(0.f);
+	T refFreq = T(0.f);       // aktuelle Oszillatorfrequenz [Hz] (fuer Tests/Anzeige)
 };
 
-struct BmInput {
-	float sig = 0.f;          // BM SIG [V]
-	float refExt = 0.f;       // BM REF [V]
-	bool refPatched = false;
-	float amount = 0.f;       // amplitude zero..ring, 0..1
-	float ctrlV = 0.f;        // BM CTRL [V]
-	float ctrlAtt = 0.f;      // MODULATION -1..+1
+template <typename T>
+struct BmInputT {
+	T sig = T(0.f);           // BM SIG [V]
+	T refExt = T(0.f);        // BM REF [V]
+	bool refPatched = false;  // gilt fuer das ganze Kabel, nicht pro Lane
+	T amount = T(0.f);        // amplitude zero..ring, 0..1
+	T ctrlV = T(0.f);         // BM CTRL [V]
+	T ctrlAtt = T(0.f);       // MODULATION -1..+1
 };
 
-struct BmOutput {
-	float ring = 0.f, var = 0.f;
+template <typename T>
+struct BmOutputT {
+	T ring = T(0.f), var = T(0.f);
 };
 
-// Frequenzschieber eines Kanals auf der INTERNEN Rate (ein Aufruf = ein
-// internes Sample). Der Balanced Modulator laeuft auf der Basisrate, siehe
-// AsdrubaleVoice.
-struct AsdrubaleCore {
-	// Skalierungen (Konzept, Abschnitt 1 + 4)
+// Skalierungen (Konzept, Abschnitt 1 + 4). Eigene Nicht-Template-Basis, damit
+// AsdrubaleCore::LEVEL usw. wie bisher erreichbar bleiben.
+struct CoreConst {
 	static constexpr float F_MIN = 1.f;           // Hz
 	static constexpr float F_KNOB_RATIO = 1000.f; // 1 Hz .. 1 kHz
 	static constexpr float CTRL_HZ_PER_V = 100.f; // FS CTRL: 1 V = 100 Hz
@@ -335,16 +417,35 @@ struct AsdrubaleCore {
 	static constexpr float FM_HP_HZ = 1.f;        // Koppelkondensator FM-Eingang
 	static constexpr float IN_HP_HZ = 1.f;        // Koppelkondensatoren Signal/Ref
 	static constexpr float LEVEL = 5.f;           // Referenz-Amplitude / Multiplizierer-Skala
+};
+
+// Frequenzschieber auf der INTERNEN Rate (ein Aufruf = ein internes Sample).
+// Der Balanced Modulator laeuft auf der Basisrate, siehe AsdrubaleVoiceT.
+template <typename T>
+struct AsdrubaleCoreT : CoreConst {
+	static const int NL = Lanes<T>::N;
 
 	float fs = 88200.f;
 	PhaseMode mode = PHASE_ANALOG;
 	bool throughZero = false;
 
-	DomePair sigDome, refDome;
-	DcBlock1 sigHp, refHp, fmHp;
-	double phase = 0.0;           // Oszillatorphase 0..1 (double: kein Drift bei 1 Hz)
-	float tzError = 0.f;          // Phasenfehler fuer Through-Zero-Quadratur
+	DomePairT<T> sigDome, refDome;
+	DcBlock1T<T> sigHp, refHp, fmHp;
+	double phase[NL];             // Oszillatorphase 0..1 pro Lane (double: kein Drift bei 1 Hz)
+	float tzError[NL];            // Phasenfehler fuer Through-Zero-Quadratur pro Lane
 	int tzCounter = 0;
+	// pow() nur neu rechnen, wenn sich der REFERENCE-Regler bewegt
+	float lastKnob[NL];
+	float knobHz[NL];
+
+	AsdrubaleCoreT() {
+		for (int i = 0; i < NL; i++) {
+			phase[i] = 0.0;
+			tzError[i] = 0.f;
+			lastKnob[i] = -1.f;   // erzwingt Berechnung im ersten Sample
+			knobHz[i] = F_MIN;
+		}
+	}
 
 	void setSampleRate(float rate) {
 		fs = rate;
@@ -362,10 +463,18 @@ struct AsdrubaleCore {
 		refDome.configure(mode, fs);
 	}
 
-	float oscFrequency(const FsInput& in) {
-		float f = F_MIN * std::pow(F_KNOB_RATIO, in.freqKnob);
-		f += in.ctrlV * in.ctrlAtt * CTRL_HZ_PER_V;
-		f += fmHp.process(in.modV) * in.fmDepth * FM_HZ_PER_V;
+	// Oszillatorfrequenz einer Lane (gleiche Rechenreihenfolge wie die
+	// fruehere skalare Fassung)
+	float laneFrequency(int i, const FsInputT<T>& in, const T& fmHpOut) {
+		typedef Lanes<T> L;
+		float knob = L::get(in.freqKnob, i);
+		if (knob != lastKnob[i]) {
+			lastKnob[i] = knob;
+			knobHz[i] = F_MIN * std::pow(F_KNOB_RATIO, knob);
+		}
+		float f = knobHz[i];
+		f += L::get(in.ctrlV, i) * L::get(in.ctrlAtt, i) * CTRL_HZ_PER_V;
+		f += L::get(fmHpOut, i) * L::get(in.fmDepth, i) * FM_HZ_PER_V;
 		if (!throughZero && f < F_MIN) f = F_MIN;
 		// Obergrenze: weit unter Nyquist der internen Rate
 		float fMax = 0.25f * fs;
@@ -374,76 +483,86 @@ struct AsdrubaleCore {
 		return f;
 	}
 
-	void process(const FsInput& fi, FsOutput& fo) {
-		// --- Oszillator ---
-		float f = oscFrequency(fi);
-		phase += (double) f / fs;
-		phase -= std::floor(phase);
-		float th = (float)(2.0 * PI_D * phase);
-		float s = LEVEL * std::sin(th);
-		fo.refOut = s;
-		fo.refFreq = f;
+	void process(const FsInputT<T>& fi, FsOutputT<T>& fo) {
+		typedef Lanes<T> L;
 
-		// --- Frequenzschieber ---
-		float iS, qS;
+		// --- Oszillator (skalar pro Lane) ---
+		T fmHpOut = fmHp.process(fi.modV);
+		T s = T(0.f), fVec = T(0.f), iTz = T(0.f), qTz = T(0.f);
+		const bool tzUpdate = throughZero && (tzCounter-- <= 0);
+		if (tzUpdate) tzCounter = 32;
+		for (int i = 0; i < NL; i++) {
+			float f = laneFrequency(i, fi, fmHpOut);
+			phase[i] += (double) f / fs;
+			phase[i] -= std::floor(phase[i]);
+			float th = (float)(2.0 * PI_D * phase[i]);
+			L::set(s, i, LEVEL * std::sin(th));
+			L::set(fVec, i, f);
+			if (throughZero) {
+				// Through-Zero: Quadratur direkt aus der Phase, damit sich die
+				// Richtung bei negativer Frequenz umkehrt. Der stationaere
+				// Phasenfehler d des gewaehlten Netzwerks wird nachgebildet:
+				// stationaer gilt I = cos(th + phB), Q = sin(th + phB - d).
+				if (tzUpdate) tzError[i] = domePhaseError(mode, f);
+				L::set(iTz, i, LEVEL * std::cos(th));
+				L::set(qTz, i, LEVEL * std::sin(th - tzError[i]));
+			}
+		}
+		fo.refOut = s;
+		fo.refFreq = fVec;
+
+		// --- Frequenzschieber (vektoriell) ---
+		T iS, qS;
 		sigDome.process(sigHp.process(fi.sig), iS, qS);
 
-		float iR, qR;
-		if (fi.useExtRef) {
-			refDome.process(refHp.process(fi.refExt), iR, qR);
-		}
-		else if (!throughZero) {
-			// wie Original: interner Sinus laeuft durch das eigene Dome-Netzwerk
-			refDome.process(s, iR, qR);
-		}
-		else {
-			// Through-Zero: Quadratur direkt aus der Phase, damit sich die
-			// Richtung bei negativer Frequenz umkehrt. Der stationaere
-			// Phasenfehler d des gewaehlten Netzwerks wird nachgebildet:
-			// stationaer gilt I = cos(th + phB), Q = sin(th + phB - d).
-			if (tzCounter-- <= 0) {
-				tzCounter = 32;
-				tzError = domePhaseError(mode, f);
-			}
-			iR = LEVEL * std::cos(th);
-			qR = LEVEL * std::sin(th - tzError);
+		// Referenz: EXT -> externe Buchse, INT -> interner Sinus, jeweils durch
+		// das eigene Dome-Netzwerk (wie Original). Die Lanes koennen
+		// unterschiedlich geschaltet sein, daher laufen Hochpass und Netzwerk
+		// immer und es wird pro Lane ausgewaehlt.
+		T iR, qR;
+		refDome.process(vselect(fi.useExtRef, refHp.process(fi.refExt), s), iR, qR);
+		if (throughZero) {
+			iR = vselect(fi.useExtRef, iR, iTz);
+			qR = vselect(fi.useExtRef, qR, qTz);
 		}
 		fo.sum = (iS * iR - qS * qR) / LEVEL;
 		fo.diff = (iS * iR + qS * qR) / LEVEL;
 	}
 };
 
-// Balanced Modulator eines Kanals auf der Basisrate (keine Phasennetzwerke,
+// Balanced Modulator auf der Basisrate (keine Phasennetzwerke,
 // kein Oversampling noetig).
-struct BalancedMod {
-	bool normalled = true;      // BM REF leer -> interner Oszillator (Weg A)
-	VactrolLag vacRing, vacDry; // zwei gegenlaeufige Vactrols
+template <typename T>
+struct BalancedModT {
+	bool normalled = true;          // BM REF leer -> interner Oszillator (Weg A)
+	VactrolLagT<T> vacRing, vacDry; // zwei gegenlaeufige Vactrols
 
 	void setSampleRate(float rate) {
 		vacRing.setSampleRate(rate);
 		vacDry.setSampleRate(rate);
 	}
 
-	void process(const BmInput& bi, float internalRef, BmOutput& bo) {
-		float ref = bi.refPatched ? bi.refExt : (normalled ? internalRef : 0.f);
-		bo.ring = bi.sig * ref / AsdrubaleCore::LEVEL;
-		float m = bi.amount + bi.ctrlV * bi.ctrlAtt / 10.f;
-		if (m < 0.f) m = 0.f;
-		if (m > 1.f) m = 1.f;
-		float gRing = vacRing.process(m);
-		float gDry = vacDry.process(1.f - m);
+	void process(const BmInputT<T>& bi, const T& internalRef, BmOutputT<T>& bo) {
+		T ref = bi.refPatched ? bi.refExt : (normalled ? internalRef : T(0.f));
+		bo.ring = bi.sig * ref / CoreConst::LEVEL;
+		T m = bi.amount + bi.ctrlV * bi.ctrlAtt / 10.f;
+		m = vselect(m < T(0.f), T(0.f), m);
+		m = vselect(m > T(1.f), T(1.f), m);
+		T gRing = vacRing.process(m);
+		T gDry = vacDry.process(1.f - m);
 		bo.var = gDry * bi.sig + gRing * bo.ring;
 	}
 };
 
-// Kompletter Kanal auf der Basisrate: Oversampling des Frequenzschiebers
-// (Signal und externe Referenz hoch, SUM/DIFF wieder herunter) plus
-// Balanced Modulator. Das ist die Einheit, die das Modul pro Kanal nutzt.
-struct AsdrubaleVoice {
-	AsdrubaleCore core;
-	BalancedMod bm;
-	Upsampler2 upSig, upRef;
-	Decimator2 dnSum, dnDiff;
+// Kompletter Kanal (bzw. 4 Kanaele) auf der Basisrate: Oversampling des
+// Frequenzschiebers (Signal und externe Referenz hoch, SUM/DIFF wieder
+// herunter) plus Balanced Modulator. Das Modul nutzt 4 x AsdrubaleVoiceT<float_4>.
+template <typename T>
+struct AsdrubaleVoiceT {
+	AsdrubaleCoreT<T> core;
+	BalancedModT<T> bm;
+	Upsampler2T<T> upSig, upRef;
+	Decimator2T<T> dnSum, dnDiff;
 	int os = 2;
 
 	void setSampleRate(float baseRate) {
@@ -453,16 +572,18 @@ struct AsdrubaleVoice {
 		upSig.reset(); upRef.reset(); dnSum.reset(); dnDiff.reset();
 	}
 
-	void process(const FsInput& fiBase, FsOutput& fo, const BmInput& bi, BmOutput& bo) {
+	void process(const FsInputT<T>& fiBase, FsOutputT<T>& fo, const BmInputT<T>& bi, BmOutputT<T>& bo) {
 		if (os == 1) {
 			core.process(fiBase, fo);
 		}
 		else {
-			float s0, s1, r0 = 0.f, r1 = 0.f;
+			T s0, s1, r0, r1;
 			upSig.process(fiBase.sig, s0, s1);
-			if (fiBase.useExtRef) upRef.process(fiBase.refExt, r0, r1);
-			FsInput fi = fiBase;
-			FsOutput o0, o1;
+			// Externe Referenz immer hochtasten (Lanes koennen verschieden
+			// geschaltet sein; nicht genutzte Lanes werden im Core verworfen)
+			upRef.process(fiBase.refExt, r0, r1);
+			FsInputT<T> fi = fiBase;
+			FsOutputT<T> o0, o1;
 			fi.sig = s0; fi.refExt = r0;
 			core.process(fi, o0);
 			fi.sig = s1; fi.refExt = r1;
@@ -475,5 +596,20 @@ struct AsdrubaleVoice {
 		bm.process(bi, fo.refOut, bo);
 	}
 };
+
+// Alte Namen (skalar, ein Kanal) – fuer bestehende Tests
+typedef Allpass1T<float> Allpass1;
+typedef DomePairT<float> DomePair;
+typedef DcBlock1T<float> DcBlock1;
+typedef VactrolLagT<float> VactrolLag;
+typedef Upsampler2T<float> Upsampler2;
+typedef Decimator2T<float> Decimator2;
+typedef FsInputT<float> FsInput;
+typedef FsOutputT<float> FsOutput;
+typedef BmInputT<float> BmInput;
+typedef BmOutputT<float> BmOutput;
+typedef AsdrubaleCoreT<float> AsdrubaleCore;
+typedef BalancedModT<float> BalancedMod;
+typedef AsdrubaleVoiceT<float> AsdrubaleVoice;
 
 } // namespace asdrubale

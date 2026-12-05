@@ -13,6 +13,11 @@
 //
 // Panel 20 HP nach Plugin-Konvention (Schritt 3, 2026-12-04).
 //
+// SIMD (2026-12-05): Die Engine rechnet vier Kanaele gleichzeitig
+// (AsdrubaleVoiceT<float_4>), das Modul hat daher 4 Voice-Gruppen statt
+// 16 einzelner Voices. Klanglich identisch zur skalaren Fassung (Test
+// tests/test_asdrubale_simd.cpp).
+//
 // Alles im anonymen Namespace (interne Bindung), nur das Model ist
 // exportiert - wie in Minerva.cpp.
 // ---------------------------------------------------------------------
@@ -20,6 +25,8 @@
 namespace {
 
 static constexpr int NUM_CH = 16;
+static constexpr int NUM_GROUPS = NUM_CH / 4;   // je 4 Kanaele in einem float_4
+using simd::float_4;
 enum ParamType { PT_FS_CTRL_ATT, PT_FS_FREQ, PT_FS_FM, PT_FS_REF_SRC, PT_BM_CTRL_ATT, PT_BM_AMOUNT, NUM_PT };
 
 // Index eines Params: je Reglerart ein zusammenhaengender 16er-Block.
@@ -30,7 +37,9 @@ static inline int paramIndex(int type, int ch) {
 // FM-Tiefe: kubische Reglerkurve (Kinovice-Test 2026-12-04: linear passierte
 // fast alles auf den ersten 10-20 %). Wirksame Staerke = 200 Hz/V * Wert^3,
 // also 50 % = 25 Hz/V, 100 % = 200 Hz/V. Tooltip und Texteingabe in Hz/V.
-static inline float fmCurve(float knob) {
+// Template: gilt fuer float (Tooltip) und float_4 (Engine).
+template <typename T>
+static inline T fmCurve(T knob) {
 	return knob * knob * knob;
 }
 
@@ -117,7 +126,8 @@ struct Asdrubale : Module {
 	bool bmNormalled = true;                   // BM REF leer -> interner Oszillator
 	bool throughZero = false;                  // FM durch Null
 
-	asdrubale::AsdrubaleVoice voices[NUM_CH];
+	// Voice-Gruppe g rechnet die Kanaele 4g .. 4g+3
+	asdrubale::AsdrubaleVoiceT<float_4> voices[NUM_GROUPS];
 	float curRate = 0.f;
 
 	Asdrubale() {
@@ -154,11 +164,20 @@ struct Asdrubale : Module {
 		configBypass(BM_SIG_INPUT, VAR_OUTPUT);
 	}
 
-	// Unbelegter Eingang = 0 V, Mono-Eingang wirkt auf alle Kanaele.
-	static inline float readIn(Input& in, int c) {
+	// Vier Kanaele ab c lesen. Unbelegter Eingang = 0 V, Mono-Eingang wirkt
+	// auf alle Kanaele (wie vorher getPolyVoltage() pro Kanal).
+	static inline float_4 readIn4(Input& in, int c) {
 		if (!in.isConnected())
-			return 0.f;
-		return in.getPolyVoltage(c);
+			return float_4(0.f);
+		return in.getPolyVoltageSimd<float_4>(c);
+	}
+
+	// Ein Param-Typ fuer die Kanaele c .. c+3
+	inline float_4 param4(int type, int c) {
+		return float_4(params[paramIndex(type, c)].getValue(),
+		               params[paramIndex(type, c + 1)].getValue(),
+		               params[paramIndex(type, c + 2)].getValue(),
+		               params[paramIndex(type, c + 3)].getValue());
 	}
 
 	static inline int maxChannels(Input& a, Input& b, Input& c, Input& d) {
@@ -169,8 +188,8 @@ struct Asdrubale : Module {
 	void process(const ProcessArgs& args) override {
 		if (args.sampleRate != curRate) {
 			curRate = args.sampleRate;
-			for (int c = 0; c < NUM_CH; c++)
-				voices[c].setSampleRate(curRate);
+			for (int g = 0; g < NUM_GROUPS; g++)
+				voices[g].setSampleRate(curRate);
 		}
 
 		Input& fsCtrl = inputs[FS_CTRL_INPUT];
@@ -202,42 +221,47 @@ struct Asdrubale : Module {
 		const bool bmRefPatched = bmRef.isConnected();
 		const asdrubale::PhaseMode mode = (asdrubale::PhaseMode) phaseMode;
 
-		for (int c = 0; c < n; c++) {
-			asdrubale::AsdrubaleVoice& v = voices[c];
+		// Gruppen zu je 4 Kanaelen. Ueberzaehlige Kanaele der letzten Gruppe
+		// (z.B. Kanal 2-4 bei n = 1) rechnen mit, ihre Werte liegen aber
+		// jenseits von setChannels() und sind am Ausgang nicht sichtbar.
+		const int groups = (n + 3) / 4;
+		for (int g = 0; g < groups; g++) {
+			const int c = 4 * g;
+			asdrubale::AsdrubaleVoiceT<float_4>& v = voices[g];
 			v.core.setPhaseMode(mode);
 			v.core.throughZero = throughZero;
 			v.bm.normalled = bmNormalled;
 
-			asdrubale::FsInput fi;
-			fi.sig = readIn(fsSig, c);
-			fi.refExt = readIn(fsRef, c);
-			fi.useExtRef = params[paramIndex(PT_FS_REF_SRC, c)].getValue() > 0.5f;
-			fi.freqKnob = params[paramIndex(PT_FS_FREQ, c)].getValue();
-			fi.ctrlV = readIn(fsCtrl, c);
-			fi.ctrlAtt = params[paramIndex(PT_FS_CTRL_ATT, c)].getValue();
-			fi.modV = readIn(fsMod, c);
-			fi.fmDepth = fmCurve(params[paramIndex(PT_FS_FM, c)].getValue());
+			asdrubale::FsInputT<float_4> fi;
+			fi.sig = readIn4(fsSig, c);
+			fi.refExt = readIn4(fsRef, c);
+			fi.useExtRef = param4(PT_FS_REF_SRC, c) > float_4(0.5f);   // Bitmaske pro Kanal
+			fi.freqKnob = param4(PT_FS_FREQ, c);
+			fi.ctrlV = readIn4(fsCtrl, c);
+			fi.ctrlAtt = param4(PT_FS_CTRL_ATT, c);
+			fi.modV = readIn4(fsMod, c);
+			fi.fmDepth = fmCurve(param4(PT_FS_FM, c));
 
-			asdrubale::BmInput bi;
-			bi.sig = readIn(bmSig, c);
-			bi.refExt = readIn(bmRef, c);
+			asdrubale::BmInputT<float_4> bi;
+			bi.sig = readIn4(bmSig, c);
+			bi.refExt = readIn4(bmRef, c);
 			bi.refPatched = bmRefPatched;
-			bi.amount = params[paramIndex(PT_BM_AMOUNT, c)].getValue();
-			bi.ctrlV = readIn(bmCtrl, c);
-			bi.ctrlAtt = params[paramIndex(PT_BM_CTRL_ATT, c)].getValue();
+			bi.amount = param4(PT_BM_AMOUNT, c);
+			bi.ctrlV = readIn4(bmCtrl, c);
+			bi.ctrlAtt = param4(PT_BM_CTRL_ATT, c);
 
-			asdrubale::FsOutput fo;
-			asdrubale::BmOutput bo;
+			asdrubale::FsOutputT<float_4> fo;
+			asdrubale::BmOutputT<float_4> bo;
 			v.process(fi, fo, bi, bo);
 
 			if (c < nFs) {
-				outputs[DIFF_OUTPUT].setVoltage(fo.diff, c);
-				outputs[SUM_OUTPUT].setVoltage(fo.sum, c);
-				outputs[REF_OUTPUT].setVoltage(fo.refOut, c);
+				outputs[DIFF_OUTPUT].setVoltageSimd(fo.diff, c);
+				outputs[SUM_OUTPUT].setVoltageSimd(fo.sum, c);
+				outputs[REF_OUTPUT].setVoltageSimd(fo.refOut, c);
 			}
 			if (c < nBm) {
-				outputs[RING_OUTPUT].setVoltage(bo.ring, c);
-				outputs[VAR_OUTPUT].setVoltage(bo.var, c);
+				outputs[RING_OUTPUT].setVoltageSimd(bo.ring, c);
+				outputs[VAR_OUTPUT].setVoltageSimd(bo.var, c);
 			}
 		}
 	}
