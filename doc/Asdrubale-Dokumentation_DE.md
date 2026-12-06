@@ -1,6 +1,6 @@
 # Asdrubale – Frequenzschieber und Balanced Modulator
 
-Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-05
+Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-06
 
 > **Hinweis:** Asdrubale ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren Schaltpläne und Unterlagen eines analogen Frequenzschiebers mit Balanced Modulator aus den frühen 1970er-Jahren (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -218,6 +218,8 @@ Der FM-Regler schwächt die Spannung an `MOD` ab, und zwar kubisch: **Faktor = R
 
 Mit **FM through zero** (Kontextmenü) gleitet die Verschiebung bei Modulation stetig von „nach oben“ über „keine Verschiebung“ nach „unten“. Ohne bleibt sie bei 1 Hz stehen. Die Option betrifft die Summe aus REFERENCE, `CTRL` und `MOD`.
 
+Der Durchgang durch 0 Hz ist knackfrei, auch bei schneller Modulation und in beiden Phasennetzwerken. Dafür wird die Phasenabweichung des Netzwerks unterhalb von etwa 3 Hz weich ausgeblendet: Nahe null gilt eine exakte 90°-Quadratur, ab etwa 10 Hz wirkt die Abweichung wie gewohnt. Das Rest-Seitenband im Modus Analog bleibt dadurch erhalten.
+
 Beispiel: Sinus 1 kHz an `SIG`, REFERENCE ganz links (1 Hz), CTRL-Regler voll ⊕:
 
 | CV an `CTRL` | Referenz | SUM | DIFF |
@@ -392,6 +394,7 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **`CTRL` (linear, Hz/V) und `MOD` (kubisch) sind nicht V/Oct** – ein Keyboard-Pitch-CV ergibt keine musikalisch gestimmte Verschiebung.
 - **`REF OUT` zeigt keine negative Frequenz:** Mit Through-Zero sieht der Sinus bei negativer Referenz aus wie bei positiver; der Unterschied zeigt sich nur an `SUM`/`DIFF`.
 - **Umklappen:** Referenz größer als die Signalfrequenz → `DIFF` steigt wieder an, statt weiter zu fallen.
+- **Rest-Seitenband nahe 0 Hz (Through-Zero, Modus Analog):** Unterhalb von etwa 3 Hz ist die Verschiebung so sauber wie im Modus Ideal. Ein echtes Netzwerk würde dort beide Seitenbänder zusammenfallen lassen; das ist für den knackfreien Nulldurchgang bewusst ausgeblendet.
 
 ---
 
@@ -416,3 +419,4 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **SIMD für die Polyphonie.** Die Engine rechnet vier Kanäle gleichzeitig. Bei 16 Kanälen sank die Last in Rack von 13 % auf etwa 5 %, klanglich ist das Ergebnis bitgleich zur vorherigen Fassung. Mit 1–4 Kanälen bringt das nichts, schadet aber auch nicht. Der Oszillator bleibt pro Kanal mit doppelter Genauigkeit, damit auch 1 Hz nicht driftet.
 - **Gate-Eingang für REF SOURCE.** Ich wollte die Referenzquelle pro Kanal per Spannung umschalten können. Ist `GATE` gesteckt, gilt nur das Gate (keine Verknüpfung mit dem Schalter) – eindeutiger beim Patchen. Schmitt-Trigger 0,1 V / 1 V wie für Gates in Rack üblich. Hartes Umschalten statt Überblendung: rhythmisch scharf und ohne zusätzliche Rechenlast (eine Überblendung bräuchte ein zweites Referenz-Netzwerk pro Kanal).
 - **Gate-Zustände im Tooltip.** Der gesperrte Schalter zeigt den Gate-Zustand des angezeigten Kanals, der Tooltip alle Kanäle – so ist auch bei 16 Kanälen sichtbar, welcher gerade auf EXT steht.
+- **Through-Zero ohne Knacken.** Beim Durchgang durch 0 Hz knackte es hörbar, in beiden Modi. Ursache war die nachgebildete Phasenabweichung des Netzwerks: Sie wurde nur alle 32 Samples neu berechnet, sprang beim schnellen Nulldurchgang und hat bei 0 Hz einen Knick. Jetzt wird sie stetig nachgeführt (Tabelle, Glättung 1 ms) und unterhalb von etwa 3 Hz ausgeblendet. Das Original kann nicht durch null fahren, hier gibt es also kein Vorbild. Eine Vorzeichenfunktion, wie sie bei VCAs üblich ist, hilft hier nicht: Die Referenz ist bei 0 Hz nicht null, ein Vorzeichenwechsel wäre selbst ein Sprung. Seitenbandunterdrückung und Rechenlast bleiben unverändert.

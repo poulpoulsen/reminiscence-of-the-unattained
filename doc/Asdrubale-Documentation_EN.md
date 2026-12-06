@@ -1,6 +1,6 @@
 # Asdrubale – Frequency Shifter and Balanced Modulator
 
-Module of the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-05
+Module of the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-06
 
 > **Note:** Asdrubale is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their respective owners. It is based on schematics and documents of an analog frequency shifter with balanced modulator from the early 1970s (referred to below as "reference documentation" or "the original").
 >
@@ -218,6 +218,8 @@ A **negative frequency** means the reference oscillator runs backwards. At `REF 
 
 With **FM through zero** (context menu) the shift glides continuously under modulation from "up" through "no shift" to "down". Without it, it stops at 1 Hz. The option applies to the sum of REFERENCE, `CTRL` and `MOD`.
 
+Passing through 0 Hz is click-free, even under fast modulation and with both phase networks. To achieve this, the phase deviation of the network is faded out smoothly below about 3 Hz: near zero the quadrature is exactly 90°, and from about 10 Hz upward the deviation applies as usual. The residual sideband in Analog mode is therefore preserved.
+
 Example: 1 kHz sine at `SIG`, REFERENCE fully left (1 Hz), CTRL knob at full ⊕:
 
 | CV at `CTRL` | Reference | SUM | DIFF |
@@ -392,6 +394,7 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **`CTRL` (linear, Hz/V) and `MOD` (cubic) are not V/Oct** – a keyboard pitch CV does not produce a musically tuned shift.
 - **`REF OUT` shows no negative frequency:** with through-zero the sine looks the same for negative and positive reference; the difference only shows at `SUM`/`DIFF`.
 - **Folding:** reference higher than the signal frequency → `DIFF` rises again instead of falling further.
+- **Residual sideband near 0 Hz (through-zero, Analog mode):** below about 3 Hz the shift is as clean as in Ideal mode. A real network would let both sidebands merge there; this is deliberately faded out for a click-free zero crossing.
 
 ---
 
@@ -416,3 +419,4 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **SIMD for polyphony.** The engine processes four channels at once. With 16 channels the load in Rack dropped from 13 % to about 5 %; the sound is bit-identical to the previous version. With 1–4 channels it gains nothing, but costs nothing either. The oscillator stays per channel in double precision, so that even 1 Hz does not drift.
 - **Gate input for REF SOURCE.** I wanted to be able to switch the reference source per channel by voltage. With `GATE` patched, only the gate counts (no combination with the switch) – clearer when patching. Schmitt trigger 0.1 V / 1 V, as usual for gates in Rack. Hard switching instead of a crossfade: rhythmically sharp and without extra CPU load (a crossfade would need a second reference network per channel).
 - **Gate states in the tooltip.** The locked switch shows the gate state of the displayed channel, the tooltip shows all channels – so even with 16 channels you can see which ones are currently on EXT.
+- **Click-free through-zero.** Passing through 0 Hz produced audible clicks in both modes. The cause was the modelled phase deviation of the network: it was only recalculated every 32 samples, jumped during fast zero crossings and has a kink at 0 Hz. It is now tracked continuously (table, 1 ms smoothing) and faded out below about 3 Hz. The original cannot pass through zero, so there is no reference behaviour to follow. A sign function, as is common in VCAs, does not help here: the reference is not zero at 0 Hz, so a sign flip would itself be a jump. Sideband suppression and CPU load are unchanged.
