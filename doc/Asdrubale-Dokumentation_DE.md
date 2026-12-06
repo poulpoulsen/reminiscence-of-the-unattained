@@ -67,7 +67,7 @@ Reglerreihe, darunter jeweils die zugehörige Eingangsbuchse (unter REF SOURCE s
 |---|---|---|
 | **CTRL** (klein, ⊖/⊕) | `CTRL` | Attenuverter für die Steuerspannung an `CTRL`; voll ⊕ = +100 Hz/V, Mitte = keine Wirkung, voll ⊖ = −100 Hz/V |
 | **REFERENCE** (groß) | `SIG` | Frequenz des internen Oszillators, 1 Hz … 1 kHz, exponentiell; Mitte ≈ 31,6 Hz. `SIG` ist der Audioeingang des Frequenzschiebers |
-| **FM** (klein) | `MOD` | Tiefe der Frequenzmodulation über `MOD`, 0 … 200 Hz/V, kubische Kurve; Tooltip und Eingabe in Hz/V |
+| **FM** (klein) | `MOD` | Abschwächer für `MOD`, pro Kanal, kubische Kurve; Tooltip und Eingabe in Prozent („% of MOD“). Ohne Kabel an `MOD` ohne Wirkung |
 | **REF SOURCE** (INT/EXT) | `GATE`, `REF` | Quelle der Referenz: interner Oszillator (INT) oder Signal an `REF` (EXT). Ist `GATE` gesteckt, schaltet das Gate pro Kanal um (high = EXT), der Schalter ist dann gesperrt, siehe [Referenz: intern oder extern](#as-ref) ([[#3.2 Referenz: intern oder extern\|Obsidian]]) |
 
 Ausgänge (dunkle Platte):
@@ -152,7 +152,7 @@ Ch 1 Ext   Ch 2 Ext   Ch 3 Ext
 
 Die Referenzfrequenz setzt sich zusammen aus:
 
-**Referenz = REFERENCE-Regler + CTRL-Spannung × CTRL-Regler × 100 Hz/V + FM-Anteil von `MOD`**
+**Referenz = REFERENCE-Regler + CTRL-Spannung × CTRL-Regler × 100 Hz/V + 1 kHz × (MOD-Spannung ÷ 5 V)³ × FM-Regler³**
 
 Der REFERENCE-Regler ist exponentiell: links 1 Hz, Mitte ≈ 31,6 Hz, rechts 1 kHz. Der Tooltip zeigt die Frequenz in Hz.
 
@@ -160,18 +160,25 @@ Der REFERENCE-Regler ist exponentiell: links 1 Hz, Mitte ≈ 31,6 Hz, rechts 1 k
 
 | | `CTRL` | `MOD` |
 |---|---|---|
-| Regler | CTRL, ⊖/⊕ (Attenuverter, kann umkehren) | FM, 0 … 200 Hz/V (nur Tiefe, kubische Kurve) |
-| Stärke bei vollem Regler | 100 Hz/V | 200 Hz/V |
-| Gleichspannung | wirkt (dauerhafte Verstimmung) | wirkt nicht – wechselspannungsgekoppelt wie im Original |
-| typischer Einsatz | Referenz einstellen oder langsam steuern, z. B. per Hüllkurve oder Sequenzer | Modulation: LFO oder Audiosignal für metallische, bewegte Klänge |
+| Regler | CTRL, ⊖/⊕ (Attenuverter, kann umkehren) | FM, 0 … 100 % (Abschwächer, kubische Kurve) |
+| Kennlinie | linear: 100 Hz/V | kubisch: ±5 V = ±1 kHz (bei FM 100 %) |
+| Gleichspannung | wirkt (dauerhafte Verstimmung) | wirkt ebenfalls (gleichspannungsgekoppelt) |
+| typischer Einsatz | Referenz einstellen oder langsam steuern, z. B. per Hüllkurve oder Sequenzer | Modulation: LFO, bei der kleine Ausschläge fein und große kräftig wirken |
 
-Beide Eingänge sind linear (Hz pro Volt), nicht V/Oct.
+`CTRL` ist linear (Hz pro Volt), `MOD` kubisch; keiner der beiden Eingänge ist V/Oct.
 
-**Folgen der Wechselspannungskopplung an `MOD`** (Eckfrequenz ca. 1 Hz):
+**Kennlinie von `MOD`** (FM 100 %): Die Verschiebung wächst mit der dritten Potenz der Spannung, das Vorzeichen bleibt erhalten. Kleine Spannungen wirken also sehr fein, große sehr kräftig:
 
-- Eine konstante Spannung an `MOD` verschiebt die Frequenz nur kurz und gleitet dann in etwa einer Sekunde zurück.
-- Sehr langsame LFOs werden abgeschwächt (bei 0,5 Hz kommt nur knapp die Hälfte an). Für deutliche Wirkung: LFO ab ca. 2 Hz.
-- Für dauerhafte oder sehr langsame Verstimmung ist `CTRL` der richtige Eingang.
+| Spannung an `MOD` | Verschiebung |
+|---|---|
+| ±1 V | ±8 Hz |
+| ±2,5 V | ±125 Hz |
+| ±5 V | ±1 kHz |
+| ±10 V | ±8 kHz (begrenzt auf ein Viertel der internen Rate) |
+
+Ein Sinus-LFO an `MOD` verweilt dadurch länger in der Nähe der eingestellten Referenz und schwingt an den Spitzen schnell weit aus.
+
+Jeder Kanal folgt seiner eigenen Spannung im polyphonen Kabel und wird von seinem eigenen FM-Regler abgeschwächt, siehe [FM-Regler als Abschwächer](#as-fm) ([[#3.4 FM-Regler als Abschwächer|Obsidian]]).
 
 Ohne Through-Zero (Standard) bleibt die Referenz bei **1 Hz** stehen, wenn die Summe darunter fallen würde. Mit Through-Zero läuft sie in negative Frequenzen weiter, siehe [Through-Zero und Umklappen](#as-tz) ([[#3.5 Through-Zero und Umklappen|Obsidian]]).
 
@@ -186,21 +193,22 @@ Ohne Through-Zero (Standard) bleibt die Referenz bei **1 Hz** stehen, wenn die S
 
 Im Analyzer wandert außerdem das schwache Rest-Seitenband (1000 Hz − Referenz, im Modus Analog ca. 40 dB tiefer) mit und läuft nach unten – nicht mit der Hauptlinie verwechseln.
 
-### 3.4 FM-Regler mit kubischer Kurve
+<a id="as-fm"></a>
 
-Ein linearer FM-Regler wäre unpraktisch: fast die ganze Wirkung läge auf den ersten 10–20 % des Wegs. Der Regler arbeitet deshalb kubisch:
+### 3.4 FM-Regler als Abschwächer
 
-**wirksame Stärke = 200 Hz/V × Regler³**
+Der FM-Regler schwächt die Spannung an `MOD` ab, und zwar kubisch: **Faktor = Regler³**. Das wirkt genau so, als würde man das Signal vor `MOD` mit einem linearen Abschwächer verkleinern – ein halb aufgedrehter Regler halbiert die Spannung, die Verschiebung sinkt dadurch auf ein Achtel.
 
-| Regler | wirksame Stärke |
-|---|---|
-| 10 % | 0,2 Hz/V |
-| 25 % | 3 Hz/V |
-| 50 % | 25 Hz/V |
-| 75 % | 84 Hz/V |
-| 100 % | 200 Hz/V |
+| Regler | Faktor | ±5-V-LFO ergibt |
+|---|---|---|
+| 25 % | 1,6 % | ±16 Hz |
+| 50 % | 12,5 % | ±125 Hz |
+| 75 % | 42 % | ±422 Hz |
+| 100 % | 100 % | ±1 kHz |
 
-Der Tooltip zeigt die wirksame Stärke direkt in Hz/V. Per Rechtsklick lässt sich ein Wert in Hz/V eintippen.
+- **Pro Kanal:** Wie alle Regler hat FM für jeden Kanal einen eigenen Wert, Grundstellung 0. Ein Kanal, dessen FM-Regler auf 0 steht, bleibt unmoduliert – auch wenn sein Kanal im Kabel an `MOD` eine Spannung führt. Mit Rechtsklick → **Apply to all 16 channels** wirkt der Wert auf alle Kanäle.
+- **Tooltip:** Er zeigt den Faktor als „% of MOD“, bei gestecktem `MOD` darunter die Kennlinie, ohne Kabel den Hinweis, dass der Regler dann nicht wirkt. Eingetippte Werte gelten als Prozent (z. B. `12,5` für einen halb aufgedrehten Regler).
+- **Ohne Kabel an `MOD`** hat der Regler keine Wirkung.
 
 <a id="as-tz"></a>
 
@@ -299,7 +307,7 @@ Mono-Kabel an einem Steuereingang wirken auf alle Kanäle.
 3. An `SIG` genügt ein Mono-Kabel; es wirkt auf alle Kanäle → 16 unterschiedlich verschobene Fassungen desselben Signals.
 4. `SUM`/`DIFF` liefern 16 Kanäle: in einen polyphonen Mixer oder per **Split** auf einzelne Kabel verteilen (z. B. Stereo-Panorama).
 
-Pro Eingang lässt sich mischen, z. B. `CTRL` mit 16 Kanälen und `MOD` mono als gemeinsames Vibrato. Führt ein polyphones Kabel weniger Kanäle als laufen, bekommen die übrigen 0 V. Für den Balanced Modulator (`CTRL`, `SIG`, `REF` unten) gilt dasselbe.
+Pro Eingang lässt sich mischen, z. B. `CTRL` mit 16 Kanälen und `MOD` mono als gemeinsame Modulation (FM-Regler dafür bei allen Kanälen aufdrehen). Führt ein polyphones Kabel weniger Kanäle als laufen, bekommen die übrigen 0 V. Für den Balanced Modulator (`CTRL`, `SIG`, `REF` unten) gilt dasselbe.
 
 **Rechenlast in Vierergruppen:** Asdrubale rechnet intern immer vier Kanäle gleichzeitig. 1–4 Kanäle kosten daher gleich viel, erst ab 5, 9 und 13 Kanälen steigt die Last stufenweise. 16 Kanäle brauchen etwa ein Drittel dessen, was 16 einzeln gerechnete Kanäle bräuchten.
 
@@ -357,8 +365,9 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
   - F#4 (≈ 0,707 : 1, kein einfaches Verhältnis): deutlich glockig.
 
   Die Abstände zwischen den Teiltönen bleiben dabei immer gleich (Frequenz der gespielten Note). Es ändert sich nur, ob die verschobenen Teiltöne noch auf Vielfachen eines gemeinsamen Grundtons liegen. So entsteht eine Melodie, bei der manche Töne sauber und andere metallisch klingen – je nach Abstand zum Bezugston.
-- **Lebendige Verschiebung:** LFO (2–8 Hz) an `MOD`, FM 30–60 %. Mit Through-Zero pendelt die Verschiebung durch null hindurch.
-- **Audio-FM:** Ein zweiter Oszillator (50–500 Hz) an `MOD` erzeugt dichte, metallische Spektren.
+- **Lebendige Verschiebung:** LFO (0,5–8 Hz) an `MOD`, FM 50–75 %. Mit Through-Zero pendelt die Verschiebung durch null hindurch.
+- **Jede Stimme mit eigenem Pendel:** polyphones LFO (pro Kanal eigene Phase oder Rate) an `MOD`, FM-Regler pro Kanal unterschiedlich weit auf – jeder Kanal pendelt verschieden stark um seine Referenz.
+- **Audio-FM:** Ein zweiter Oszillator (50–500 Hz) an `MOD` erzeugt dichte, metallische Spektren. Durch die kubische Kennlinie wird das Modulationssignal dabei zusätzlich verformt (bei einem Sinus kommt die dreifache Frequenz hinzu).
 - **Gesteuerte Ringmodulation:** Hüllkurve an `CTRL` des Balanced Modulators, MODULATION ⊕, ZERO – RING links → die Ringmodulation blendet mit jeder Note ein und gleitet danach zurück.
 - **Ringmodulation abwerfen:** ZERO – RING rechts, MODULATION ⊖, Gate an `CTRL` → solange das Gate anliegt, ist das unveränderte Signal zu hören.
 - **Wandernde Klangwolke aus einem Signal:** REFERENCE bei allen Kanälen auf wenige Hertz, Kanalzahl 16. 16 langsame LFOs mit leicht unterschiedlichen Raten per Merge an `CTRL`, ein Mono-Signal an `SIG`. `SUM` in einen polyphonen Mixer mit Panning – jeder Kanal wandert anders, es entsteht eine breite, sich ständig bewegende Wolke.
@@ -377,9 +386,10 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **Umschalten per `GATE` knackt:** gewollt (hartes Umschalten). Für weiche Übergänge die Referenz eher über `CTRL`/`MOD` verändern.
 - **Signal an der falschen `SIG`-Buchse:** Der Frequenzschieber verarbeitet nur `SIG` der oberen Sektion.
 - **Rest-Seitenband im Analyzer:** Im Modus Analog ist das Gegen-Seitenband ca. 20–46 dB leiser sichtbar und bewegt sich bei Modulation gegenläufig. Das ist gewollt; für eine saubere Messung Modus Ideal wählen.
-- **Konstante Spannung an `MOD` wirkt nur kurz** (Wechselspannungskopplung). Für dauerhafte Verstimmung `CTRL` nutzen.
+- **`MOD` wirkt nur auf Kanal 1:** Bei den übrigen Kanälen steht der FM-Regler noch auf 0 (Grundstellung). Kanal wählen und aufdrehen oder Rechtsklick → Apply to all 16 channels.
+- **Konstante Spannung an `MOD` wirkt dauerhaft** (gleichspannungsgekoppelt), wie an `CTRL` – nur mit kubischer Kennlinie.
 - **Verschiebung in Hertz, kein Transponieren:** Der Frequenzschieber addiert zu allen Teiltönen denselben Betrag in Hertz. Eine Einstellung, die z. B. C4 auf F4 schiebt (+87,6 Hz), trifft bei jeder anderen Note kein Intervall. Auch bei der C4 selbst landen die Obertöne nicht auf denen von F4 (2. Teilton 610,9 Hz statt 698,5 Hz) – daher der unharmonische Klang. Für eine harmonische, mit der Note mitlaufende Verschiebung siehe die Patch-Idee [Harmonische Verschiebung mit mitlaufender Referenz](#as-patches) ([[#8. Patch-Ideen|Obsidian]]).
-- **`CTRL` und `MOD` sind linear** (Hz/V), nicht V/Oct – ein Keyboard-Pitch-CV ergibt keine musikalisch gestimmte Verschiebung.
+- **`CTRL` (linear, Hz/V) und `MOD` (kubisch) sind nicht V/Oct** – ein Keyboard-Pitch-CV ergibt keine musikalisch gestimmte Verschiebung.
 - **`REF OUT` zeigt keine negative Frequenz:** Mit Through-Zero sieht der Sinus bei negativer Referenz aus wie bei positiver; der Unterschied zeigt sich nur an `SUM`/`DIFF`.
 - **Umklappen:** Referenz größer als die Signalfrequenz → `DIFF` steigt wieder an, statt weiter zu fallen.
 
@@ -395,8 +405,8 @@ Siehe [Phasennetzwerk: Analog oder Ideal](#as-phase) ([[#3.6 Phasennetzwerk: Ana
 - **Keine eigene Oszillator-Sektion für den Balanced Modulator.** Ist dessen `REF` leer, liegt der interne Oszillator des Frequenzschiebers an (abschaltbar). So bleibt das Panel bei 20 HP, und Ringmodulation geht ohne Zusatzmodul.
 - **REFERENCE exponentiell (1 Hz … 1 kHz).** Ein linearer Regler hätte den musikalisch wichtigen Bereich unter 50 Hz auf wenige Millimeter zusammengedrückt.
 - **Steuereingänge:** Frequenzschieber 1 V = 100 Hz, additiv zum Regler; Balanced Modulator 0 … 10 V = voller Weg von zero nach ring.
-- **FM wechselspannungsgekoppelt wie im Original,** Through-Zero als Option im Kontextmenü.
-- **FM-Regler kubisch.** Nach dem ersten Test im Rack: Linear lag fast die ganze Wirkung auf den ersten 10–20 % des Wegs. Jetzt 200 Hz/V × Regler³, Anzeige und Eingabe in Hz/V.
+- **`MOD` kubisch, gleichspannungsgekoppelt, FM-Regler als Abschwächer.** Zuerst war `MOD` wie im Original wechselspannungsgekoppelt und linear (200 Hz/V × FM-Regler³). Im Test mit einem polyphonen LFO fiel auf, dass nur Kanal 1 moduliert wurde – die FM-Regler der anderen Kanäle standen auf 0. Ich wollte, dass jeder Kanal einfach seiner eigenen Spannung folgt, mit derselben Kurve wie der Regler: 1 kHz × (V ÷ 5 V)³, ±5 V = ±1 kHz, weil die meisten LFOs mit ±5 V arbeiten. Der Hochpass fiel weg, damit auch langsame LFOs vollen Hub haben. Der FM-Regler bleibt pro Kanal und schwächt kubisch ab (Faktor = Regler³) – das fühlt sich an wie ein linearer Abschwächer vor der Buchse. Through-Zero bleibt Option im Kontextmenü.
+- **Inkompatibel zu älteren Patches:** Patches mit Kabel an `MOD` klingen anders als vorher (andere Kennlinie, kein Hochpass).
 - **Zusätzliche Buchse `REF OUT`** für den internen Oszillator.
 - **Alle Ausgänge einfach.** Das Original hat jeden Ausgang doppelt; in Rack lassen sich mehrere Kabel an einen Ausgang stecken.
 - **Oversampling nur für den Frequenzschieber.** Die Phasenlage der Ketten braucht bei 44,1/48 kHz die doppelte Rate; der Balanced Modulator hat keine Phasennetzwerke und läuft auf der Basisrate.

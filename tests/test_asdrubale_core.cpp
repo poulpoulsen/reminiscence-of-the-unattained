@@ -174,18 +174,20 @@ static void testKnob() {
 	std::printf("Test 4: Regler 1 Hz / 31,6 Hz / 1 kHz und CTRL 100 Hz/V ok\n");
 }
 
-// --- Test 5: FM wechselspannungsgekoppelt ----------------------------------
-static void testFmAcCoupling() {
+// --- Test 5: MOD gleichspannungsgekoppelt (seit 2026-12-06) ----------------
+// Die kubische Formung macht das Modul; die Engine addiert fmDirectHz direkt
+// und ohne Hochpass: eine konstante Verschiebung bleibt stehen.
+static void testFmDcCoupling() {
 	AsdrubaleCore core;
 	core.setSampleRate(FS_INT);
 	FsInput fi; FsOutput fo;
-	fi.freqKnob = 2.f / 3.f; fi.fmDepth = 1.f; fi.modV = 2.f;   // Gleichspannung
+	fi.freqKnob = 2.f / 3.f; fi.fmDirectHz = 125.f;   // entspricht 2,5 V bei FM 100 %
 	core.process(fi, fo);
 	float first = fo.refFreq;
 	for (int i = 0; i < (int)(3 * FS_INT); i++) core.process(fi, fo);
-	std::printf("Test 5: FM-Gleichspannung: Sprung auf %.1f Hz, nach 3 s %.2f Hz\n", first, fo.refFreq);
-	assert(first > 450.f);                          // 100 + 2 V * 200 Hz/V
-	assert(std::fabs(fo.refFreq - 100.f) < 1.f);    // Gleichanteil ist abgeklungen
+	std::printf("Test 5: MOD-Gleichspannung: %.1f Hz, nach 3 s %.2f Hz\n", first, fo.refFreq);
+	assert(std::fabs(first - 225.f) < 0.5f);          // 100 Hz + 125 Hz
+	assert(std::fabs(fo.refFreq - 225.f) < 0.5f);     // bleibt stehen
 }
 
 // --- Test 6: Balanced Modulator ---------------------------------------------
@@ -269,7 +271,7 @@ int main() {
 	testSideband();
 	testThroughZero();
 	testKnob();
-	testFmAcCoupling();
+	testFmDcCoupling();
 	testBalancedModulator();
 	testOversampling();
 	std::printf("Alle Tests bestanden.\n");

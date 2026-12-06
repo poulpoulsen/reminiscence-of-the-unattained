@@ -382,8 +382,7 @@ struct FsInputT {
 	T freqKnob = T(0.5f);     // REFERENCE 0..1, exponentiell 1 Hz..1 kHz
 	T ctrlV = T(0.f);         // FS CTRL [V]
 	T ctrlAtt = T(0.f);       // -1..+1
-	T modV = T(0.f);          // FS MOD [V]
-	T fmDepth = T(0.f);       // 0..1
+	T fmDirectHz = T(0.f);    // FS MOD: Verschiebung [Hz], vom Modul kubisch geformt, gleichspannungsgekoppelt
 };
 
 template <typename T>
@@ -413,8 +412,6 @@ struct CoreConst {
 	static constexpr float F_MIN = 1.f;           // Hz
 	static constexpr float F_KNOB_RATIO = 1000.f; // 1 Hz .. 1 kHz
 	static constexpr float CTRL_HZ_PER_V = 100.f; // FS CTRL: 1 V = 100 Hz
-	static constexpr float FM_HZ_PER_V = 200.f;   // FS MOD bei "max": 1 V = 200 Hz
-	static constexpr float FM_HP_HZ = 1.f;        // Koppelkondensator FM-Eingang
 	static constexpr float IN_HP_HZ = 1.f;        // Koppelkondensatoren Signal/Ref
 	static constexpr float LEVEL = 5.f;           // Referenz-Amplitude / Multiplizierer-Skala
 };
@@ -430,7 +427,7 @@ struct AsdrubaleCoreT : CoreConst {
 	bool throughZero = false;
 
 	DomePairT<T> sigDome, refDome;
-	DcBlock1T<T> sigHp, refHp, fmHp;
+	DcBlock1T<T> sigHp, refHp;
 	double phase[NL];             // Oszillatorphase 0..1 pro Lane (double: kein Drift bei 1 Hz)
 	float tzError[NL];            // Phasenfehler fuer Through-Zero-Quadratur pro Lane
 	int tzCounter = 0;
@@ -453,7 +450,6 @@ struct AsdrubaleCoreT : CoreConst {
 		refDome.configure(mode, fs);
 		sigHp.setCutoff(IN_HP_HZ, fs);
 		refHp.setCutoff(IN_HP_HZ, fs);
-		fmHp.setCutoff(FM_HP_HZ, fs);
 	}
 
 	void setPhaseMode(PhaseMode m) {
@@ -465,7 +461,7 @@ struct AsdrubaleCoreT : CoreConst {
 
 	// Oszillatorfrequenz einer Lane (gleiche Rechenreihenfolge wie die
 	// fruehere skalare Fassung)
-	float laneFrequency(int i, const FsInputT<T>& in, const T& fmHpOut) {
+	float laneFrequency(int i, const FsInputT<T>& in) {
 		typedef Lanes<T> L;
 		float knob = L::get(in.freqKnob, i);
 		if (knob != lastKnob[i]) {
@@ -474,7 +470,7 @@ struct AsdrubaleCoreT : CoreConst {
 		}
 		float f = knobHz[i];
 		f += L::get(in.ctrlV, i) * L::get(in.ctrlAtt, i) * CTRL_HZ_PER_V;
-		f += L::get(fmHpOut, i) * L::get(in.fmDepth, i) * FM_HZ_PER_V;
+		f += L::get(in.fmDirectHz, i);
 		if (!throughZero && f < F_MIN) f = F_MIN;
 		// Obergrenze: weit unter Nyquist der internen Rate
 		float fMax = 0.25f * fs;
@@ -487,12 +483,11 @@ struct AsdrubaleCoreT : CoreConst {
 		typedef Lanes<T> L;
 
 		// --- Oszillator (skalar pro Lane) ---
-		T fmHpOut = fmHp.process(fi.modV);
 		T s = T(0.f), fVec = T(0.f), iTz = T(0.f), qTz = T(0.f);
 		const bool tzUpdate = throughZero && (tzCounter-- <= 0);
 		if (tzUpdate) tzCounter = 32;
 		for (int i = 0; i < NL; i++) {
-			float f = laneFrequency(i, fi, fmHpOut);
+			float f = laneFrequency(i, fi);
 			phase[i] += (double) f / fs;
 			phase[i] -= std::floor(phase[i]);
 			float th = (float)(2.0 * PI_D * phase[i]);

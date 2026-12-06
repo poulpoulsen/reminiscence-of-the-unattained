@@ -70,13 +70,36 @@ struct RefFreqQuantity : AsQuantity {
 	}
 };
 
+// MOD gesteckt (Kinovice, 2026-12-06): jeder Kanal verschiebt die Referenz
+// nach seiner eigenen Spannung, Kurve wie der FM-Regler (kubisch, Vorzeichen
+// bleibt): +-5 V = +-1 kHz, also 1 kHz * (V / 5 V)^3. Gleichspannungsgekoppelt,
+// kein Hochpass. Der FM-Regler wirkt dann pro Kanal als kubischer
+// Abschwaecher: Faktor = Regler^3 (Kinovice, 2026-12-06).
+static const float MOD_FULL_V = 5.f;
+static const float MOD_FULL_HZ = 1000.f;
+static inline float_4 modShiftHz(float_4 v) {
+	float_4 x = v / MOD_FULL_V;
+	return MOD_FULL_HZ * x * x * x;
+}
+
+// FM-Regler: kubischer Abschwaecher fuer MOD, Anzeige und Eingabe immer in
+// Prozent (Regler^3 * 100). Definition von modPatched() nach struct Asdrubale.
 struct FmDepthQuantity : AsQuantity {
+	bool modPatched();
 	float getDisplayValue() override {
-		return asdrubale::AsdrubaleCore::FM_HZ_PER_V * fmCurve(getValue());
+		return 100.f * fmCurve(getValue());
 	}
 	void setDisplayValue(float displayValue) override {
-		float x = rack::clamp(displayValue / asdrubale::AsdrubaleCore::FM_HZ_PER_V, 0.f, 1.f);
+		float x = rack::clamp(displayValue / 100.f, 0.f, 1.f);
 		setValue(std::cbrt(x));
+	}
+	std::string getUnit() override {
+		return " % of MOD";
+	}
+	std::string getDescription() override {
+		if (modPatched())
+			return "Attenuates MOD of this channel (cubic).\nAt 100 %: 1 kHz * (V / 5 V)^3, e.g. 1 V = 8 Hz, 2.5 V = 125 Hz, 5 V = 1 kHz.\nDC coupled.";
+		return "No effect without a cable at MOD.";
 	}
 };
 
@@ -149,6 +172,7 @@ struct Asdrubale : Module {
 	bool refGateHigh[NUM_CH] = {};
 	bool refGatePatched = false;
 	int fsChannels = 1;   // aktive Kanaele Frequenzschieber (fuer den Tooltip)
+	bool fsModPatched = false;   // MOD gesteckt? Nur fuer die Tooltip-Beschreibung (GUI liest nur)
 
 	Asdrubale() {
 		static_assert(NUM_PARAMS == NUM_PT * NUM_CH, "paramIndex() passt nicht zum Enum");
@@ -160,7 +184,7 @@ struct Asdrubale : Module {
 			configParam<RefFreqQuantity>(paramIndex(PT_FS_FREQ, c), 0.f, 1.f, 0.5f,
 			            string::f("Reference frequency (channel %d)", c + 1), " Hz", 1000.f, 1.f);
 			configParam<FmDepthQuantity>(paramIndex(PT_FS_FM, c), 0.f, 1.f, 0.f,
-			                             string::f("FM depth (channel %d)", c + 1), " Hz/V");
+			                             string::f("FM attenuator (channel %d)", c + 1));
 			configSwitch<RefSrcQuantity>(paramIndex(PT_FS_REF_SRC, c), 0.f, 1.f, 0.f,
 			             string::f("Reference source (channel %d)", c + 1), {"Internal", "External"});
 			configParam<AsQuantity>(paramIndex(PT_BM_CTRL_ATT, c), -1.f, 1.f, 0.f,
@@ -247,6 +271,7 @@ struct Asdrubale : Module {
 		Input& refGate = inputs[FS_REF_GATE_INPUT];
 		const bool gatePatched = refGate.isConnected();
 		refGatePatched = gatePatched;
+		fsModPatched = fsMod.isConnected();
 		const asdrubale::PhaseMode mode = (asdrubale::PhaseMode) phaseMode;
 
 		// Gruppen zu je 4 Kanaelen. Ueberzaehlige Kanaele der letzten Gruppe
@@ -282,8 +307,10 @@ struct Asdrubale : Module {
 			fi.freqKnob = param4(PT_FS_FREQ, c);
 			fi.ctrlV = readIn4(fsCtrl, c);
 			fi.ctrlAtt = param4(PT_FS_CTRL_ATT, c);
-			fi.modV = readIn4(fsMod, c);
-			fi.fmDepth = fmCurve(param4(PT_FS_FM, c));
+			// MOD: Verschiebung pro Kanal direkt aus der Spannung (kubisch,
+			// gleichspannungsgekoppelt), FM-Regler als kubischer Abschwaecher.
+			// Ohne Kabel liefert readIn4() 0 V -> keine Verschiebung.
+			fi.fmDirectHz = modShiftHz(readIn4(fsMod, c)) * fmCurve(param4(PT_FS_FM, c));
 
 			asdrubale::BmInputT<float_4> bi;
 			bi.sig = readIn4(bmSig, c);
@@ -357,6 +384,11 @@ struct Asdrubale : Module {
 	}
 };
 
+
+bool FmDepthQuantity::modPatched() {
+	Asdrubale* m = dynamic_cast<Asdrubale*>(module);
+	return m && m->fsModPatched;
+}
 
 std::string RefSrcQuantity::getDisplayValueString() {
 	Asdrubale* m = dynamic_cast<Asdrubale*>(module);

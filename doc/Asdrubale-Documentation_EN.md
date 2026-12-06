@@ -67,7 +67,7 @@ Row of knobs, each with its input jack below (REF SOURCE has two jacks below it:
 |---|---|---|
 | **CTRL** (small, ⊖/⊕) | `CTRL` | attenuverter for the control voltage at `CTRL`; full ⊕ = +100 Hz/V, centre = no effect, full ⊖ = −100 Hz/V |
 | **REFERENCE** (large) | `SIG` | frequency of the internal oscillator, 1 Hz … 1 kHz, exponential; centre ≈ 31.6 Hz. `SIG` is the audio input of the frequency shifter |
-| **FM** (small) | `MOD` | depth of frequency modulation via `MOD`, 0 … 200 Hz/V, cubic curve; tooltip and text entry in Hz/V |
+| **FM** (small) | `MOD` | attenuator for `MOD`, per channel, cubic curve; tooltip and text entry in percent ("% of MOD"). No effect without a cable at `MOD` |
 | **REF SOURCE** (INT/EXT) | `GATE`, `REF` | source of the reference: internal oscillator (INT) or the signal at `REF` (EXT). With `GATE` patched, the gate switches per channel (high = EXT) and the switch is locked, see [Reference: internal or external](#as-ref) ([[#3.2 Reference: internal or external\|Obsidian]]) |
 
 Outputs (dark plate):
@@ -152,7 +152,7 @@ Ch 1 Ext   Ch 2 Ext   Ch 3 Ext
 
 The reference frequency is made up of:
 
-**Reference = REFERENCE knob + CTRL voltage × CTRL knob × 100 Hz/V + FM contribution from `MOD`**
+**Reference = REFERENCE knob + CTRL voltage × CTRL knob × 100 Hz/V + 1 kHz × (MOD voltage ÷ 5 V)³ × FM knob³**
 
 The REFERENCE knob is exponential: left 1 Hz, centre ≈ 31.6 Hz, right 1 kHz. The tooltip shows the frequency in Hz.
 
@@ -160,18 +160,25 @@ The REFERENCE knob is exponential: left 1 Hz, centre ≈ 31.6 Hz, right 1 kHz. T
 
 | | `CTRL` | `MOD` |
 |---|---|---|
-| Knob | CTRL, ⊖/⊕ (attenuverter, can invert) | FM, 0 … 200 Hz/V (depth only, cubic curve) |
-| Strength at full knob | 100 Hz/V | 200 Hz/V |
-| DC voltage | has an effect (permanent detuning) | no effect – AC-coupled as in the original |
-| Typical use | setting the reference or moving it slowly, e.g. from an envelope or sequencer | modulation: LFO or audio signal for metallic, moving sounds |
+| Knob | CTRL, ⊖/⊕ (attenuverter, can invert) | FM, 0 … 100 % (attenuator, cubic curve) |
+| Response | linear: 100 Hz/V | cubic: ±5 V = ±1 kHz (with FM at 100 %) |
+| DC voltage | has an effect (permanent detuning) | also has an effect (DC-coupled) |
+| Typical use | setting the reference or moving it slowly, e.g. from an envelope or sequencer | modulation: LFO where small excursions act finely and large ones strongly |
 
-Both inputs are linear (Hz per volt), not V/Oct.
+`CTRL` is linear (Hz per volt), `MOD` is cubic; neither input is V/Oct.
 
-**Consequences of the AC coupling at `MOD`** (corner frequency about 1 Hz):
+**Response of `MOD`** (FM at 100 %): the shift grows with the cube of the voltage, keeping its sign. Small voltages therefore act very finely, large ones very strongly:
 
-- A constant voltage at `MOD` shifts the frequency only briefly and then glides back within about one second.
-- Very slow LFOs are attenuated (at 0.5 Hz just under half gets through). For a clear effect use LFOs from about 2 Hz upwards.
-- For permanent or very slow detuning, `CTRL` is the right input.
+| Voltage at `MOD` | Shift |
+|---|---|
+| ±1 V | ±8 Hz |
+| ±2.5 V | ±125 Hz |
+| ±5 V | ±1 kHz |
+| ±10 V | ±8 kHz (limited to a quarter of the internal rate) |
+
+A sine LFO at `MOD` therefore lingers near the set reference and swings far out quickly at its peaks.
+
+Each channel follows its own voltage in the polyphonic cable and is attenuated by its own FM knob, see [FM knob as attenuator](#as-fm) ([[#3.4 FM knob as attenuator|Obsidian]]).
 
 Without through-zero (default) the reference stops at **1 Hz** if the sum would fall below that. With through-zero it continues into negative frequencies, see [Through-zero and folding](#as-tz) ([[#3.5 Through-zero and folding|Obsidian]]).
 
@@ -186,21 +193,22 @@ Without through-zero (default) the reference stops at **1 Hz** if the sum would 
 
 In a spectrum analyser the faint residual sideband (1000 Hz − reference, about 40 dB lower in Analog mode) also moves, running downwards – don't mistake it for the main line.
 
-### 3.4 FM knob with cubic curve
+<a id="as-fm"></a>
 
-A linear FM knob would be impractical: almost the entire effect would sit in the first 10–20 % of its travel. The knob therefore works cubically:
+### 3.4 FM knob as attenuator
 
-**effective strength = 200 Hz/V × knob³**
+The FM knob attenuates the voltage at `MOD`, cubically: **factor = knob³**. This behaves exactly as if the signal were scaled down by a linear attenuator before `MOD` – a knob turned halfway halves the voltage, which reduces the shift to one eighth.
 
-| Knob | Effective strength |
-|---|---|
-| 10 % | 0.2 Hz/V |
-| 25 % | 3 Hz/V |
-| 50 % | 25 Hz/V |
-| 75 % | 84 Hz/V |
-| 100 % | 200 Hz/V |
+| Knob | Factor | ±5 V LFO gives |
+|---|---|---|
+| 25 % | 1.6 % | ±16 Hz |
+| 50 % | 12.5 % | ±125 Hz |
+| 75 % | 42 % | ±422 Hz |
+| 100 % | 100 % | ±1 kHz |
 
-The tooltip shows the effective strength directly in Hz/V. A value in Hz/V can be typed in via right-click.
+- **Per channel:** like all knobs, FM has its own value for each channel, default 0. A channel whose FM knob is at 0 stays unmodulated – even if its channel in the cable at `MOD` carries a voltage. Right-click → **Apply to all 16 channels** applies the value to all channels.
+- **Tooltip:** it shows the factor as "% of MOD"; with `MOD` patched the response is listed below, without a cable a note that the knob has no effect. Typed values are taken as percent (e.g. `12.5` for a knob turned halfway).
+- **Without a cable at `MOD`** the knob has no effect.
 
 <a id="as-tz"></a>
 
@@ -299,7 +307,7 @@ A mono cable at a control input affects all channels.
 3. A mono cable at `SIG` is enough; it feeds all channels → 16 differently shifted versions of the same signal.
 4. `SUM`/`DIFF` carry 16 channels: send them to a polyphonic mixer or spread them to separate cables with **Split** (e.g. for a stereo panorama).
 
-Inputs can be mixed, e.g. `CTRL` with 16 channels and `MOD` mono as a shared vibrato. If a polyphonic cable carries fewer channels than are running, the remaining ones get 0 V. The same applies to the balanced modulator (`CTRL`, `SIG`, `REF` below).
+Inputs can be mixed, e.g. `CTRL` with 16 channels and `MOD` mono as a shared modulation (turn up the FM knob on all channels for this). If a polyphonic cable carries fewer channels than are running, the remaining ones get 0 V. The same applies to the balanced modulator (`CTRL`, `SIG`, `REF` below).
 
 **CPU load in groups of four:** Internally Asdrubale always processes four channels at once. 1–4 channels therefore cost the same; the load only rises in steps at 5, 9 and 13 channels. 16 channels need about a third of what 16 individually processed channels would.
 
@@ -357,8 +365,9 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
   - F#4 (≈ 0.707 : 1, no simple ratio): clearly bell-like.
 
   The spacing between the partials always stays the same (the frequency of the note played). What changes is only whether the shifted partials still lie on multiples of a common fundamental. The result is a melody in which some notes sound clean and others metallic – depending on their interval to the reference note.
-- **Living shift:** LFO (2–8 Hz) at `MOD`, FM 30–60 %. With through-zero the shift swings through zero.
-- **Audio FM:** a second oscillator (50–500 Hz) at `MOD` creates dense, metallic spectra.
+- **Living shift:** LFO (0.5–8 Hz) at `MOD`, FM 50–75 %. With through-zero the shift swings through zero.
+- **Each voice with its own swing:** polyphonic LFO (own phase or rate per channel) at `MOD`, FM knob set differently per channel – each channel swings around its reference by a different amount.
+- **Audio FM:** a second oscillator (50–500 Hz) at `MOD` creates dense, metallic spectra. The cubic response additionally shapes the modulating signal (a sine gains its third harmonic).
 - **Controlled ring modulation:** envelope at `CTRL` of the balanced modulator, MODULATION ⊕, ZERO – RING left → the ring modulation fades in with every note and then glides back.
 - **Dropping the ring modulation:** ZERO – RING right, MODULATION ⊖, gate at `CTRL` → the unprocessed signal is heard while the gate is high.
 - **Wandering sound cloud from one signal:** REFERENCE at a few hertz on all channels, channel count 16. 16 slow LFOs at slightly different rates via Merge to `CTRL`, a mono signal at `SIG`. `SUM` into a polyphonic mixer with panning – each channel wanders differently, creating a wide, constantly moving cloud.
@@ -377,9 +386,10 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **Switching via `GATE` clicks:** intended (hard switching). For smooth transitions, change the reference via `CTRL`/`MOD` instead.
 - **Signal at the wrong `SIG` jack:** the frequency shifter only processes `SIG` of the upper section.
 - **Residual sideband in the analyser:** in Analog mode the opposite sideband is visible about 20–46 dB lower and moves in the opposite direction under modulation. This is intended; for a clean measurement choose Ideal mode.
-- **A constant voltage at `MOD` only acts briefly** (AC coupling). Use `CTRL` for permanent detuning.
+- **`MOD` only affects channel 1:** the FM knob of the other channels is still at 0 (default). Select the channel and turn it up, or right-click → Apply to all 16 channels.
+- **A constant voltage at `MOD` acts permanently** (DC-coupled), like at `CTRL` – only with a cubic response.
 - **Shift in hertz, not transposition:** the frequency shifter adds the same amount in hertz to every partial. A setting that shifts e.g. C4 to F4 (+87.6 Hz) does not produce an interval for any other note. Even for C4 itself the overtones do not land on those of F4 (2nd partial 610.9 Hz instead of 698.5 Hz) – hence the inharmonic sound. For a harmonic shift that follows the note, see the patch idea [Harmonic shift with a tracking reference](#as-patches) ([[#8. Patch ideas|Obsidian]]).
-- **`CTRL` and `MOD` are linear** (Hz/V), not V/Oct – a keyboard pitch CV does not produce a musically tuned shift.
+- **`CTRL` (linear, Hz/V) and `MOD` (cubic) are not V/Oct** – a keyboard pitch CV does not produce a musically tuned shift.
 - **`REF OUT` shows no negative frequency:** with through-zero the sine looks the same for negative and positive reference; the difference only shows at `SUM`/`DIFF`.
 - **Folding:** reference higher than the signal frequency → `DIFF` rises again instead of falling further.
 
@@ -395,8 +405,8 @@ See [Phase network: Analog or Ideal](#as-phase) ([[#3.6 Phase network: Analog or
 - **No separate oscillator section for the balanced modulator.** If its `REF` is empty, it receives the internal oscillator of the frequency shifter (can be switched off). This keeps the panel at 20 HP, and ring modulation works without an extra module.
 - **REFERENCE exponential (1 Hz … 1 kHz).** A linear knob would have squeezed the musically important range below 50 Hz into a few millimetres.
 - **Control inputs:** frequency shifter 1 V = 100 Hz, added to the knob; balanced modulator 0 … 10 V = full travel from zero to ring.
-- **FM AC-coupled as in the original,** through-zero as an option in the context menu.
-- **Cubic FM knob.** After the first test in Rack: with a linear knob almost the entire effect sat in the first 10–20 % of its travel. Now 200 Hz/V × knob³, display and entry in Hz/V.
+- **`MOD` cubic, DC-coupled, FM knob as attenuator.** At first `MOD` was AC-coupled and linear as in the original (200 Hz/V × FM knob³). Testing with a polyphonic LFO showed that only channel 1 was modulated – the FM knobs of the other channels were at 0. I wanted each channel simply to follow its own voltage, with the same curve as the knob: 1 kHz × (V ÷ 5 V)³, ±5 V = ±1 kHz, because most LFOs work with ±5 V. The high-pass was dropped so that slow LFOs also get their full swing. The FM knob stays per channel and attenuates cubically (factor = knob³) – it feels like a linear attenuator in front of the jack. Through-zero remains an option in the context menu.
+- **Incompatible with older patches:** patches with a cable at `MOD` sound different from before (different response, no high-pass).
 - **Additional `REF OUT` jack** for the internal oscillator.
 - **All outputs single.** The original has every output twice; in Rack several cables can be plugged into one output.
 - **Oversampling only for the frequency shifter.** The phase response of the chains needs twice the rate at 44.1/48 kHz; the balanced modulator has no phase networks and runs at the base rate.

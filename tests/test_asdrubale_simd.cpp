@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <cmath>
 #include <chrono>
+#include <string>
 #include <simd/Vector.hpp>
 #include "FreqShiftCore.hpp"
 #include "ref/FreqShiftCoreRef.hpp"
@@ -65,12 +66,14 @@ static ChanSetup setupFor(int c) {
 struct Global {
 	A::PhaseMode mode;
 	bool throughZero, normalled, bmRefPatched;
+	bool withMod;   // MOD (fmDirectHz) aktiv: dann nur SKALAR<->SIMD, die alte
+	                // Engine kennt die neue MOD-Kennlinie nicht (2026-12-06)
 };
 
 // Eingangswerte eines Kanals zum Zeitpunkt n (skalar). knobJump: REFERENCE
 // springt nach der Haelfte, um den pow()-Zwischenspeicher zu pruefen.
 static void inputsAt(int c, long n, float rate, long nTotal,
-                     A::FsInput& fi, A::BmInput& bi, bool bmRefPatched) {
+                     A::FsInput& fi, A::BmInput& bi, bool bmRefPatched, bool withMod) {
 	ChanSetup s = setupFor(c);
 	double t = n / (double) rate;
 	fi.sig = (float)(5.0 * std::sin(TWO_PI * s.fSig * t));
@@ -79,8 +82,9 @@ static void inputsAt(int c, long n, float rate, long nTotal,
 	fi.freqKnob = (n < nTotal / 2) ? s.freqKnob : 1.f - s.freqKnob;
 	fi.ctrlV = (float)(3.0 * std::sin(TWO_PI * s.fCtrl * t));
 	fi.ctrlAtt = s.ctrlAtt;
-	fi.modV = (float)(5.0 * std::sin(TWO_PI * s.fMod * t));
-	fi.fmDepth = s.fmDepth * s.fmDepth * s.fmDepth;
+	// wie im Modul: 1 kHz * (V / 5 V)^3 * Regler^3
+	float x = (float)(std::sin(TWO_PI * s.fMod * t));
+	fi.fmDirectHz = withMod ? 1000.f * x * x * x * (s.fmDepth * s.fmDepth * s.fmDepth) : 0.f;
 	bi.sig = (float)(5.0 * std::sin(TWO_PI * s.fBmSig * t));
 	bi.refExt = (float)(5.0 * std::sin(TWO_PI * s.fBmRef * t));
 	bi.refPatched = bmRefPatched;
@@ -92,7 +96,7 @@ static void inputsAt(int c, long n, float rate, long nTotal,
 template <typename Dst>
 static void copyIn(const A::FsInput& a, const A::BmInput& b, Dst& fi, R::BmInput& bi) {
 	fi.sig = a.sig; fi.refExt = a.refExt; fi.useExtRef = a.useExtRef; fi.freqKnob = a.freqKnob;
-	fi.ctrlV = a.ctrlV; fi.ctrlAtt = a.ctrlAtt; fi.modV = a.modV; fi.fmDepth = a.fmDepth;
+	fi.ctrlV = a.ctrlV; fi.ctrlAtt = a.ctrlAtt; fi.modV = 0.f; fi.fmDepth = 0.f;   // alte Engine ohne MOD
 	bi.sig = b.sig; bi.refExt = b.refExt; bi.refPatched = b.refPatched; bi.amount = b.amount;
 	bi.ctrlV = b.ctrlV; bi.ctrlAtt = b.ctrlAtt;
 }
@@ -129,7 +133,7 @@ static Diff compare(float rate, const Global& g, long nSamples) {
 		A::BmInputT<float_4> bv[NCH / 4];
 		for (int c = 0; c < NCH; c++) {
 			A::FsInput fi; A::BmInput bi;
-			inputsAt(c, n, rate, nSamples, fi, bi, g.bmRefPatched);
+			inputsAt(c, n, rate, nSamples, fi, bi, g.bmRefPatched, g.withMod);
 
 			R::FsInput rfi; R::BmInput rbi; R::FsOutput rfo; R::BmOutput rbo;
 			copyIn(fi, bi, rfi, rbi);
@@ -145,7 +149,7 @@ static Diff compare(float rate, const Global& g, long nSamples) {
 			int k = c / 4, l = c % 4;
 			fv[k].sig.s[l] = fi.sig; fv[k].refExt.s[l] = fi.refExt;
 			fv[k].freqKnob.s[l] = fi.freqKnob; fv[k].ctrlV.s[l] = fi.ctrlV;
-			fv[k].ctrlAtt.s[l] = fi.ctrlAtt; fv[k].modV.s[l] = fi.modV; fv[k].fmDepth.s[l] = fi.fmDepth;
+			fv[k].ctrlAtt.s[l] = fi.ctrlAtt; fv[k].fmDirectHz.s[l] = fi.fmDirectHz;
 			bv[k].sig.s[l] = bi.sig; bv[k].refExt.s[l] = bi.refExt; bv[k].refPatched = bi.refPatched;
 			bv[k].amount.s[l] = bi.amount; bv[k].ctrlV.s[l] = bi.ctrlV; bv[k].ctrlAtt.s[l] = bi.ctrlAtt;
 		}
@@ -182,6 +186,12 @@ static double timeIt(Fn fn, float rate, long nSamples) {
 
 static volatile float sink;
 
+static std::string string_f(double v) {
+	char b[32];
+	std::snprintf(b, sizeof(b), "%.2e", v);
+	return b;
+}
+
 int main() {
 	int fails = 0;
 	const float rates[2] = {44100.f, 96000.f};
@@ -190,14 +200,15 @@ int main() {
 		for (int mode = 0; mode < 2; mode++)
 		for (int tz = 0; tz < 2; tz++)
 		for (int norm = 0; norm < 2; norm++)
-		for (int patched = 0; patched < 2; patched++) {
-			Global g = {(A::PhaseMode) mode, tz != 0, norm != 0, patched != 0};
+		for (int patched = 0; patched < 2; patched++)
+		for (int mod = 0; mod < 2; mod++) {
+			Global g = {(A::PhaseMode) mode, tz != 0, norm != 0, patched != 0, mod != 0};
 			Diff d = compare(rate, g, (long) rate);
-			bool ok = d.refScalar <= TOL && d.scalarSimd <= TOL;
+			bool ok = (mod || d.refScalar <= TOL) && d.scalarSimd <= TOL;
 			if (!ok) fails++;
-			printf("  %6.0f Hz %-6s TZ %d norm %d bmRef %d: REF-SKALAR %.2e  SKALAR-SIMD %.2e  (Spitze %.2f V) %s\n",
-			       rate, mode ? "Ideal" : "Analog", tz, norm, patched,
-			       d.refScalar, d.scalarSimd, d.peak, ok ? "ok" : "FEHLER");
+			printf("  %6.0f Hz %-6s TZ %d norm %d bmRef %d MOD %d: REF-SKALAR %s  SKALAR-SIMD %.2e  (Spitze %.2f V) %s\n",
+			       rate, mode ? "Ideal" : "Analog", tz, norm, patched, mod,
+			       mod ? "   (entf.)" : string_f(d.refScalar).c_str(), d.scalarSimd, d.peak, ok ? "ok" : "FEHLER");
 		}
 	}
 
