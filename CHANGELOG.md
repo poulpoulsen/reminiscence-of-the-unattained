@@ -29,6 +29,15 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   markers per stage via gate inputs, pass counter (1 V = 2 passes, up to 10),
   nested loops, EXIT trigger, DONE trigger when the overall loop is finished,
   remaining-pass CV (REST) and display per section.
+- **Asdrubale** – frequency shifter and balanced modulator. Analog-style
+  all-pass phase networks (precise "Ideal" network selectable), internal sine
+  reference 1 Hz–1 kHz with CTRL (1 V = 100 Hz) and MOD input, external
+  reference with INT/EXT switch or per-channel GATE, click-free through-zero
+  option, REF OUT; outputs DIFF, SUM, RING and VAR (crossfade from dry signal to ring
+  modulation with vactrol-style response, modulator reference normalled to the
+  internal oscillator). MOD is DC-coupled and cubic per channel
+  (±5 V = ±1 kHz), the FM knob acts as a cubic attenuator. Polyphonic with
+  individual settings for all 16 channels.
 
 ### Changed
 - Sofonisba/Lucia: the broadcast context menu on the nine modifier buttons now

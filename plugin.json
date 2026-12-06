@@ -105,6 +105,17 @@
         "Sequencer",
         "Utility"
       ]
+    },
+    {
+      "slug": "Asdrubale",
+      "name": "Asdrubale",
+      "description": "Frequency shifter and balanced modulator: analog-style phase network, up- and down-shifted outputs, ring modulation with signal/ring crossfade, polyphonic with individual settings for all 16 channels",
+      "tags": [
+        "Ring modulator",
+        "Effect",
+        "Dual",
+        "Polyphonic"
+      ]
     }
   ]
 }
