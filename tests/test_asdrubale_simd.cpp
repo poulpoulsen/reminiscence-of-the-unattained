@@ -6,6 +6,12 @@
 //   SIMD   = neue Engine mit T = float_4    (4 Voice-Gruppen)
 // und misst die Rechenzeit von REF gegen SIMD.
 //
+// REF<->SKALAR wird nur ohne MOD und ohne Through-Zero verglichen: Die alte
+// Engine kennt weder die MOD-Kennlinie (2026-12-06) noch den knackfreien
+// Through-Zero-Pfad (2026-12-06: Phasenfehler-Tabelle, 1 ms Glaettung,
+// Ausblenden unter 3 Hz, siehe tests/test_asdrubale_tz.cpp). SKALAR<->SIMD
+// bleibt in allen Kombinationen bitgleich.
+//
 // Bauen (braucht nur die Header aus dem Rack-SDK, nichts wird gelinkt),
 // eine Zeile, aus dem Plugin-Ordner aufrufen:
 //   g++ -std=c++11 -O3 -march=nehalem -I src -I tests
@@ -69,6 +75,12 @@ struct Global {
 	bool withMod;   // MOD (fmDirectHz) aktiv: dann nur SKALAR<->SIMD, die alte
 	                // Engine kennt die neue MOD-Kennlinie nicht (2026-12-06)
 };
+
+// Vergleich mit der alten Engine sinnvoll? Nicht mit MOD und nicht mit
+// Through-Zero (dort rechnet die neue Engine seit 2026-12-06 bewusst anders).
+static bool refComparable(const Global& g) {
+	return !g.withMod && !g.throughZero;
+}
 
 // Eingangswerte eines Kanals zum Zeitpunkt n (skalar). knobJump: REFERENCE
 // springt nach der Haelfte, um den pow()-Zwischenspeicher zu pruefen.
@@ -204,11 +216,12 @@ int main() {
 		for (int mod = 0; mod < 2; mod++) {
 			Global g = {(A::PhaseMode) mode, tz != 0, norm != 0, patched != 0, mod != 0};
 			Diff d = compare(rate, g, (long) rate);
-			bool ok = (mod || d.refScalar <= TOL) && d.scalarSimd <= TOL;
+			const bool withRef = refComparable(g);
+			bool ok = (!withRef || d.refScalar <= TOL) && d.scalarSimd <= TOL;
 			if (!ok) fails++;
 			printf("  %6.0f Hz %-6s TZ %d norm %d bmRef %d MOD %d: REF-SKALAR %s  SKALAR-SIMD %.2e  (Spitze %.2f V) %s\n",
 			       rate, mode ? "Ideal" : "Analog", tz, norm, patched, mod,
-			       mod ? "   (entf.)" : string_f(d.refScalar).c_str(), d.scalarSimd, d.peak, ok ? "ok" : "FEHLER");
+			       withRef ? string_f(d.refScalar).c_str() : "   (entf.)", d.scalarSimd, d.peak, ok ? "ok" : "FEHLER");
 		}
 	}
 

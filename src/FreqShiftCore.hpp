@@ -218,6 +218,70 @@ inline float domePhaseError(PhaseMode mode, float f) {
 	return (float) d;
 }
 
+// Tabelle des Phasenfehlers ueber log10|f| (2026-12-06, Knacken bei Through-Zero).
+// Vorher wurde domePhaseError() nur alle 32 Samples gerechnet (22 atan pro
+// Kanal waeren in jedem Sample zu teuer). Nahe 0 Hz aendert sich der Fehler
+// aber innerhalb weniger Hz um bis zu 90° (unterste Pole 0,23 / 0,52 / 1,1 /
+// 1,7 Hz) – die Treppe im 32er-Raster war als Knacken hoerbar, in beiden
+// Modi. Die Tabelle wird einmal pro Modus berechnet und im Core (alle 16 Samples)
+// linear interpoliert gelesen; die Glaettung im Core macht den Verlauf stetig.
+// Bereich 1e-4 Hz .. 1e5 Hz, 64 Punkte pro Dekade; darunter/darueber konstant.
+//
+// Ausblenden unter ca. 3 Hz (2026-12-06, Rack-Test: Knacken leiser, aber
+// hoerbar): d haengt von |f| ab und hat deshalb bei 0 Hz einen Knick. Ein Knick
+// in der Phase ist ein Sprung der Momentanfrequenz von Q – leises Knacken
+// beim Nulldurchgang, in beiden Modi. Der Fehler wird daher mit
+// w = (f/f0)^2 / (1 + (f/f0)^2), f0 = 3 Hz, gewichtet: bei 0 Hz ideale
+// Quadratur ohne Knick, ab ca. 10 Hz praktisch der volle Fehler (w > 0,9,
+// bei 100 Hz 0,999). Das Original kann nicht durch null fahren, hier gibt es
+// also kein Vorbild; der Einbruch des Netzwerks unter ca. 1 Hz entfaellt.
+struct DomeErrorTable {
+	static const int PER_DECADE = 64;
+	static const int LOG_MIN = -4;          // 1e-4 Hz
+	static const int DECADES = 9;           // bis 1e5 Hz
+	static const int SIZE = PER_DECADE * DECADES + 1;
+	static constexpr double FADE_HZ = 3.0;
+	float val[SIZE];
+
+	explicit DomeErrorTable(PhaseMode m) {
+		for (int i = 0; i < SIZE; i++) {
+			double f = std::pow(10.0, LOG_MIN + (double) i / PER_DECADE);
+			double d = domePhaseError(m, (float) f);
+			// domePhaseError() faltet auf -pi..pi: hier stetig weiterfuehren,
+			// damit die Interpolation nie ueber einen 2-pi-Sprung laeuft
+			if (i > 0) {
+				while (d - val[i - 1] > PI_D) d -= 2.0 * PI_D;
+				while (d - val[i - 1] < -PI_D) d += 2.0 * PI_D;
+			}
+			val[i] = (float) d;
+		}
+		// Ausblenden nahe 0 Hz (nach dem Entfalten, damit die Gewichtung auf
+		// den stetigen Verlauf wirkt)
+		const double f0 = FADE_HZ;   // lokale Kopie (C++11)
+		for (int i = 0; i < SIZE; i++) {
+			double f = std::pow(10.0, LOG_MIN + (double) i / PER_DECADE);
+			double x = (f / f0) * (f / f0);
+			val[i] = (float) (val[i] * x / (1.0 + x));
+		}
+	}
+
+	float lookup(float f) const {
+		float af = std::fabs(f);
+		if (af <= 1e-4f) return val[0];
+		float x = (std::log10(af) - (float) LOG_MIN) * (float) PER_DECADE;
+		if (x >= (float)(SIZE - 1)) return val[SIZE - 1];
+		int i = (int) x;
+		float fr = x - (float) i;
+		return val[i] + fr * (val[i + 1] - val[i]);
+	}
+
+	static const DomeErrorTable& get(PhaseMode m) {
+		static const DomeErrorTable analog(PHASE_ANALOG);
+		static const DomeErrorTable ideal(PHASE_IDEAL);
+		return (m == PHASE_ANALOG) ? analog : ideal;
+	}
+};
+
 // Einfacher Hochpass erster Ordnung (Koppelkondensator)
 template <typename T>
 struct DcBlock1T {
@@ -429,7 +493,20 @@ struct AsdrubaleCoreT : CoreConst {
 	DomePairT<T> sigDome, refDome;
 	DcBlock1T<T> sigHp, refHp;
 	double phase[NL];             // Oszillatorphase 0..1 pro Lane (double: kein Drift bei 1 Hz)
-	float tzError[NL];            // Phasenfehler fuer Through-Zero-Quadratur pro Lane
+	// Through-Zero: Phasenfehler pro Lane, zeitlich geglaettet (2026-12-06).
+	// Das stationaere Modell springt beim schnellen Nulldurchgang innerhalb
+	// weniger Samples um bis zu 90° (Knacken). Ein echtes Netzwerk kann so
+	// schnell nicht einschwingen; die Glaettung (1 ms) bildet das nach.
+	// Stationaer unveraendert (Seitenbandwerte gleich).
+	// Der Zielwert kommt alle TZ_UPDATE Samples aus der Tabelle (spart log10),
+	// die Glaettung in jedem Sample macht daraus einen stetigen Verlauf
+	// (Test: alle 16 Samples knackfrei bis LFO 1 kHz, bei 32 erste Spuren).
+	static constexpr float TZ_SMOOTH_S = 0.001f;
+	static const int TZ_UPDATE = 16;
+	float tzD[NL];
+	float tzTarget[NL];
+	float tzK = 1.f;
+	bool tzValid = false;
 	int tzCounter = 0;
 	// pow() nur neu rechnen, wenn sich der REFERENCE-Regler bewegt
 	float lastKnob[NL];
@@ -438,7 +515,8 @@ struct AsdrubaleCoreT : CoreConst {
 	AsdrubaleCoreT() {
 		for (int i = 0; i < NL; i++) {
 			phase[i] = 0.0;
-			tzError[i] = 0.f;
+			tzD[i] = 0.f;
+			tzTarget[i] = 0.f;
 			lastKnob[i] = -1.f;   // erzwingt Berechnung im ersten Sample
 			knobHz[i] = F_MIN;
 		}
@@ -446,6 +524,9 @@ struct AsdrubaleCoreT : CoreConst {
 
 	void setSampleRate(float rate) {
 		fs = rate;
+		const float tzS = TZ_SMOOTH_S;   // lokale Kopie (C++11, siehe VactrolLagT)
+		tzK = 1.f - std::exp(-1.f / (tzS * fs));
+		tzValid = false;
 		sigDome.configure(mode, fs);
 		refDome.configure(mode, fs);
 		sigHp.setCutoff(IN_HP_HZ, fs);
@@ -484,8 +565,19 @@ struct AsdrubaleCoreT : CoreConst {
 
 		// --- Oszillator (skalar pro Lane) ---
 		T s = T(0.f), fVec = T(0.f), iTz = T(0.f), qTz = T(0.f);
-		const bool tzUpdate = throughZero && (tzCounter-- <= 0);
-		if (tzUpdate) tzCounter = 32;
+		const DomeErrorTable& tzTable = DomeErrorTable::get(mode);
+		// Glaettung beginnt beim Einschalten (bzw. nach Ratenwechsel) direkt
+		// auf dem Zielwert, ohne Einschwingen
+		const bool tzInit = throughZero && !tzValid;
+		tzValid = throughZero;
+		bool tzUpdate = false;
+		if (throughZero) {
+			if (tzInit || tzCounter <= 0) {
+				tzUpdate = true;
+				tzCounter = TZ_UPDATE;
+			}
+			tzCounter--;
+		}
 		for (int i = 0; i < NL; i++) {
 			float f = laneFrequency(i, fi);
 			phase[i] += (double) f / fs;
@@ -498,9 +590,13 @@ struct AsdrubaleCoreT : CoreConst {
 				// Richtung bei negativer Frequenz umkehrt. Der stationaere
 				// Phasenfehler d des gewaehlten Netzwerks wird nachgebildet:
 				// stationaer gilt I = cos(th + phB), Q = sin(th + phB - d).
-				if (tzUpdate) tzError[i] = domePhaseError(mode, f);
+				// Zielwert alle TZ_UPDATE Samples aus der Tabelle, in jedem
+				// Sample geglaettet: stetig, auch beim schnellen Nulldurchgang.
+				if (tzUpdate) tzTarget[i] = tzTable.lookup(f);
+				if (tzInit) tzD[i] = tzTarget[i];
+				else tzD[i] += tzK * (tzTarget[i] - tzD[i]);
 				L::set(iTz, i, LEVEL * std::cos(th));
-				L::set(qTz, i, LEVEL * std::sin(th - tzError[i]));
+				L::set(qTz, i, LEVEL * std::sin(th - tzD[i]));
 			}
 		}
 		fo.refOut = s;

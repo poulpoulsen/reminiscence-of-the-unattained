@@ -195,7 +195,7 @@ struct Asdrubale : Module {
 		configInput(FS_CTRL_INPUT, "Shifter control (1 V = 100 Hz)");
 		configInput(FS_REF_INPUT, "Shifter external reference");
 		configInput(FS_SIG_INPUT, "Shifter signal");
-		configInput(FS_MOD_INPUT, "Shifter FM (AC coupled)");
+		configInput(FS_MOD_INPUT, "Shifter FM (DC coupled, per channel)");
 		configInput(BM_CTRL_INPUT, "Modulation control (0..10 V = zero .. ring)");
 		configInput(BM_SIG_INPUT, "Modulator signal");
 		configInput(BM_REF_INPUT, "Modulator reference (normalled to internal oscillator)");
