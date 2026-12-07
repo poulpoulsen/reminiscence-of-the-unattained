@@ -84,7 +84,7 @@
     {
       "slug": "Campi",
       "name": "Campi",
-      "description": "Expander for Partita: envelope follower per band with common attack and release, logarithmic outputs matching Partita's level CV inputs, polyphonic",
+      "description": "Expander for Partita: envelope follower per band with common attack and release, logarithmic outputs matching Partita's level CV inputs, plus Q knob and Q CV per bandpass (bandwidth, per channel), polyphonic",
       "tags": ["Expander", "Envelope follower", "Polyphonic"]
     }
   ]

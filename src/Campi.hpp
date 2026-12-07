@@ -17,6 +17,15 @@
 // Partita -> LEVEL CV einer zweiten = Spektraltransfer/Vocoder).
 // Polyphon: so viele Kanaele wie die Partita.
 //
+// Bandbreite (Schritt 6, 2026-12-07): je Bandpass B-I ein Guete-Regler
+// (global fuer alle Kanaele, 1/4 x .. 8 x der Originalguete, Mitte = Original)
+// und eine CV-Buchse (bipolar, additiv, 1 V = Faktor 2, polyphon = eigene
+// Guete je Kanal; gesamt begrenzt auf 1/8 x .. 16 x, kein Eigenschwingen).
+// Auch hier rechnet Partita; Campi traegt nur Regler und Buchsen. Ohne
+// angedockten Campi laufen die Baender mit Originalguete.
+// Pegelverhalten im Kontextmenue (peakMode, JSON): Spitze konstant /
+// +3 dB je doppelter Guete (Standard) / +6 dB (wie der Trimmer im Original).
+//
 // Andocken (eine Partita bedient hoechstens einen Campi):
 //  - Campi rechts neben einer Partita gehoert immer zu dieser Partita.
 //  - Campi links neben einer Partita gehoert zu ihr, wenn links vom Campi
@@ -37,15 +46,29 @@ struct PartitaHost {
 struct Campi;
 inline Module* campiFindHost(Module* self);
 
+// Anzeige des Guete-Reglers: Faktor (Racks displayBase 2) plus absolute
+// Guete des Bandes, z. B. "Band F (1 kHz) Q: 2x (Q 12.0)".
+struct CampiBwQuantity : ParamQuantity {
+	float q0 = 1.f;    // Guete bei Originalabgleich (partita::bandpassQ)
+	std::string getString() override {
+		return ParamQuantity::getString() + string::f(" (Q %.1f)", q0 * std::pow(2.f, getValue()));
+	}
+};
+
 struct Campi : Module {
+	// Anzahl der Bandpaesse mit Guete-Regler (B..I); Index i = Band B + i
+	static constexpr int NUM_BW = 8;
+
 	// Enum-Disziplin: nur am Ende erweitern.
 	enum ParamId {
 		ATTACK_PARAM,     // 0..1 -> 1..100 ms (exponentiell)
 		RELEASE_PARAM,    // 0..1 -> 10 ms..2 s (exponentiell)
-		PARAMS_LEN
+		BW_PARAM,         // B..I: Guete-Faktor in Oktaven, -2..+3 (1/4 x .. 8 x), 0 = Original
+		PARAMS_LEN = BW_PARAM + NUM_BW
 	};
 	enum InputId {
-		INPUTS_LEN
+		BW_CV_INPUT,      // B..I: bipolar, 1 V = Faktor 2 (+1 V = halbe Bandbreite)
+		INPUTS_LEN = BW_CV_INPUT + NUM_BW
 	};
 	enum OutputId {
 		ENV_OUTPUT,       // A..J
@@ -69,6 +92,9 @@ struct Campi : Module {
 	bool cacheValid = false;
 	bool linked = false;
 
+	// Pegelverhalten bei geaenderter Guete (partita::PeakMode), modulweit, JSON
+	int peakMode = partita::PEAK_MID;
+
 	Campi() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		// Standard 5 ms bzw. 100 ms: x = log(5)/log(100), log(10)/log(200)
@@ -79,6 +105,31 @@ struct Campi : Module {
 			"F (1 kHz)", "G (1.4 kHz)", "H (2 kHz)", "I (3.2 kHz)", "J (highpass 7 kHz)"};
 		for (int b = 0; b < partita::NUM_BANDS; b++)
 			configOutput(ENV_OUTPUT + b, string::f("Band %s envelope (6 dB/V, 10 V = full level)", bandDesc[b]));
+		for (int i = 0; i < NUM_BW; i++) {
+			const char* d = bandDesc[partita::BAND_B + i];
+			CampiBwQuantity* q = configParam<CampiBwQuantity>(BW_PARAM + i,
+				partita::BW_OCT_KNOB_MIN, partita::BW_OCT_KNOB_MAX, 0.f,
+				string::f("Band %s Q", d), "\u00d7", 2.f, 1.f);
+			q->q0 = float(partita::bandpassQ(i));
+			q->description = "Factor on the original Q; higher = narrower band";
+			configInput(BW_CV_INPUT + i, string::f("Band %s Q CV (1 V = factor 2)", d));
+		}
+	}
+
+	void onReset() override {
+		peakMode = partita::PEAK_MID;
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "peakMode", json_integer(peakMode));
+		return rootJ;
+	}
+
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "peakMode");
+		if (j)
+			peakMode = rack::clamp((int) json_integer_value(j), 0, partita::NUM_PEAK_MODES - 1);
 	}
 
 	bool hostLinked() {

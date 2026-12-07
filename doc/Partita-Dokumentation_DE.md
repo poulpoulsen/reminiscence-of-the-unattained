@@ -1,6 +1,6 @@
 # Partita – 10-Band-Filterbank (mit Expander Campi)
 
-Modul im Plugin *reminiscence of the unattained* · 22 HP · polyphon bis 16 Kanäle · Expander Campi 8 HP · Stand 2026-12-07
+Modul im Plugin *reminiscence of the unattained* · 22 HP · polyphon bis 16 Kanäle · Expander Campi 16 HP · Stand 2026-12-07
 
 > **Hinweis:** Partita ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren der Schaltplan einer festen Filterbank mit zehn Kanälen aus den frühen 1970er-Jahren sowie eine veröffentlichte Analyse ihrer Bandpässe (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -15,7 +15,7 @@ Modul im Plugin *reminiscence of the unattained* · 22 HP · polyphon bis 16 Kan
 3. [Bänder und Signalfluss](#pa-baender) ([[#3. Bänder und Signalfluss|Obsidian]])
 4. [Wellenform und Phase](#pa-phase) ([[#4. Wellenform und Phase|Obsidian]])
 5. [Polyphonie und Kanalwahl](#pa-poly) ([[#5. Polyphonie und Kanalwahl|Obsidian]])
-6. [Campi – Hüllkurvenfolger](#pa-campi) ([[#6. Campi – Hüllkurvenfolger|Obsidian]])
+6. [Campi – Hüllkurvenfolger und Bandbreite](#pa-campi) ([[#6. Campi – Hüllkurvenfolger und Bandbreite|Obsidian]])
 7. [Kontextmenü](#pa-menu) ([[#7. Kontextmenü|Obsidian]])
 8. [Technische Details](#pa-technik) ([[#8. Technische Details|Obsidian]])
 9. [Patch-Ideen](#pa-patches) ([[#9. Patch-Ideen|Obsidian]])
@@ -38,7 +38,7 @@ Die Summe aller Bänder liegt an `SUM`, zusätzlich getrennt an `ODD` (Bänder A
 
 Alle Filter sind aus den Bauteilwerten des Originals berechnet, einschließlich der wechselnden Polarität der Bänder und der Ein- und Ausgangsstufen.
 
-Der Expander **Campi** liefert für jedes Band eine Hüllkurve als Steuerspannung. Zusammen mit einer zweiten Partita entsteht daraus ein Vocoder, siehe [Campi – Hüllkurvenfolger](#pa-campi) ([[#6. Campi – Hüllkurvenfolger|Obsidian]]).
+Der Expander **Campi** liefert für jedes Band eine Hüllkurve als Steuerspannung und trägt die Regler für die **Bandbreite** der Bandpässe B–I (Güte, auch per CV und pro Kanal). Zusammen mit einer zweiten Partita entsteht aus den Hüllkurven ein Vocoder, siehe [Campi – Hüllkurvenfolger und Bandbreite](#pa-campi) ([[#6. Campi – Hüllkurvenfolger und Bandbreite|Obsidian]]).
 
 ---
 
@@ -99,6 +99,8 @@ Von oben nach unten:
 | H | Bandpass | 2 kHz | 7,0 | invertiert |
 | I | Bandpass | 3,2 kHz | 3,7 | nicht invertiert |
 | J | Hochpass 3. Ordnung | 7 kHz laut Panel (−3 dB bei ≈ 3,9 kHz) | – | nicht invertiert |
+
+Die Güte der Bandpässe ist der Originalabgleich. Mit Campi lässt sie sich je Band von ⅛× bis 16× verändern, siehe 6.4.
 
 Die Panel-Beschriftung von A und J folgt dem Original und ist nur grob: Der Tiefpass reicht etwas höher, der Hochpass setzt deutlich früher ein als angegeben. Die Bandpässe liegen genau auf ihrer Nennfrequenz.
 
@@ -213,7 +215,7 @@ Partita verarbeitet bis zu 16 Kanäle. Jeder Kanal hat eigene Werte für alle ze
 
 Nacheinander „bands“ und „channels“ erreicht **nicht** alle Regler, denn „channels“ betrifft nur das Band des angeklickten Reglers. Für „alles auf einen Wert“ den dritten Eintrag nehmen.
 
-**Kanalzahl:** Standardmäßig richtet sie sich nach dem Eingang mit den meisten Kanälen – `IN` oder einer der zehn `LEVEL CV`-Eingänge (Auto, mindestens 1). Im Kontextmenü lässt sie sich fest auf 1–16 einstellen.
+**Kanalzahl:** Standardmäßig richtet sie sich nach dem Eingang mit den meisten Kanälen – `IN`, einer der zehn `LEVEL CV`-Eingänge oder, bei angedocktem Campi, einer der acht `Q CV`-Eingänge (Auto, mindestens 1). Im Kontextmenü lässt sie sich fest auf 1–16 einstellen.
 
 - Ein Mono-Signal an `IN` geht auf alle Kanäle. Mit einem polyphonen CV-Kabel entstehen so mehrere unterschiedlich gefilterte Fassungen desselben Signals.
 - Führt ein polyphones Kabel weniger Kanäle als laufen, bekommen die übrigen 0 V – an `LEVEL CV` heißt das: stumm.
@@ -226,9 +228,12 @@ Nacheinander „bands“ und „channels“ erreicht **nicht** alle Regler, denn
 
 <a id="pa-campi"></a>
 
-## 6. Campi – Hüllkurvenfolger
+## 6. Campi – Hüllkurvenfolger und Bandbreite
 
-Campi (8 HP) liefert für jedes der zehn Bänder eine Hüllkurve als Steuerspannung. Gemessen wird das Bandsignal direkt hinter dem Filter, also vor Pegelregler und LEVEL CV: Campi zeigt, was im Eingangssignal steckt, unabhängig von der Reglerstellung.
+Campi (16 HP) hat zwei Hälften:
+
+- **links** für jedes der zehn Bänder eine Hüllkurve als Steuerspannung. Gemessen wird das Bandsignal direkt hinter dem Filter, also vor Pegelregler und LEVEL CV: Campi zeigt, was im Eingangssignal steckt, unabhängig von der Reglerstellung.
+- **rechts** (`BANDWIDTH`) für jeden Bandpass B–I einen Regler und einen CV-Eingang für die Güte, also die Bandbreite, siehe 6.4.
 
 ### 6.1 Panel
 
@@ -238,6 +243,7 @@ Campi (8 HP) liefert für jedes der zehn Bänder eine Hüllkurve als Steuerspann
 | **ATTACK** | Anstiegszeit 1–100 ms (Standard 5 ms), für alle Bänder gemeinsam |
 | **RELEASE** | Abfallzeit 10 ms–2 s (Standard 100 ms), für alle Bänder gemeinsam |
 | `ENVELOPE OUT` A–J | zehn Ausgänge in zwei Spalten: links A C E G I (blau), rechts B D F H J (orange), zeilenweise in Bandreihenfolge (A B / C D / … / I J) |
+| `BANDWIDTH` B–I | eine Zeile je Bandpass: Bandname, Regler `Q`, Eingang `Q CV` |
 
 ### 6.2 Ausgänge
 
@@ -254,6 +260,45 @@ Campi (8 HP) liefert für jedes der zehn Bänder eine Hüllkurve als Steuerspann
 - In der Reihe „Partita 1 | Campi | Partita 2“ gehört Campi zu Partita 1 – das ist der übliche Vocoder-Aufbau.
 - Ohne Partita liegen an allen Ausgängen 0 V, `LINK` ist dunkel.
 - Die Folger werden nur gerechnet, wenn mindestens eine Campi-Buchse belegt ist. Beim Einstecken des ersten Kabels starten sie bei 0 V.
+- Die Bandbreite wirkt, sobald Campi angedockt ist (`LINK` leuchtet), unabhängig von den Buchsen. Ohne Campi laufen die Bänder mit Originalgüte.
+
+### 6.4 Bandbreite (Güte)
+
+Der Regler `Q` eines Bandes multipliziert die Originalgüte mit einem Faktor. Höhere Güte heißt schmaleres Band: Bei doppelter Güte ist das Band halb so breit. Die Frequenz bleibt dabei fest.
+
+| Reglerstellung | Faktor | Band F (1 kHz): Q | −3-dB-Breite |
+|---|---|---|---|
+| links | ¼× | 1,5 | ≈ 1 Oktave |
+| Mitte (Standard) | 1× | 6,0 | ≈ ¼ Oktave |
+| — | 2× | 12 | ≈ ⅛ Oktave |
+| rechts | 8× | 48 | ≈ 1/32 Oktave |
+
+Der Tooltip zeigt Faktor und Güte, z. B. `Band F (1 kHz) Q: 2× (Q 12.0)`. Per Rechtsklick lässt sich ein Faktor eintippen (z. B. `3`); **Apply to all 8 bands** überträgt den Wert auf alle Bandpässe (ein Undo-Schritt).
+
+**`Q CV`:**
+
+- bipolar und additiv zum Regler, **1 V = Faktor 2**: +1 V halbiert die Bandbreite, −1 V verdoppelt sie
+- ohne Kabel 0 V
+- **pro Kanal:** ein polyphones Kabel gibt jeder Stimme ihre eigene Bandbreite, ein Mono-Kabel wirkt auf alle Kanäle
+- Regler und CV zusammen sind auf **⅛× bis 16×** begrenzt; der Regler allein reicht von ¼× bis 8×
+
+**Pegel:** Ein schmaleres Band lässt weniger Energie durch. Damit es trotzdem gleich laut wirkt, steigt die Spitze in der Bandmitte standardmäßig um **3 dB je doppelter Güte**. Ein breitbandiges Signal (Rauschen, Sägezahn) bleibt dadurch insgesamt etwa gleich laut, ein Sinus in der Bandmitte wird lauter. Im Kontextmenü von Campi lässt sich das umstellen, siehe [Kontextmenü](#pa-menu) ([[#7. Kontextmenü|Obsidian]]).
+
+| Faktor | Spitze, Standard (+3 dB) | konstant | wie Trimmer (+6 dB) |
+|---|---|---|---|
+| ¼× | −6 dB | 0 dB | −12 dB |
+| 1× | 0 dB | 0 dB | 0 dB |
+| 2× | +3 dB | 0 dB | +6 dB |
+| 8× | +9 dB | 0 dB | +18 dB |
+| 16× | +12 dB | 0 dB | +24 dB |
+
+Die Werte gelten zusätzlich zum Pegel in 3.6 und auch für die Einzelausgänge `BAND OUT`.
+
+**Nachklingen:** Je schmaler das Band, desto länger schwingt es nach einem Impuls nach (Zeitkonstante etwa Q/(π·f)). Bei 8× sind das rund 60 ms bei 200 Hz und 9 ms bei 2 kHz, bei 16× doppelt so viel. Die Bänder schwingen aber nie von selbst – auch bei 16× nicht.
+
+**Summe:** Breite Bänder überlappen stärker. Wegen der wechselnden Polarität (3.1) entstehen dann in der Summe tiefere Senken zwischen den Bändern. Schmale Bänder lassen Lücken und machen den Kammfilter-Charakter deutlicher.
+
+**Campi-Hüllkurven:** Der Bezugspegel der Folger ist für die Originalgüte berechnet. Mit geänderter Güte verschiebt sich die Spannung bei gleichem Signal entsprechend dem Pegel des Bandes.
 
 ---
 
@@ -267,6 +312,14 @@ Campi (8 HP) liefert für jedes der zehn Bänder eine Hüllkurve als Steuerspann
 
 Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der angezeigte Kanal.
 
+**Campi:**
+
+| Eintrag | Optionen | Standard |
+|---|---|---|
+| **Band peak level vs. Q** | Constant peak / +3 dB per doubled Q / +6 dB per doubled Q (like the trimmer) | +3 dB per doubled Q |
+
+Gilt für alle Bandpässe, wird mit dem Patch gespeichert. „+6 dB“ entspricht dem Verhalten des Trimmers im Original (Spitze steigt mit der Güte), „Constant peak“ hält die Spitze fest (das Band wird insgesamt leiser, je schmaler es ist).
+
 ---
 
 <a id="pa-technik"></a>
@@ -274,13 +327,14 @@ Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der ang
 ## 8. Technische Details
 
 - **Modell:** Jedes Band wird unabhängig gerechnet, die Abgriffe des Eingangsteilers sind ideal (keine Belastung durch die Nachbarbänder). Die Bandpässe sind aktive Filter 3. Ordnung; ihre Übertragungsfunktion stammt aus den Bauteilwerten, die Abgleichwerte der Trimmer aus der Referenzdokumentation. Tief- und Hochpass sind Sallen-Key-Filter 3. Ordnung.
-- **Diskretisierung:** Jedes Filter wird in einen Biquad und ein Filter 1. Ordnung zerlegt und bilinear mit Prewarping auf die Bandmitte umgerechnet (Tiefpass auf 100 Hz, Hochpass auf 4 kHz). Die sehr hohen Pole der Rückkopplungskondensatoren (28–72 kHz) werden nahe der Nyquistgrenze durch ein angepasstes Filter 1. Ordnung ersetzt, damit bei 44,1/48 kHz kein Höhenverlust bei 15–18 kHz entsteht.
+- **Diskretisierung:** Jedes Filter wird in einen Biquad und ein Filter 1. Ordnung zerlegt und bilinear mit Prewarping auf die Bandmitte umgerechnet (Tiefpass auf 100 Hz, Hochpass auf 4 kHz). Bei den Bandpässen B–I läuft der Biquad-Anteil als Trapez-SVF (Zustandsvariablenfilter); bei Originalgüte ist er mathematisch identisch mit dem bilinearen Biquad (gemessen: Unterschied unter −70 dB, reine Rundung). Die sehr hohen Pole der Rückkopplungskondensatoren (28–72 kHz) werden nahe der Nyquistgrenze durch ein angepasstes Filter 1. Ordnung ersetzt, damit bei 44,1/48 kHz kein Höhenverlust bei 15–18 kHz entsteht.
 - **Genauigkeit:** Gegen das analoge Modell bei 44,1/48/96/192 kHz bis 0,2 × Abtastrate höchstens 0,9 dB Abweichung, `SUM` bis 15 kHz innerhalb ±0,55 dB; Spitzen auf der Nennfrequenz (±0,3 %).
 - **Abweichung vom vollständigen Schaltkreis:** Im echten Gerät belasten sich die Bänder gegenseitig. Gegen eine Analyse des gesamten Kreises weicht das Modell an `SUM` im Mittel um 0,6 dB ab, höchstens um 1,9 dB, vor allem oberhalb 3 kHz und in den Senken.
 - **Ein-/Ausgangsstufe:** Eingang −1,18 (+1,45 dB) mit Hochpass ca. 10 Hz; Ausgang mit Koppelhochpass ca. 10 Hz und der im Original vermerkten Pegelkorrektur der letzten Stufe.
 - **Abtastrate:** Bei einem Wechsel werden die Koeffizienten neu berechnet und alle Filterzustände zurückgesetzt.
 - **Polyphonie:** Die Koeffizienten sind für alle Kanäle gleich; jeder Viererblock von Kanälen hat einen eigenen Zustand und wird mit SIMD gerechnet. Die Reglerkennlinie wird nur bei Änderung neu berechnet; ein LEVEL-CV-Eingang ohne Kabel wird nicht gerechnet.
-- **Campi:** Gleichrichter plus Attack/Release-Glättung je Band, danach Logarithmus. Bezugspegel je Band = Spitzenwert des Bandsignals bei 10 Vss-Sinus in der Bandmitte (A: 60 Hz, J: 10 kHz). Campi ist ein reiner Buchsen- und Reglerträger; die Folger rechnet Partita.
+- **Bandbreite:** Im SVF bleibt die Frequenz fest, die Güte wird nur über k = 1/Q verändert. Deshalb lässt sie sich jedes Sample und pro Kanal modulieren, ohne Koeffizienten neu zu berechnen, und das Filter bleibt bei jeder Modulation stabil (geprüft mit Zufallssprüngen zwischen ⅛× und 16× bei jedem Sample). Die Spitze bleibt bei allen Faktoren innerhalb von 0,2 % auf der Nennfrequenz. Mehraufwand: mit Campi ohne `Q CV` praktisch keiner, mit CV an allen acht Bändern etwa die Hälfte mehr als ohne.
+- **Campi:** Gleichrichter plus Attack/Release-Glättung je Band, danach Logarithmus. Bezugspegel je Band = Spitzenwert des Bandsignals bei 10 Vss-Sinus in der Bandmitte (A: 60 Hz, J: 10 kHz). Campi ist ein reiner Buchsen- und Reglerträger; Folger und Bandbreite rechnet Partita.
 - **Bypass:** `IN` → `SUM`.
 
 ---
@@ -297,6 +351,9 @@ Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der ang
 - **Zehn Stimmen aus Rauschen:** Rauschen an `IN`, die Einzelausgänge `BAND OUT` an zehn VCAs oder Lowpass-Gates (z. B. Anna-Maria) – jedes Band wird eine eigene, gestimmte Rauschstimme.
 - **Kammfilter-Effekt:** Jedes zweite Band ganz absenken (oder nur `ODD` bzw. `EVEN` abhören) – das Spektrum bekommt regelmäßige Lücken.
 - **Jede Stimme eigene Farbe:** Polyphones Signal an `IN`, pro Kanal andere Reglerwerte über `CHANNEL`/`ACTIVATE`.
+- **Resonanz-Sweep:** Alle `Q`-Regler weit rechts (z. B. 6×), ein langsamer bipolarer LFO auf mehrere `Q CV` – die Filterbank wechselt zwischen glattem Durchlass und klingelnden Einzeltönen. Mit Impulsen oder kurzen Klicks an `IN` klingt das wie gestimmte Resonatoren.
+- **Anschlag breit, Ausklang schmal:** Eine Hüllkurve (z. B. Europa) über einen Abschwächer invertiert auf `Q CV` – der Anschlag ist breitbandig, im Ausklang ziehen sich die Bänder zu.
+- **Jede Stimme eigene Bandbreite:** Polyphone Velocity oder Aftertouch auf `Q CV` – fester gespielte Noten klingen schmaler und tonaler.
 - **Campi als Modulationsquelle:** Campi J (Höhen) auf einen Trigger- oder Gate-Eingang über einen Komparator – Zischlaute oder Hi-Hats lösen Ereignisse aus. Campi A (Bass) als Ducking-CV für einen VCA.
 
 ---
@@ -315,6 +372,9 @@ Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der ang
 - **Keine Steuerspannungen:** Ein- und Ausgang entfernen Gleichanteile (Hochpass ca. 10 Hz).
 - **„Apply to all 10 bands“, danach „Apply to all 16 channels“, und trotzdem stehen Regler anders:** Der zweite Eintrag betrifft nur ein Band. Für alle 160 Regler „Apply to all bands and channels“.
 - **Campi-Regler ohne sichtbare Wirkung:** ATTACK und RELEASE zeigen sich nur bei Pegeländerungen, nicht bei gleichbleibendem Signal.
+- **Bandbreite ohne Wirkung:** Campi ist nicht angedockt (`LINK` dunkel) – ohne Campi gilt die Originalgüte. A und J (Tief-/Hochpass) haben keinen Güte-Regler.
+- **Band schwingt lange nach:** bei hohem Faktor gewollt, siehe 6.4. Selbst schwingen kann es nicht.
+- **Band bei hoher Güte deutlich lauter:** Standardverhalten (+3 dB je doppelter Güte). Für konstante Spitze im Campi-Kontextmenü „Constant peak“ wählen.
 - **Campi liefert 0 V, `LINK` dunkel:** Kein passender Nachbar, oder die Partita bedient schon einen anderen Campi (siehe 6.3).
 
 ---
@@ -333,6 +393,11 @@ Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der ang
 - **Zusätzliche Ausgänge `ODD` und `EVEN`.** Gibt es im Original nicht. Die ineinander verzahnten Teilsummen sind für Stereo und Kammfilter-Effekte nützlich; `SUM` bleibt genau ihre Summe.
 - **Polyphon im Minerva-Muster.** Bis 16 Kanäle, alle Pegelregler pro Kanal über `CHANNEL`/`ACTIVATE`. Zusätzlich zu „Apply to all 16 channels“ wollte ich „Apply to all 10 bands“; weil die beiden nacheinander nicht alle Regler erreichen, kam „Apply to all bands and channels“ dazu.
 - **Hüllkurvenfolger als eigener Expander (Campi).** Angeregt durch einen Folger-Expander eines anderen Filterbank-Moduls in Rack. Gemeinsame ATTACK/RELEASE-Regler statt zehn Paaren, logarithmischer Ausgang passend zu `LEVEL CV`, damit Partita → Campi → Partita ohne Umrechnung ein Vocoder ist. Campi rechnet nichts selbst (wie Bianca), die Folger laufen in Partita und nur, wenn eine Campi-Buchse belegt ist.
+- **Bandbreite auf Campi.** Im Original bestimmt vor allem ein Trimmer die Güte, verschiebt dabei aber auch Frequenz und Pegel und bringt das Band nahe am Anschlag zum Schwingen. Als Bedienelement wollte ich die Güte allein. Die Regler sitzen auf Campi, der dafür auf 16 HP verbreitert wurde: kein weiterer Expander, keine Kettenerkennung, und Partita bleibt unverändert breit.
+- **Ein Güte-Regler pro Band, global; CV pro Kanal.** Acht weitere Regler pro Kanal wären mit `CHANNEL`/`ACTIVATE` kaum zu bedienen. Wer pro Stimme verschiedene Bandbreiten will, nimmt ein polyphones Kabel an `Q CV`.
+- **Faktor auf die Originalgüte, ¼× bis 8×, Mitte = Original.** Alte Patches klingen unverändert. Mit CV (1 V = Faktor 2, bipolar, additiv) höchstens ⅛× bis 16× – eine harte Grenze statt Eigenschwingen.
+- **Spitzenpegel +3 dB je doppelter Güte als Standard.** Bei konstanter Spitze würden schmale Bänder insgesamt leiser, bei +6 dB (wie der Trimmer) bei hohen Faktoren sehr laut. Der Mittelweg hält Rauschen und obertonreiche Signale etwa gleich laut; die beiden anderen Verhalten sind im Kontextmenü wählbar.
+- **Trapez-SVF statt Biquad.** Gleiche Kurve bei Originalgüte, aber die Güte ist pro Sample modulierbar und das Filter bleibt dabei stabil; der Rechenaufwand bleibt praktisch gleich.
 - **Andockregel für Campi.** Rechts vor links, eine Partita bedient höchstens einen Campi; dadurch gehört Campi in „Partita 1 | Campi | Partita 2“ eindeutig zur ersten Partita.
 - **Ausgänge auf dunkler Platte,** wie bei Europa und Asdrubale; `ODD` und `EVEN` in aufgehellten Sektionsfarben.
 - **Bypass `IN` → `SUM`.**

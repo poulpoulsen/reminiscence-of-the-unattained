@@ -1,6 +1,6 @@
 # Partita – 10-Band Filter Bank (with expander Campi)
 
-Module in the plugin *reminiscence of the unattained* · 22 HP · polyphonic up to 16 channels · expander Campi 8 HP · as of 2026-12-07
+Module in the plugin *reminiscence of the unattained* · 22 HP · polyphonic up to 16 channels · expander Campi 16 HP · as of 2026-12-07
 
 > **Note:** Partita is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their owners. It is based on the schematic of a fixed ten-channel filter bank from the early 1970s and on a published analysis of its bandpass filters (referred to below as the "reference documentation" or "original").
 >
@@ -15,7 +15,7 @@ Module in the plugin *reminiscence of the unattained* · 22 HP · polyphonic up 
 3. [Bands and signal flow](#pa-bands) ([[#3. Bands and signal flow|Obsidian]])
 4. [Waveform and phase](#pa-phase) ([[#4. Waveform and phase|Obsidian]])
 5. [Polyphony and channel selection](#pa-poly) ([[#5. Polyphony and channel selection|Obsidian]])
-6. [Campi – envelope followers](#pa-campi) ([[#6. Campi – envelope followers|Obsidian]])
+6. [Campi – envelope followers and bandwidth](#pa-campi) ([[#6. Campi – envelope followers and bandwidth|Obsidian]])
 7. [Context menu](#pa-menu) ([[#7. Context menu|Obsidian]])
 8. [Technical details](#pa-tech) ([[#8. Technical details|Obsidian]])
 9. [Patch ideas](#pa-patches) ([[#9. Patch ideas|Obsidian]])
@@ -38,7 +38,7 @@ The sum of all bands is available at `SUM`, and additionally split into `ODD` (b
 
 All filters are computed from the component values of the original, including the alternating polarity of the bands and the input and output stages.
 
-The expander **Campi** provides an envelope as a control voltage for each band. Together with a second Partita this makes a vocoder, see [Campi – envelope followers](#pa-campi) ([[#6. Campi – envelope followers|Obsidian]]).
+The expander **Campi** provides an envelope as a control voltage for each band and carries the controls for the **bandwidth** of bandpasses B–I (Q, also via CV and per channel). Together with a second Partita the envelopes make a vocoder, see [Campi – envelope followers and bandwidth](#pa-campi) ([[#6. Campi – envelope followers and bandwidth|Obsidian]]).
 
 ---
 
@@ -99,6 +99,8 @@ From top to bottom:
 | H | bandpass | 2 kHz | 7.0 | inverted |
 | I | bandpass | 3.2 kHz | 3.7 | not inverted |
 | J | 3rd-order highpass | 7 kHz per panel (−3 dB at ≈ 3.9 kHz) | – | not inverted |
+
+The Q of the bandpasses is the original calibration. With Campi it can be changed per band from ⅛× to 16×, see 6.4.
 
 The panel labels of A and J follow the original and are only approximate: the lowpass reaches somewhat higher, the highpass starts considerably earlier than labelled. The bandpasses sit exactly on their nominal frequency.
 
@@ -213,7 +215,7 @@ Partita processes up to 16 channels. Each channel has its own values for all ten
 
 Applying "bands" and then "channels" does **not** reach all knobs, because "channels" only affects the band of the clicked knob. For "everything to one value" use the third entry.
 
-**Channel count:** By default it follows the input with the most channels – `IN` or one of the ten `LEVEL CV` inputs (Auto, at least 1). In the context menu it can be fixed to 1–16.
+**Channel count:** By default it follows the input with the most channels – `IN`, one of the ten `LEVEL CV` inputs or, with Campi docked, one of the eight `Q CV` inputs (Auto, at least 1). In the context menu it can be fixed to 1–16.
 
 - A mono signal at `IN` is fed to all channels. With a polyphonic CV cable this creates several differently filtered versions of the same signal.
 - If a polyphonic cable carries fewer channels than are running, the remaining ones get 0 V – at `LEVEL CV` this means: muted.
@@ -226,9 +228,12 @@ Applying "bands" and then "channels" does **not** reach all knobs, because "chan
 
 <a id="pa-campi"></a>
 
-## 6. Campi – envelope followers
+## 6. Campi – envelope followers and bandwidth
 
-Campi (8 HP) provides an envelope as a control voltage for each of the ten bands. It measures the band signal right after the filter, i.e. before the level knob and LEVEL CV: Campi shows what is in the input signal, regardless of the knob settings.
+Campi (16 HP) has two halves:
+
+- **left:** an envelope as a control voltage for each of the ten bands. It measures the band signal right after the filter, i.e. before the level knob and LEVEL CV: Campi shows what is in the input signal, regardless of the knob settings.
+- **right** (`BANDWIDTH`): a knob and a CV input for the Q, i.e. the bandwidth, of each bandpass B–I, see 6.4.
 
 ### 6.1 Panel
 
@@ -238,6 +243,7 @@ Campi (8 HP) provides an envelope as a control voltage for each of the ten bands
 | **ATTACK** | rise time 1–100 ms (default 5 ms), shared by all bands |
 | **RELEASE** | fall time 10 ms–2 s (default 100 ms), shared by all bands |
 | `ENVELOPE OUT` A–J | ten outputs in two columns: left A C E G I (blue), right B D F H J (orange), row by row in band order (A B / C D / … / I J) |
+| `BANDWIDTH` B–I | one row per bandpass: band name, knob `Q`, input `Q CV` |
 
 ### 6.2 Outputs
 
@@ -254,6 +260,45 @@ Campi (8 HP) provides an envelope as a control voltage for each of the ten bands
 - In the row "Partita 1 | Campi | Partita 2", Campi belongs to Partita 1 – the usual vocoder layout.
 - Without a Partita all outputs are at 0 V and `LINK` is dark.
 - The followers are only computed while at least one Campi output is patched. When the first cable is plugged in, they start at 0 V.
+- The bandwidth applies as soon as Campi is docked (`LINK` lit), regardless of the jacks. Without Campi the bands run at their original Q.
+
+### 6.4 Bandwidth (Q)
+
+The `Q` knob of a band multiplies the original Q by a factor. Higher Q means a narrower band: at twice the Q the band is half as wide. The frequency stays fixed.
+
+| Knob position | Factor | Band F (1 kHz): Q | −3 dB width |
+|---|---|---|---|
+| left | ¼× | 1.5 | ≈ 1 octave |
+| centre (default) | 1× | 6.0 | ≈ ¼ octave |
+| — | 2× | 12 | ≈ ⅛ octave |
+| right | 8× | 48 | ≈ 1/32 octave |
+
+The tooltip shows factor and Q, e.g. `Band F (1 kHz) Q: 2× (Q 12.0)`. A factor can be typed in via right-click (e.g. `3`); **Apply to all 8 bands** copies the value to all bandpasses (one undo step).
+
+**`Q CV`:**
+
+- bipolar and added to the knob, **1 V = factor 2**: +1 V halves the bandwidth, −1 V doubles it
+- 0 V when unpatched
+- **per channel:** a polyphonic cable gives every voice its own bandwidth, a mono cable acts on all channels
+- knob and CV together are limited to **⅛× to 16×**; the knob alone covers ¼× to 8×
+
+**Level:** A narrower band passes less energy. To keep it sounding about equally loud, the peak at the band centre rises by **3 dB per doubled Q** by default. A broadband signal (noise, sawtooth) therefore stays about equally loud overall, while a sine at the band centre gets louder. This can be changed in Campi's context menu, see [Context menu](#pa-menu) ([[#7. Context menu|Obsidian]]).
+
+| Factor | Peak, default (+3 dB) | constant | like the trimmer (+6 dB) |
+|---|---|---|---|
+| ¼× | −6 dB | 0 dB | −12 dB |
+| 1× | 0 dB | 0 dB | 0 dB |
+| 2× | +3 dB | 0 dB | +6 dB |
+| 8× | +9 dB | 0 dB | +18 dB |
+| 16× | +12 dB | 0 dB | +24 dB |
+
+These values add to the levels in 3.6 and also apply to the individual outputs `BAND OUT`.
+
+**Ringing:** The narrower the band, the longer it rings after an impulse (time constant about Q/(π·f)). At 8× this is roughly 60 ms at 200 Hz and 9 ms at 2 kHz, twice that at 16×. The bands never oscillate on their own, not even at 16×.
+
+**Sum:** Wide bands overlap more. Because of the alternating polarity (3.1) the sum then shows deeper dips between the bands. Narrow bands leave gaps and make the comb-filter character more obvious.
+
+**Campi envelopes:** The followers' reference level is calculated for the original Q. With a different Q the voltage for the same signal shifts according to the band's level.
 
 ---
 
@@ -267,6 +312,14 @@ Campi (8 HP) provides an envelope as a control voltage for each of the ten bands
 
 The setting is saved with the patch, as are the selected and the displayed channel.
 
+**Campi:**
+
+| Entry | Options | Default |
+|---|---|---|
+| **Band peak level vs. Q** | Constant peak / +3 dB per doubled Q / +6 dB per doubled Q (like the trimmer) | +3 dB per doubled Q |
+
+Applies to all bandpasses and is saved with the patch. "+6 dB" matches the behaviour of the trimmer in the original (the peak rises with Q), "Constant peak" keeps the peak fixed (the band gets quieter overall the narrower it is).
+
 ---
 
 <a id="pa-tech"></a>
@@ -274,13 +327,14 @@ The setting is saved with the patch, as are the selected and the displayed chann
 ## 8. Technical details
 
 - **Model:** Each band is computed independently; the taps of the input divider are ideal (no loading by the neighbouring bands). The bandpasses are 3rd-order active filters; their transfer function comes from the component values, the trimmer settings from the reference documentation. Lowpass and highpass are 3rd-order Sallen-Key filters.
-- **Discretisation:** Each filter is split into a biquad and a first-order section and converted bilinearly with prewarping to the band centre (lowpass to 100 Hz, highpass to 4 kHz). The very high poles of the feedback capacitors (28–72 kHz) are replaced near the Nyquist limit by a matched first-order filter, so that there is no treble loss at 15–18 kHz at 44.1/48 kHz.
+- **Discretisation:** Each filter is split into a biquad and a first-order section and converted bilinearly with prewarping to the band centre (lowpass to 100 Hz, highpass to 4 kHz). For bandpasses B–I the biquad part runs as a trapezoidal SVF (state-variable filter); at the original Q it is mathematically identical to the bilinear biquad (measured difference below −70 dB, rounding only). The very high poles of the feedback capacitors (28–72 kHz) are replaced near the Nyquist limit by a matched first-order filter, so that there is no treble loss at 15–18 kHz at 44.1/48 kHz.
 - **Accuracy:** Against the analogue model at 44.1/48/96/192 kHz up to 0.2 × sample rate at most 0.9 dB deviation, `SUM` up to 15 kHz within ±0.55 dB; peaks on the nominal frequency (±0.3 %).
 - **Deviation from the complete circuit:** In the real device the bands load each other. Compared with an analysis of the complete circuit, the model deviates at `SUM` by 0.6 dB on average, at most 1.9 dB, mainly above 3 kHz and in the dips.
 - **Input/output stage:** input −1.18 (+1.45 dB) with a highpass at about 10 Hz; output with a coupling highpass at about 10 Hz and the level correction of the last stage noted in the original.
 - **Sample rate:** On a change the coefficients are recomputed and all filter states are reset.
 - **Polyphony:** The coefficients are shared by all channels; each block of four channels has its own state and is processed with SIMD. The knob curve is only recomputed on change; an unpatched LEVEL CV input is not computed.
-- **Campi:** rectifier plus attack/release smoothing per band, followed by a logarithm. Reference level per band = peak of the band signal for a 10 Vpp sine at the band centre (A: 60 Hz, J: 10 kHz). Campi only carries jacks and knobs; the followers are computed by Partita.
+- **Bandwidth:** In the SVF the frequency stays fixed and Q is changed only through k = 1/Q. It can therefore be modulated every sample and per channel without redesigning coefficients, and the filter stays stable under any modulation (tested with random jumps between ⅛× and 16× on every sample). At all factors the peak stays within 0.2 % of the nominal frequency. Extra cost: practically none with Campi and no `Q CV`, about half again as much with CV on all eight bands.
+- **Campi:** rectifier plus attack/release smoothing per band, followed by a logarithm. Reference level per band = peak of the band signal for a 10 Vpp sine at the band centre (A: 60 Hz, J: 10 kHz). Campi only carries jacks and knobs; followers and bandwidth are computed by Partita.
 - **Bypass:** `IN` → `SUM`.
 
 ---
@@ -297,6 +351,9 @@ The setting is saved with the patch, as are the selected and the displayed chann
 - **Ten voices from noise:** Noise into `IN`, the individual `BAND OUT` outputs into ten VCAs or low-pass gates (e.g. Anna-Maria) – each band becomes its own tuned noise voice.
 - **Comb effect:** Lower every second band completely (or listen only to `ODD` or `EVEN`) – the spectrum gets regular gaps.
 - **Each voice its own colour:** Polyphonic signal into `IN`, different knob values per channel via `CHANNEL`/`ACTIVATE`.
+- **Resonance sweep:** All `Q` knobs far right (e.g. 6×), a slow bipolar LFO into several `Q CV` – the filter bank moves between smooth pass-through and ringing single tones. With impulses or short clicks at `IN` it sounds like tuned resonators.
+- **Wide attack, narrow decay:** An envelope (e.g. Europa) inverted via an attenuverter into `Q CV` – the attack is broadband, during the decay the bands close in.
+- **Own bandwidth per voice:** Polyphonic velocity or aftertouch into `Q CV` – harder notes sound narrower and more tonal.
 - **Campi as a modulation source:** Campi J (highs) into a trigger or gate input via a comparator – sibilants or hi-hats trigger events. Campi A (bass) as ducking CV for a VCA.
 
 ---
@@ -315,6 +372,9 @@ The setting is saved with the patch, as are the selected and the displayed chann
 - **No control voltages:** input and output remove DC (highpass about 10 Hz).
 - **"Apply to all 10 bands", then "Apply to all 16 channels", and some knobs still differ:** the second entry only affects one band. For all 160 knobs use "Apply to all bands and channels".
 - **Campi knobs without visible effect:** ATTACK and RELEASE only show on level changes, not with a steady signal.
+- **Bandwidth has no effect:** Campi is not docked (`LINK` dark) – without Campi the original Q applies. A and J (low-/highpass) have no Q control.
+- **Band rings for a long time:** intended at high factors, see 6.4. It cannot oscillate on its own.
+- **Band much louder at high Q:** default behaviour (+3 dB per doubled Q). For a constant peak choose "Constant peak" in Campi's context menu.
 - **Campi outputs 0 V, `LINK` dark:** no suitable neighbour, or the Partita already serves another Campi (see 6.3).
 
 ---
@@ -333,6 +393,11 @@ The setting is saved with the patch, as are the selected and the displayed chann
 - **Additional outputs `ODD` and `EVEN`.** Not present in the original. The interleaved partial sums are useful for stereo and comb effects; `SUM` remains exactly their sum.
 - **Polyphonic following the Minerva pattern.** Up to 16 channels, all level knobs per channel via `CHANNEL`/`ACTIVATE`. In addition to "Apply to all 16 channels" I wanted "Apply to all 10 bands"; since the two in sequence do not reach all knobs, "Apply to all bands and channels" was added.
 - **Envelope followers as a separate expander (Campi).** Inspired by a follower expander of another filter bank module in Rack. Shared ATTACK/RELEASE knobs instead of ten pairs, logarithmic output matching `LEVEL CV`, so that Partita → Campi → Partita is a vocoder without conversion. Campi computes nothing itself (like Bianca); the followers run in Partita, and only while a Campi output is patched.
+- **Bandwidth on Campi.** In the original mainly one trimmer sets the Q, but it also shifts frequency and level and makes the band oscillate near the end stop. As a control I wanted the Q alone. The knobs sit on Campi, widened to 16 HP for this: no further expander, no chain detection, and Partita keeps its width.
+- **One Q knob per band, global; CV per channel.** Eight more knobs per channel would hardly be usable with `CHANNEL`/`ACTIVATE`. For different bandwidths per voice, use a polyphonic cable at `Q CV`.
+- **Factor on the original Q, ¼× to 8×, centre = original.** Old patches sound unchanged. With CV (1 V = factor 2, bipolar, additive) at most ⅛× to 16× – a hard limit instead of self-oscillation.
+- **Peak +3 dB per doubled Q as default.** With a constant peak narrow bands would get quieter overall, with +6 dB (like the trimmer) very loud at high factors. The middle way keeps noise and harmonically rich signals about equally loud; the other two behaviours are available in the context menu.
+- **Trapezoidal SVF instead of a biquad.** Same curve at the original Q, but Q can be modulated per sample while the filter stays stable; the processing cost stays practically the same.
 - **Docking rule for Campi.** Right before left, a Partita serves at most one Campi; this makes Campi in "Partita 1 | Campi | Partita 2" belong unambiguously to the first Partita.
 - **Outputs on a dark plate,** as on Europa and Asdrubale; `ODD` and `EVEN` in lightened section colours.
 - **Bypass `IN` → `SUM`.**

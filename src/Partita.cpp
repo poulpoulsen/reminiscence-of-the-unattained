@@ -18,6 +18,10 @@
 // Ausgaenge des angedockten Campi direkt - nur, wenn ein Campi angedockt ist
 // und mindestens eine seiner Buchsen belegt ist.
 //
+// Bandbreite der Bandpaesse B-I (Schritt 6): Regler und CV sitzen auf Campi,
+// gerechnet wird hier. Ohne Campi Originalguete. Regler global, CV pro Kanal
+// (1 V = Faktor 2), Summe auf 1/8 x .. 16 x begrenzt (PartitaCore.hpp).
+//
 // Polyphon bis 16 Kanaele, Regler im Minerva-Muster: JEDER Kanal hat eigene
 // Pegelwerte (160 echte Rack-Params), die GUI zeigt nur den gewaehlten Kanal
 // (pendingCh/displayedCh, kein Param, per JSON gespeichert). 16 Widget-Sets
@@ -127,6 +131,11 @@ struct Partita : Module, PartitaHost {
 	partita::PartitaFollower<float_4> follower[NUM_CH / 4];
 	float folAttackX = -1.f, folReleaseX = -1.f; // erzwingt setTimes()
 	bool folActive = false;
+	// Bandbreite: k/Pegelfaktor aus dem Reglerwert (ohne CV), nur bei
+	// Aenderung neu gerechnet. Index = Band (nur B..I benutzt).
+	float bwKnobCache[NUM_BANDS];
+	float bwPeCache = -1.f;
+	float bwK[NUM_BANDS], bwScale[NUM_BANDS];
 
 	// Zwischenspeicher der Reglerkennlinie (pow nur bei Aenderung rechnen).
 	float knobPos[NUM_BANDS * NUM_CH];
@@ -154,6 +163,11 @@ struct Partita : Module, PartitaHost {
 		for (int i = 0; i < NUM_BANDS * NUM_CH; i++) {
 			knobPos[i] = -1.f; // erzwingt Berechnung im ersten process()
 			knobGain[i] = 0.f;
+		}
+		for (int b = 0; b < NUM_BANDS; b++) {
+			bwKnobCache[b] = NAN; // erzwingt Berechnung
+			bwK[b] = 1.f;
+			bwScale[b] = 1.f;
 		}
 	}
 
@@ -197,6 +211,7 @@ struct Partita : Module, PartitaHost {
 			// die Zeiten werden unten aus den Campi-Reglern gesetzt.
 			folCoefs.design(coefs, coefFs, 0.005, 0.1);
 			folAttackX = folReleaseX = -1.f;
+			bwPeCache = -1.f;
 			resetEngine();
 		}
 
@@ -223,12 +238,35 @@ struct Partita : Module, PartitaHost {
 		}
 		folActive = fol;
 
+		// Bandbreite: nur mit angedocktem Campi, sonst Originalguete (nullptr).
+		const bool bw = (campi != nullptr);
+		float peakExp = 0.5f;
+		bool bwCv[NUM_BANDS] = {};
+		if (bw) {
+			peakExp = partita::peakExponent(campi->peakMode);
+			bool peChanged = (peakExp != bwPeCache);
+			bwPeCache = peakExp;
+			for (int i = 0; i < Campi::NUM_BW; i++) {
+				const int b = partita::BAND_B + i;
+				float x = campi->params[Campi::BW_PARAM + i].getValue();
+				if (peChanged || x != bwKnobCache[b]) {
+					bwKnobCache[b] = x;
+					coefs.bandwidth(b, x, peakExp, bwK[b], bwScale[b]);
+				}
+				bwCv[b] = campi->inputs[Campi::BW_CV_INPUT + i].isConnected();
+			}
+		}
+
 		Input& in = inputs[IN_INPUT];
 		int n = channelsOverride;
 		if (n <= 0) {
 			n = std::max(in.getChannels(), 1);
 			for (int b = 0; b < NUM_BANDS; b++)
 				n = std::max(n, inputs[CV_INPUT + b].getChannels());
+			if (bw) {
+				for (int i = 0; i < Campi::NUM_BW; i++)
+					n = std::max(n, campi->inputs[Campi::BW_CV_INPUT + i].getChannels());
+			}
 		}
 		n = rack::clamp(n, 1, NUM_CH);
 		for (int o = 0; o < NUM_OUTPUTS; o++)
@@ -264,8 +302,29 @@ struct Partita : Module, PartitaHost {
 				gain[b] = g;
 			}
 
+			// Bandbreite je Band: ohne CV der zwischengespeicherte Reglerwert,
+			// mit CV pro Kanal: oct = Regler + CV, begrenzt, k = k0 * 2^-oct,
+			// Pegelfaktor = 2^(oct * (peakExp - 1)).
+			float_4 kq[NUM_BANDS], sq[NUM_BANDS];
+			if (bw) {
+				const float LN2 = 0.69314718f;
+				for (int b = 0; b < NUM_BANDS; b++) {
+					kq[b] = float_4(bwK[b]);
+					sq[b] = float_4(bwScale[b]);
+					if (!bwCv[b])
+						continue;
+					const int i = b - partita::BAND_B;
+					float_4 oct = float_4(bwKnobCache[b]) +
+						campi->inputs[Campi::BW_CV_INPUT + i].getPolyVoltageSimd<float_4>(c);
+					oct = simd::fmin(simd::fmax(oct, float_4(partita::BW_OCT_MIN)), float_4(partita::BW_OCT_MAX));
+					kq[b] = float_4(coefs.svfK0[b]) * simd::exp(oct * float_4(-LN2));
+					sq[b] = simd::exp(oct * float_4((peakExp - 1.f) * LN2));
+				}
+			}
+
 			float_4 bandOut[NUM_BANDS], sum, odd, even;
-			core[c / 4].process(coefs, x, gain, bandOut, sum, odd, even);
+			core[c / 4].process(coefs, x, gain, bandOut, sum, odd, even,
+			                    bw ? kq : nullptr, bw ? sq : nullptr);
 
 			for (int b = 0; b < NUM_BANDS; b++)
 				outputs[BAND_OUTPUT + b].setVoltageSimd(bandOut[b], c);

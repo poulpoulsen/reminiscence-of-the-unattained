@@ -13,6 +13,8 @@
 //  5. CV-Kennlinie
 //  6. Huellkurvenfolger: Pegel, 6 dB/V, Stille, Abfallzeit
 //  7. Stabilitaet: Impuls klingt ab, keine NaN
+//  8. Bandbreite (SVF): Faktor 1 = alter Biquad, Spitzenpegel je Modus,
+//     -3-dB-Breite, Spitzenlage, Grenzen 1/8x..16x, Zufallsmodulation stabil
 // ============================================================================
 #include "PartitaCore.hpp"
 #include "partita_reference.h"
@@ -231,6 +233,151 @@ static void testFolger() {
     }
 }
 
+// ----------------------------------------------------------------------------
+// 8. Bandbreite (SVF): Gleichheit bei Originalguete, Pegel, Breite, Grenzen,
+//    Stabilitaet bei schneller Modulation
+// ----------------------------------------------------------------------------
+static double spitze(const PartitaCoefs& c, int b, double oct, double pe, double* fPeak = nullptr) {
+    double best = 0, bestF = 0, f0 = NOMINAL_HZ[b];
+    for (double f = f0 * 0.5; f < f0 * 2.0; f *= 1.0005) {
+        double a = std::abs(c.bandResponse(b, f, oct, pe));
+        if (a > best) { best = a; bestF = f; }
+    }
+    if (fPeak) *fPeak = bestF;
+    return 20.0 * std::log10(best);
+}
+
+// -3-dB-Breite um die Spitze (Verhaeltnis oben/unten in Oktaven)
+static double breiteOkt(const PartitaCoefs& c, int b, double oct) {
+    double fP; double pk = spitze(c, b, oct, 0.5, &fP);
+    double lo = fP, hi = fP;
+    while (20.0 * std::log10(std::abs(c.bandResponse(b, lo, oct, 0.5))) > pk - 3.0103 && lo > 5) lo /= 1.0005;
+    while (20.0 * std::log10(std::abs(c.bandResponse(b, hi, oct, 0.5))) > pk - 3.0103 && hi < 20000) hi *= 1.0005;
+    return std::log2(hi / lo);
+}
+
+static void testBandbreite() {
+    const double tabQ[8] = {4.52, 5.39, 5.94, 5.42, 5.99, 5.22, 6.95, 3.72};   // Tab. II
+    for (double fs : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        PartitaCoefs c; c.design(fs);
+        // a) SVF bei Faktor 1 = alter Biquad (Frequenzgang)
+        double maxAbw = 0;
+        for (int b = BAND_B; b <= BAND_I; b++)
+            for (double f = 20; f < 0.45 * fs; f *= 1.01) {
+                std::complex<double> h1 = c.bandResponse(b, f), h0 = c.bandResponse(b, f, 0, 0.5, true);
+                maxAbw = std::fmax(maxAbw, std::abs(h1 - h0) / std::fmax(std::abs(h0), 1e-9));
+            }
+        // Rest = Rundung der float-Biquad-Koeffizienten (bei 192 kHz ca. 0,03 dB)
+        PRUEFE(maxAbw < 5e-3, "fs=%g: SVF weicht vom Biquad ab (rel. %.2e)", fs, maxAbw);
+        if (fs == 48000.0) std::printf("  Faktor 1: SVF = Biquad (rel. Abweichung %.1e)\n", maxAbw);
+    }
+    const double fs = 48000;
+    PartitaCoefs c; c.design(fs);
+    // b) Zeitbereich: SVF (fest und variabel mit k0) gegen Biquad, Rauschen
+    {
+        // relativ je Band; Rest = float-Rundung (ca. -75 dB). Der Biquad-Anteil
+        // allein hat einen grossen
+        // Vorfaktor, den der Teil 1. Ordnung wieder ausgleicht)
+        double maxD = 0, maxV = 0;
+        for (int b = BAND_B; b <= BAND_I; b++) {
+            double bD = 0, bV = 0, maxY = 0;
+            Biquad<float> bq; SvfBandpass<float> s1, s2;
+            unsigned x = 777;
+            for (int i = 0; i < 48000; i++) {
+                x = x * 1664525u + 1013904223u;
+                float in = 5.f * (float(x >> 8) / float(1 << 24) * 2.f - 1.f);
+                float y0 = bq.process(c.band2[b], in);
+                float y1 = s1.processFixed(c.svfA1[b], c.svfA2[b], c.svfA3[b], in) * c.svfGain[b];
+                float y2 = s2.process(c.svfG[b], c.svfK0[b], in) * c.svfGain[b];
+                bD = std::fmax(bD, std::fabs(double(y1) - y0));
+                bV = std::fmax(bV, std::fabs(double(y2) - y1));
+                maxY = std::fmax(maxY, std::fabs(double(y0)));
+            }
+            maxD = std::fmax(maxD, bD / maxY);
+            maxV = std::fmax(maxV, bV / maxY);
+        }
+        PRUEFE(maxD < 5e-4, "Zeitbereich SVF != Biquad (rel. %.2e)", maxD);
+        PRUEFE(maxV < 5e-5, "SVF fest != SVF variabel mit k0 (rel. %.2e)", maxV);
+        std::printf("  Zeitbereich (Rauschen): SVF - Biquad rel. %.1e, fest/variabel rel. %.1e\n", maxD, maxV);
+    }
+    // c) Guete-Anzeige gegen Tab. II
+    for (int i = 0; i < 8; i++)
+        PRUEFE(std::fabs(bandpassQ(i) / tabQ[i] - 1.0) < 0.03, "Band %s: Q %.2f statt %.2f",
+               PFAD[i + 1], bandpassQ(i), tabQ[i]);
+    std::printf("  Q (Biquad-Anteil): B %.2f, F %.2f, H %.2f, I %.2f\n",
+                bandpassQ(0), bandpassQ(4), bandpassQ(6), bandpassQ(7));
+    // d) Spitzenpegel je Modus bei doppelter Guete, Spitzenlage, Breite
+    double maxShift = 0;
+    for (int b = BAND_B; b <= BAND_I; b++) {
+        const double p0 = spitze(c, b, 0, 0.5);
+        const double pc = spitze(c, b, 1, 0.0) - p0, pm = spitze(c, b, 1, 0.5) - p0, pp = spitze(c, b, 1, 1.0) - p0;
+        PRUEFE(std::fabs(pc) < 0.3 && std::fabs(pm - 3.01) < 0.3 && std::fabs(pp - 6.02) < 0.3,
+               "Band %s: Spitze bei 2x: konstant %+.2f, Mitte %+.2f, prop. %+.2f dB", PFAD[b], pc, pm, pp);
+        for (double oct : {-2.0, -1.0, 1.0, 3.0, 4.0}) {
+            double fP; spitze(c, b, oct, 0.5, &fP);
+            maxShift = std::fmax(maxShift, std::fabs(fP / NOMINAL_HZ[b] - 1.0));
+            if (oct >= -1.0)
+                PRUEFE(std::fabs(fP / NOMINAL_HZ[b] - 1.0) < 0.05, "Band %s Faktor 2^%g: Spitze bei %.0f Hz",
+                       PFAD[b], oct, fP);
+        }
+        if (b == BAND_F) {
+            const double w0 = breiteOkt(c, b, 0), w1 = breiteOkt(c, b, 1), w3 = breiteOkt(c, b, 3), wm = breiteOkt(c, b, -2);
+            std::printf("  Band F: Spitze bei 2x konstant %+.2f / Mitte %+.2f / prop. %+.2f dB\n", pc, pm, pp);
+            std::printf("  Band F: -3-dB-Breite 1/4x %.3f, 1x %.3f, 2x %.3f, 8x %.3f Oktaven\n", wm, w0, w1, w3);
+            PRUEFE(std::fabs(w1 / w0 - 0.5) < 0.03, "Band F: doppelte Guete -> Breite %.3f statt halb", w1 / w0);
+            PRUEFE(std::fabs(w3 / w0 - 0.125) < 0.01, "Band F: 8x -> Breite %.3f statt 1/8", w3 / w0);
+        }
+    }
+    std::printf("  Spitzenlage 1/4x..16x: max. %.1f %% neben der Nennfrequenz\n", 100.0 * maxShift);
+    // e) Grenzen
+    {
+        float k1, s1, k2, s2;
+        c.bandwidth(BAND_F, 9.f, 0.5f, k1, s1); c.bandwidth(BAND_F, BW_OCT_MAX, 0.5f, k2, s2);
+        PRUEFE(k1 == k2 && s1 == s2, "Obergrenze 16x greift nicht");
+        c.bandwidth(BAND_F, -9.f, 0.5f, k1, s1); c.bandwidth(BAND_F, BW_OCT_MIN, 0.5f, k2, s2);
+        PRUEFE(k1 == k2 && s1 == s2, "Untergrenze 1/8x greift nicht");
+        c.bandwidth(BAND_F, 0.f, 0.5f, k1, s1);
+        PRUEFE(k1 == c.svfK0[BAND_F] && s1 == 1.f, "Faktor 1 != Originalguete");
+    }
+    // f) Stabilitaet: Guete springt jedes Sample zufaellig zwischen 1/8x und 16x
+    for (double fsx : {44100.0, 192000.0}) {
+        PartitaCoefs cx; cx.design(fsx);
+        PartitaCore<float> e; e.reset();
+        float g[NUM_BANDS], o[NUM_BANDS], kk[NUM_BANDS], sc[NUM_BANDS], s, d, v;
+        for (int b = 0; b < NUM_BANDS; b++) { g[b] = 1.f; kk[b] = 1.f; sc[b] = 1.f; }
+        unsigned x = 4242; double maxOut = 0, spaet = 0;
+        const int n = int(fsx * 2);
+        for (int i = 0; i < n; i++) {
+            x = x * 1664525u + 1013904223u;
+            float in = i < n / 2 ? 5.f * (float(x >> 8) / float(1 << 24) * 2.f - 1.f) : 0.f;
+            for (int b = BAND_B; b <= BAND_I; b++) {
+                x = x * 1664525u + 1013904223u;
+                float oct = BW_OCT_MIN + (BW_OCT_MAX - BW_OCT_MIN) * float(x >> 8) / float(1 << 24);
+                cx.bandwidth(b, oct, 1.f, kk[b], sc[b]);           // proportional = lautester Fall
+            }
+            e.process(cx, in, g, o, s, d, v, kk, sc);
+            if (!std::isfinite(s)) break;
+            maxOut = std::fmax(maxOut, std::fabs(double(s)));
+            if (i > n - int(fsx * 0.2)) spaet = std::fmax(spaet, std::fabs(double(s)));
+        }
+        PRUEFE(std::isfinite(s) && maxOut < 500.0, "fs=%g: Modulation instabil (max %.1f V)", fsx, maxOut);
+        PRUEFE(spaet < 1e-3, "fs=%g: klingt nach Modulation nicht ab (%.2e)", fsx, spaet);
+        std::printf("  fs=%6.0f: Zufallsmodulation 1/8x..16x stabil, Spitze %.1f V, klingt ab\n", fsx, maxOut);
+    }
+    // g) Nachklingen bei 16x: Band B (200 Hz) ist nach 0,5 s still
+    {
+        PartitaCore<float> e; e.reset();
+        float g[NUM_BANDS], o[NUM_BANDS], kk[NUM_BANDS], sc[NUM_BANDS], s, d, v;
+        for (int b = 0; b < NUM_BANDS; b++) { g[b] = 1.f; c.bandwidth(b < BAND_B || b > BAND_I ? BAND_B : b, 4.f, 0.5f, kk[b], sc[b]); }
+        double spaet = 0;
+        for (int i = 0; i < int(fs * 1.5); i++) {
+            e.process(c, i == 0 ? 10.f : 0.f, g, o, s, d, v, kk, sc);
+            if (i > int(fs * 1.0)) spaet = std::fmax(spaet, std::fabs(double(o[BAND_B])));
+        }
+        PRUEFE(spaet < 1e-4, "16x: Band B klingt nach 1 s noch (%.2e)", spaet);
+    }
+}
+
 int main() {
     std::printf("Partita-Engine – Test\n");
     std::printf("1. Frequenzgang gegen analogen Sollwert\n");
@@ -243,6 +390,7 @@ int main() {
     std::printf("6. Huellkurvenfolger\n"); testFolger();
     std::printf("7. Stabilitaet\n");
     for (double fs : {44100.0, 48000.0, 96000.0, 192000.0}) testImpuls(fs);
+    std::printf("8. Bandbreite\n"); testBandbreite();
     std::printf(fehler ? "\n%d FEHLER\n" : "\nAlle Tests bestanden.\n", fehler);
     return fehler ? 1 : 0;
 }

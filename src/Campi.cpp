@@ -1,5 +1,6 @@
 #include "Campi.hpp"
 #include "PanelLabel.hpp"
+#include <history.hpp>
 
 // Panel von Campi (Expander fuer Partita, Logik siehe Campi.hpp).
 // Widgets im anonymen Namespace (interne Bindung, siehe Minerva.cpp/Partita.cpp),
@@ -41,6 +42,42 @@ struct CampiOutPlate : TransparentWidget {
 	}
 };
 
+// Guete-Regler mit Rechtsklick "Apply to all 8 bands" (ein Undo-Schritt,
+// kein Eintrag ohne Aenderung - wie partitaApplyToParams in Partita.cpp).
+struct CampiBwKnob : RoundSmallBlackKnob {
+	void appendContextMenu(Menu* menu) override {
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Apply to all 8 bands", "", [this]() {
+			ParamQuantity* pq = getParamQuantity();
+			if (!module || !pq)
+				return;
+			float value = pq->getValue();
+			history::ComplexAction* complex = new history::ComplexAction;
+			complex->name = "apply Campi Q to all bands";
+			bool changed = false;
+			for (int i = 0; i < Campi::NUM_BW; i++) {
+				int id = Campi::BW_PARAM + i;
+				float oldValue = module->params[id].getValue();
+				if (oldValue == value)
+					continue;
+				history::ParamChange* h = new history::ParamChange;
+				h->name = "change parameter";
+				h->moduleId = module->id;
+				h->paramId = id;
+				h->oldValue = oldValue;
+				h->newValue = value;
+				complex->push(h);
+				APP->engine->setParamValue(module, id, value);
+				changed = true;
+			}
+			if (changed)
+				APP->history->push(complex);
+			else
+				delete complex;
+		}));
+	}
+};
+
 struct CampiWidget : ModuleWidget {
 	void addLabel(Vec posMM, const std::string& text, NVGcolor color) {
 		addChild(new PanelLabel(posMM, text, color));
@@ -53,12 +90,17 @@ struct CampiWidget : ModuleWidget {
 		addChild(f);
 	}
 
+	Campi* mod = nullptr;
+
 	CampiWidget(Campi* module) {
 		setModule(module);
+		mod = module;
 
-		const float HP = 8.f;
+		// 16 HP: links (8 HP) Folger wie bisher, rechts (8 HP) Bandbreite.
+		const float HP = 16.f;
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		const float W_MM = 40.64f; // 8 HP
+		const float FULL_MM = 81.28f; // 16 HP
+		const float W_MM = 40.64f;    // linke Haelfte (bisheriges 8-HP-Panel)
 		const float CX = W_MM / 2.f;
 
 		CampiPanelBackground* panelBg = new CampiPanelBackground;
@@ -74,12 +116,12 @@ struct CampiWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		addChild(new PanelLabel(Vec(CX, 3.5f), "CAMPI", COLOR_SYSTEM, 13.f));
-		addChild(new PanelLabel(Vec(CX, 9.2f), "BAND FOLLOWER", COLOR_SYSTEM, 6.f));
+		addChild(new PanelLabel(Vec(FULL_MM / 2.f, 3.5f), "CAMPI", COLOR_SYSTEM, 13.f));
+		addChild(new PanelLabel(Vec(FULL_MM / 2.f, 9.2f), "BAND FOLLOWER & BANDWIDTH", COLOR_SYSTEM, 6.f));
 
-		// LINK-Licht unter dem Namen (wie Bianca)
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(CX - 4.f, 15.f)), module, Campi::LINK_LIGHT));
-		addChild(new PanelLabel(Vec(CX - 1.5f, 15.f), "LINK", COLOR_STAGEMOD, 7.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE));
+		// LINK-Licht mittig unter dem Namen (wie Bianca)
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(FULL_MM / 2.f - 4.f, 15.f)), module, Campi::LINK_LIGHT));
+		addChild(new PanelLabel(Vec(FULL_MM / 2.f - 1.5f, 15.f), "LINK", COLOR_STAGEMOD, 7.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE));
 
 		// Zwei Spalten: links die ODD-Baender (Farbe Section A), rechts die
 		// EVEN-Baender (Farbe Section B) - Schachbrett wie bei Partita. Zeilen
@@ -117,6 +159,42 @@ struct CampiWidget : ModuleWidget {
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Campi::ENV_OUTPUT + b));
 			addLabel(Vec(x, y + 5.f), names[b], odd ? COL_OUT_A : COL_OUT_B);
 		}
+
+		// Bandbreite B-I: rechte Haelfte, eine Zeile je Band (Bandname,
+		// Q-Regler, Q-CV), Zeilen im 11,5-mm-Raster. Farben wie Partita:
+		// ODD-Baender (C E G I) Section A, EVEN (B D F H) Section B.
+		const float bx0 = W_MM + 0.5f, bw = FULL_MM - 2.5f - bx0;
+		addFrame(Vec(bx0, 19.f), Vec(bw, 103.f));
+		addChild(new PanelLabel(Vec(bx0 + bw / 2.f, 20.5f), "BANDWIDTH", COLOR_SYSTEM, 8.f, NVG_ALIGN_CENTER | NVG_ALIGN_TOP));
+		const float nameX = bx0 + 7.f, knobX = bx0 + 19.f, cvX = bx0 + bw - 8.f;
+		addLabel(Vec(knobX, 26.5f), "Q", COLOR_SYSTEM);
+		addLabel(Vec(cvX, 26.5f), "Q CV", COLOR_SYSTEM);
+		const float rowY0 = 33.5f, rowStep = 11.5f;
+		for (int i = 0; i < Campi::NUM_BW; i++) {
+			int b = partita::BAND_B + i;
+			float y = rowY0 + i * rowStep;
+			NVGcolor col = partita::isOdd(b) ? COLOR_SECTION_A : COLOR_SECTION_B;
+			addLabel(Vec(nameX, y), names[b], col);
+			addParam(createParamCentered<CampiBwKnob>(mm2px(Vec(knobX, y)), module, Campi::BW_PARAM + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cvX, y)), module, Campi::BW_CV_INPUT + i));
+		}
+	}
+
+	// Pegelverhalten bei geaenderter Guete (Checkliste nach Faustregel)
+	void appendContextMenu(Menu* menu) override {
+		Campi* m = mod;
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		static const char* names[partita::NUM_PEAK_MODES] = {
+			"Constant peak", "+3 dB per doubled Q (default)", "+6 dB per doubled Q (like the trimmer)"};
+		menu->addChild(createSubmenuItem("Band peak level vs. Q", names[m->peakMode], [m](Menu* sub) {
+			for (int i = 0; i < partita::NUM_PEAK_MODES; i++) {
+				sub->addChild(createCheckMenuItem(names[i], "",
+					[m, i]() { return m->peakMode == i; },
+					[m, i]() { m->peakMode = i; }));
+			}
+		}));
 	}
 };
 

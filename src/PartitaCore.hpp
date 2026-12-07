@@ -20,6 +20,16 @@
 //   Ausgangsstufe: Summierwiderstand 33k (B, H: 39k) -> 56k (invertierend)
 //                  -> Koppel-C 0,47u/33k -> 22k (invertierend)
 //
+// Bandbreite (Schritt 6, Entscheidungen 2026-12-07): Der Biquad-Anteil der
+// Bandpaesse B-I laeuft als Trapez-SVF (TPT). Bei Originalguete ist er
+// mathematisch identisch mit dem bilinearen Biquad (gleiches K, g = w0/K).
+// Die Frequenz bleibt fest, die Guete wird nur ueber k = 1/Q veraendert und
+// ist daher pro Sample und Kanal modulierbar, ohne Koeffizienten neu zu
+// entwerfen. Faktor F = 2^oct auf die Originalguete (Regler -2..+3 Oktaven,
+// mit CV gesamt -3..+4, also 1/8 x .. 16 x), kein Eigenschwingen.
+// Spitzenpegel ~ F^peakExp: 0 = konstant, 0,5 = Mittelweg (+3 dB je
+// doppelter Guete, Standard), 1 = wie der Trimmer im Original (+6 dB).
+//
 // Die 100p-Kondensatoren parallel zu den Rueckkopplungswiderstaenden ergeben
 // Tiefpaesse 1. Ordnung bei 28-72 kHz (Hoehenabfall ca. 2 dB bei 15 kHz am SUM).
 // Liegen sie zu nah an der Nyquistgrenze, wuerde die bilineare Transformation
@@ -137,11 +147,17 @@ struct Analog3 {
     double g;                       // Vorfaktor
 };
 
+// Abspaltung der reellen Nullstelle r: Nenner = (s - r)(q2 s^2 + q1 s + q0)
+inline void splitCubic(const Analog3& an, double& q2, double& q1, double& q0, double& r) {
+    r = realRootCubic(an.a3, an.a2, an.a1, an.a0);
+    q2 = an.a3;
+    q1 = an.a2 + an.a3 * r;
+    q0 = an.a1 + q1 * r;
+}
+
 inline void design3(const Analog3& an, double K, Coef2& c2, Coef1& c1) {
-    const double r = realRootCubic(an.a3, an.a2, an.a1, an.a0);
-    const double q2 = an.a3;
-    const double q1 = an.a2 + an.a3 * r;
-    const double q0 = an.a1 + q1 * r;
+    double q2, q1, q0, r;
+    splitCubic(an, q2, q1, q0, r);
     c2 = bilinear2(an.g * an.n2, an.g * an.n1, an.g * an.n0, q2, q1, q0, K);
     c1 = bilinear1(an.m1, an.m0, 1.0, -r, K);
 }
@@ -185,6 +201,28 @@ inline Analog3 bandpassAnalog(const BandpassParts& p) {
     an.m1 = b2;  an.m0 = b1;
     an.g = -p.tap;                  // Vorzeichen des Abschnitts * Busabgriff
     return an;
+}
+
+// Guete des Biquad-Anteils (Originalabgleich) fuer Band B..I (Index 0..7),
+// unabhaengig von der Abtastrate. Fuer Anzeige und Tests.
+inline double bandpassQ(int i) {
+    double q2, q1, q0, r;
+    splitCubic(bandpassAnalog(BP_PARTS[i]), q2, q1, q0, r);
+    return q2 * std::sqrt(q0 / q2) / q1;
+}
+
+// ----------------------------------------------------------------------------
+// Bandbreite (Guete-Faktor) der Bandpaesse B-I, Angaben in Oktaven (log2 F)
+// ----------------------------------------------------------------------------
+static const float BW_OCT_KNOB_MIN = -2.f;   // Regler 1/4 x
+static const float BW_OCT_KNOB_MAX = 3.f;    // Regler 8 x
+static const float BW_OCT_MIN = -3.f;        // mit CV 1/8 x
+static const float BW_OCT_MAX = 4.f;         // mit CV 16 x (harte Grenze)
+
+// Pegelverhalten bei geaenderter Guete: Spitze ~ F^peakExp
+enum PeakMode { PEAK_CONSTANT, PEAK_MID, PEAK_PROPORTIONAL, NUM_PEAK_MODES };
+inline float peakExponent(int mode) {
+    return mode == PEAK_CONSTANT ? 0.f : mode == PEAK_PROPORTIONAL ? 1.f : 0.5f;
 }
 
 // Tiefpass A: Sallen-Key 3. Ordnung, 3 x 56k, C 47n / 0,22u / 1n5, Folger
@@ -239,6 +277,32 @@ struct OnePole {
     void reset() { z1 = 0.f; }
 };
 
+// Trapez-SVF (TPT), nur der Bandpass-Ausgang v1 = H(s) = s/(s^2 + k s + 1)
+// (normiert auf w0 = 1, Spitze 1/k). g = w0/K bleibt fest, k darf sich jedes
+// Sample aendern. Mit festem k sind a1..a3 vorberechnet (processFixed).
+template <typename T>
+struct SvfBandpass {
+    T ic1 = 0.f, ic2 = 0.f;
+    inline T step(T v0, T a1, T a2, T a3) {
+        const T v3 = v0 - ic2;
+        const T v1 = a1 * ic1 + a2 * v3;
+        const T v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = v1 * 2.f - ic1;
+        ic2 = v2 * 2.f - ic2;
+        return v1;
+    }
+    inline T processFixed(float a1, float a2, float a3, T v0) {
+        return step(v0, T(a1), T(a2), T(a3));
+    }
+    inline T process(float g, T k, T v0) {
+        const T a1 = T(1.f) / (T(1.f) + (k + g) * g);
+        const T a2 = a1 * g;
+        const T a3 = a2 * g;
+        return step(v0, a1, a2, a3);
+    }
+    void reset() { ic1 = 0.f; ic2 = 0.f; }
+};
+
 // ----------------------------------------------------------------------------
 // Koeffizientensatz (fuer alle Kanaele gleich, nur von der Abtastrate abhaengig)
 // ----------------------------------------------------------------------------
@@ -247,8 +311,13 @@ struct PartitaCoefs {
     Coef1 inLp;                    // Eingangsstufe 39k||100p
     float inverter = -1.f;         // Inverter rechte Spalte
     Coef1 invLp;                   // Inverter 33k||100p
-    Coef2 band2[NUM_BANDS];        // Biquad je Band
+    Coef2 band2[NUM_BANDS];        // Biquad je Band (A, J; B-I nur fuer Tests)
     Coef1 band1[NUM_BANDS];        // 1. Ordnung je Band
+    // SVF der Bandpaesse B-I (Index = Band, A und J unbenutzt)
+    float svfG[NUM_BANDS];         // w0/K
+    float svfK0[NUM_BANDS];        // 1/Q bei Originalabgleich
+    float svfGain[NUM_BANDS];      // Vorfaktor (Busabgriff, Vorzeichen, Normierung)
+    float svfA1[NUM_BANDS], svfA2[NUM_BANDS], svfA3[NUM_BANDS];  // fuer k = k0
     float weight[NUM_BANDS];       // 33k / Summierwiderstand
     Coef1 outStage;                // 56k, Koppel-C 0,47u/33k, 22k
     Coef1 outLp;                   // 56k||100p und 22k||100p zusammengefasst
@@ -276,11 +345,28 @@ struct PartitaCoefs {
         weight[BAND_A] = 1.f;
         weight[BAND_J] = 1.f;
         // Bandpaesse
+        for (int b = 0; b < NUM_BANDS; b++) {
+            svfG[b] = 0.f; svfK0[b] = 1.f; svfGain[b] = 0.f;
+            svfA1[b] = svfA2[b] = svfA3[b] = 0.f;
+        }
         for (int i = 0; i < 8; i++) {
             const int b = BAND_B + i;
-            design3(bandpassAnalog(BP_PARTS[i]), warpK(NOMINAL_HZ[b], fs),
-                    band2[b], band1[b]);
+            const Analog3 an = bandpassAnalog(BP_PARTS[i]);
+            const double K = warpK(NOMINAL_HZ[b], fs);
+            design3(an, K, band2[b], band1[b]);
             weight[b] = float(33e3 / BP_PARTS[i].rSum);
+            // Biquad-Anteil s / (q2 s^2 + q1 s + q0) mit s = w0 sn:
+            //   = 1/(q2 w0) * sn / (sn^2 + k0 sn + 1),  k0 = q1/(q2 w0)
+            double q2, q1, q0, r;
+            splitCubic(an, q2, q1, q0, r);
+            const double w0 = std::sqrt(q0 / q2);
+            const double g = w0 / K;
+            const double k0 = q1 / (q2 * w0);
+            svfG[b] = float(g);
+            svfK0[b] = float(k0);
+            svfGain[b] = float(an.g / (q2 * w0));
+            const double a1 = 1.0 / (1.0 + g * (g + k0));
+            svfA1[b] = float(a1); svfA2[b] = float(a1 * g); svfA3[b] = float(a1 * g * g);
         }
         // Ausgang: (-56k/33k) * s t37/(1 + s t37) * (-22k/33k)
         {
@@ -298,12 +384,23 @@ struct PartitaCoefs {
     static std::complex<double> h1(const Coef1& c, std::complex<double> zi) {
         return (double(c.b0) + double(c.b1) * zi) / (1.0 + double(c.a1) * zi);
     }
-    std::complex<double> bandResponse(int b, double f) const {
+    // SVF-Bandpass mit Guete-Faktor 2^oct, digital (gleiche Abbildung wie
+    // die TPT-Struktur: sn = (1/g)(1 - z^-1)/(1 + z^-1))
+    std::complex<double> svfResponse(int b, std::complex<double> zi, double oct, double peakExp) const {
+        const double k = double(svfK0[b]) * std::exp2(-oct);
+        const double scale = std::exp2(oct * (peakExp - 1.0));
+        const std::complex<double> sn = (1.0 / double(svfG[b])) * (1.0 - zi) / (1.0 + zi);
+        return double(svfGain[b]) * scale * sn / (sn * sn + k * sn + 1.0);
+    }
+    // useBiquad: Bandpaesse B-I ueber den alten Biquad-Satz (Vergleichstest)
+    std::complex<double> bandResponse(int b, double f, double oct = 0.0, double peakExp = 0.5,
+                                      bool useBiquad = false) const {
         const std::complex<double> zi = std::polar(1.0, -2.0 * M_PI_D() * f / fs);
         std::complex<double> h = h1(inStage, zi) * h1(inLp, zi);
         const bool right = (b == BAND_J) || (b >= BAND_B && b <= BAND_I && BP_PARTS[b - 1].rightColumn);
         if (right) h *= double(inverter) * h1(invLp, zi);
-        return h * h2(band2[b], zi) * h1(band1[b], zi);
+        const bool svf = (b >= BAND_B && b <= BAND_I) && !useBiquad;
+        return h * (svf ? svfResponse(b, zi, oct, peakExp) : h2(band2[b], zi)) * h1(band1[b], zi);
     }
     std::complex<double> response(int path, double f) const {
         if (path < NUM_BANDS) return bandResponse(path, f);
@@ -316,6 +413,14 @@ struct PartitaCoefs {
         }
         return acc * h1(outStage, zi) * h1(outLp, zi);
     }
+
+    // k und Pegelfaktor fuer Band b bei Guete-Faktor 2^oct (skalar; das
+    // Modul rechnet dasselbe mit float_4). oct wird auf BW_OCT_MIN..MAX begrenzt.
+    void bandwidth(int b, float oct, float peakExp, float& k, float& scale) const {
+        oct = std::fmin(std::fmax(oct, BW_OCT_MIN), BW_OCT_MAX);
+        k = svfK0[b] * std::exp2(-oct);
+        scale = std::exp2(oct * (peakExp - 1.f));
+    }
 };
 
 // ----------------------------------------------------------------------------
@@ -324,29 +429,41 @@ struct PartitaCoefs {
 template <typename T>
 struct PartitaCore {
     OnePole<T> inStage, inLp, invLp;
-    Biquad<T>  band2[NUM_BANDS];
+    Biquad<T>  band2[NUM_BANDS];        // nur A und J
+    SvfBandpass<T> svf[NUM_BANDS];      // nur B..I
     OnePole<T> band1[NUM_BANDS];
     OnePole<T> outOdd, outEven, outOddLp, outEvenLp;
 
     void reset() {
         inStage.reset(); inLp.reset(); invLp.reset();
-        for (int b = 0; b < NUM_BANDS; b++) { band2[b].reset(); band1[b].reset(); }
+        for (int b = 0; b < NUM_BANDS; b++) { band2[b].reset(); svf[b].reset(); band1[b].reset(); }
         outOdd.reset(); outEven.reset(); outOddLp.reset(); outEvenLp.reset();
     }
 
     // in:      Eingangssignal (Volt)
     // gain:    Pegel je Band 0..1 (Regler * CV), wirkt nur auf SUM/ODD/EVEN
     // bandOut: Einzelausgaenge A..J (vor den Reglern, wie im Original)
+    // bwK, bwScale (optional, Index = Band, nur B..I gelesen): k = 1/Q und
+    //          Pegelfaktor der Bandpaesse (PartitaCoefs::bandwidth()).
+    //          nullptr = Originalguete. Wirkt auf Einzelausgaenge UND Summe.
     // SUM = ODD + EVEN
     inline void process(const PartitaCoefs& c, T in, const T* gain, T* bandOut,
-                        T& sumOut, T& oddOut, T& evenOut) {
+                        T& sumOut, T& oddOut, T& evenOut,
+                        const T* bwK = nullptr, const T* bwScale = nullptr) {
         const T left = inLp.process(c.inLp, inStage.process(c.inStage, in));
         const T right = invLp.process(c.invLp, left * c.inverter);
         T odd = 0.f, even = 0.f;
         for (int b = 0; b < NUM_BANDS; b++) {
             const bool isRight = (b == BAND_J) || (b == BAND_C) || (b == BAND_E) ||
                                  (b == BAND_G) || (b == BAND_I);
-            T y = band2[b].process(c.band2[b], isRight ? right : left);
+            const T x = isRight ? right : left;
+            T y;
+            if (b == BAND_A || b == BAND_J)
+                y = band2[b].process(c.band2[b], x);
+            else if (bwK)
+                y = svf[b].process(c.svfG[b], bwK[b], x) * (bwScale[b] * c.svfGain[b]);
+            else
+                y = svf[b].processFixed(c.svfA1[b], c.svfA2[b], c.svfA3[b], x) * c.svfGain[b];
             y = band1[b].process(c.band1[b], y);
             bandOut[b] = y;
             const T w = y * gain[b] * c.weight[b];
