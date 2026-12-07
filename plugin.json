@@ -80,6 +80,12 @@
       "name": "Partita",
       "description": "10-band filter bank, polyphonic",
       "tags": ["Filter", "Equalizer", "Polyphonic"]
+    },
+    {
+      "slug": "Campi",
+      "name": "Campi",
+      "description": "Expander for Partita: envelope follower per band with common attack and release, logarithmic outputs matching Partita's level CV inputs, polyphonic",
+      "tags": ["Expander", "Envelope follower", "Polyphonic"]
     }
   ]
 }

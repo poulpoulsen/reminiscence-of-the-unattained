@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "PanelLabel.hpp"
 #include "PartitaCore.hpp"
+#include "Campi.hpp"
 #include <history.hpp>
 #include <vector>
 
@@ -11,6 +12,11 @@
 // Regler abschwaecht (10 V = Reglerwert, 0 V = stumm, ohne Kabel = 10 V).
 // Einzelausgaenge A-J liegen VOR Regler/CV (wie im Original), SUM/ODD/EVEN
 // dahinter; SUM = ODD + EVEN.
+//
+// Expander Campi (Campi.hpp): Huellkurvenfolger je Band. Partita rechnet die
+// Folger selbst (hinter den Bandfiltern, vor Regler/CV) und schreibt die
+// Ausgaenge des angedockten Campi direkt - nur, wenn ein Campi angedockt ist
+// und mindestens eine seiner Buchsen belegt ist.
 //
 // Polyphon bis 16 Kanaele, Regler im Minerva-Muster: JEDER Kanal hat eigene
 // Pegelwerte (160 echte Rack-Params), die GUI zeigt nur den gewaehlten Kanal
@@ -74,7 +80,7 @@ struct PartitaGainQuantity : ParamQuantity {
 	}
 };
 
-struct Partita : Module {
+struct Partita : Module, PartitaHost {
 	// Enum-Disziplin: nur am Ende erweitern.
 	enum ParamId {
 		GAIN_PARAM,                                  // 10 Baender x 16 Kanaele
@@ -108,6 +114,20 @@ struct Partita : Module {
 	partita::PartitaCore<float_4> core[NUM_CH / 4];
 	double coefFs = 0.0;
 
+	// Expander Campi: Zeiger auf den bedienten Campi (oder nullptr) plus
+	// Zwischenspeicher der Nachbarschaft (dynamic_cast nur bei Aenderung,
+	// siehe campiFindHost() in Campi.hpp).
+	Campi* campi = nullptr;
+	Module* nbLeft = nullptr;
+	Module* nbRight = nullptr;
+	Module* nbLeftLeft = nullptr;
+	bool nbValid = false;
+	// Folger: Bezugspegel/Zeiten (FollowerCoefs) und Zustand je 4er-Block.
+	partita::FollowerCoefs folCoefs;
+	partita::PartitaFollower<float_4> follower[NUM_CH / 4];
+	float folAttackX = -1.f, folReleaseX = -1.f; // erzwingt setTimes()
+	bool folActive = false;
+
 	// Zwischenspeicher der Reglerkennlinie (pow nur bei Aenderung rechnen).
 	float knobPos[NUM_BANDS * NUM_CH];
 	float knobGain[NUM_BANDS * NUM_CH];
@@ -136,16 +156,70 @@ struct Partita : Module {
 	}
 
 	void resetEngine() {
-		for (int i = 0; i < NUM_CH / 4; i++)
+		for (int i = 0; i < NUM_CH / 4; i++) {
 			core[i].reset();
+			follower[i].reset();
+		}
+	}
+
+	// Welchen Campi bedient diese Partita? Rechts vor links; beide Seiten
+	// werten campiFindHost() aus, damit Partita und Campi sich einig sind.
+	void updateCampiLink() {
+		Module* l = getLeftExpander().module;
+		Module* r = getRightExpander().module;
+		Module* ll = l ? l->getLeftExpander().module : nullptr;
+		if (nbValid && l == nbLeft && r == nbRight && ll == nbLeftLeft)
+			return;
+		nbLeft = l;
+		nbRight = r;
+		nbLeftLeft = ll;
+		nbValid = true;
+		Module* self = this;
+		Campi* found = nullptr;
+		Campi* cr = r ? dynamic_cast<Campi*>(r) : nullptr;
+		if (cr && campiFindHost(cr) == self)
+			found = cr;
+		if (!found) {
+			Campi* cl = l ? dynamic_cast<Campi*>(l) : nullptr;
+			if (cl && campiFindHost(cl) == self)
+				found = cl;
+		}
+		campi = found;
 	}
 
 	void process(const ProcessArgs& args) override {
 		if (args.sampleRate != coefFs) {
 			coefFs = args.sampleRate;
 			coefs.design(coefFs);
+			// Bezugspegel der Folger haengen von den Filterkoeffizienten ab;
+			// die Zeiten werden unten aus den Campi-Reglern gesetzt.
+			folCoefs.design(coefs, coefFs, 0.005, 0.1);
+			folAttackX = folReleaseX = -1.f;
 			resetEngine();
 		}
+
+		// Campi: nur rechnen, wenn angedockt und mindestens eine Buchse belegt.
+		updateCampiLink();
+		bool fol = false;
+		if (campi) {
+			for (int b = 0; b < NUM_BANDS && !fol; b++)
+				fol = campi->outputs[Campi::ENV_OUTPUT + b].isConnected();
+		}
+		if (fol) {
+			if (!folActive) {
+				// (Wieder-)Einstieg: keinen alten Huellkurvenstand weitergeben
+				for (int i = 0; i < NUM_CH / 4; i++)
+					follower[i].reset();
+			}
+			float ax = campi->params[Campi::ATTACK_PARAM].getValue();
+			float rx = campi->params[Campi::RELEASE_PARAM].getValue();
+			if (ax != folAttackX || rx != folReleaseX) {
+				folAttackX = ax;
+				folReleaseX = rx;
+				folCoefs.setTimes(coefFs, Campi::attackSeconds(ax), Campi::releaseSeconds(rx));
+			}
+		}
+		folActive = fol;
 
 		Input& in = inputs[IN_INPUT];
 		int n = channelsOverride;
@@ -157,6 +231,10 @@ struct Partita : Module {
 		n = rack::clamp(n, 1, NUM_CH);
 		for (int o = 0; o < NUM_OUTPUTS; o++)
 			outputs[o].setChannels(n);
+		if (fol) {
+			for (int b = 0; b < NUM_BANDS; b++)
+				campi->outputs[Campi::ENV_OUTPUT + b].setChannels(n);
+		}
 
 		// Reglerkennlinie nur fuer geaenderte Regler neu rechnen.
 		for (int b = 0; b < NUM_BANDS; b++) {
@@ -189,6 +267,14 @@ struct Partita : Module {
 
 			for (int b = 0; b < NUM_BANDS; b++)
 				outputs[BAND_OUTPUT + b].setVoltageSimd(bandOut[b], c);
+
+			// Folger hinter den Bandfiltern, vor Regler/CV (misst das Eingangsspektrum)
+			if (fol) {
+				float_4 env[NUM_BANDS];
+				follower[c / 4].process(folCoefs, bandOut, env);
+				for (int b = 0; b < NUM_BANDS; b++)
+					campi->outputs[Campi::ENV_OUTPUT + b].setVoltageSimd(env[b], c);
+			}
 			outputs[SUM_OUTPUT].setVoltageSimd(sum, c);
 			outputs[ODD_OUTPUT].setVoltageSimd(odd, c);
 			outputs[EVEN_OUTPUT].setVoltageSimd(even, c);

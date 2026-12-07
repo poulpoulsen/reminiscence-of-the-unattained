@@ -16,4 +16,5 @@ void init(Plugin* p) {
 	p->addModel(modelMarf248LoopExpander);
 	p->addModel(modelAsdrubale);
 	p->addModel(modelPartita);
+	p->addModel(modelCampi);
 }
