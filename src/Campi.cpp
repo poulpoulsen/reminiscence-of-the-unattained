@@ -31,6 +31,16 @@ struct CampiFrame : TransparentWidget {
 	}
 };
 
+// Dunkle Platte hinter den Ausgaengen (wie bei Partita/Europa/Asdrubale).
+struct CampiOutPlate : TransparentWidget {
+	void draw(const DrawArgs& args) override {
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 2.f);
+		nvgFillColor(args.vg, nvgRGB(60, 60, 64));
+		nvgFill(args.vg);
+	}
+};
+
 struct CampiWidget : ModuleWidget {
 	void addLabel(Vec posMM, const std::string& text, NVGcolor color) {
 		addChild(new PanelLabel(posMM, text, color));
@@ -87,15 +97,25 @@ struct CampiWidget : ModuleWidget {
 		// Folger-Ausgaenge, 5 Zeilen im 14,5-mm-Raster
 		const char* names[partita::NUM_BANDS] = {
 			"A 100", "B 200", "C 350", "D 500", "E 700", "F 1k", "G 1k4", "H 2k", "I 3k2", "J 7k"};
-		const float outY0 = 50.f, stepY = 14.5f;
-		addFrame(Vec(2.5f, 41.f), Vec(W_MM - 5.f, 78.f));
-		addChild(new PanelLabel(Vec(CX, 42.f), "ENVELOPE OUT", COLOR_SYSTEM, 6.f));
+		// Rahmen 42..122 mm, Titel innerhalb oben (Schrift 8 wie die
+		// Rahmentitel von Partita), darunter Platte und Buchsen.
+		const float outY0 = 52.5f, stepY = 14.5f;
+		addFrame(Vec(2.5f, 42.f), Vec(W_MM - 5.f, 80.f));
+		addChild(new PanelLabel(Vec(CX, 43.5f), "ENVELOPE OUT", COLOR_SYSTEM, 8.f, NVG_ALIGN_CENTER | NVG_ALIGN_TOP));
+		// Ausgaenge auf dunkler Platte, helle Beschriftung in aufgehellten
+		// Sektionsfarben (gleiche Werte wie ODD/EVEN bei Partita).
+		CampiOutPlate* plate = new CampiOutPlate;
+		plate->box.pos = mm2px(Vec(4.5f, 47.f));
+		plate->box.size = mm2px(Vec(W_MM - 9.f, 72.5f));
+		addChild(plate);
+		const NVGcolor COL_OUT_A = nvgRGB(120, 175, 240);
+		const NVGcolor COL_OUT_B = nvgRGB(245, 170, 90);
 		for (int b = 0; b < partita::NUM_BANDS; b++) {
 			bool odd = partita::isOdd(b);
 			float x = odd ? colOdd : colEven;
 			float y = outY0 + (b / 2) * stepY;
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Campi::ENV_OUTPUT + b));
-			addLabel(Vec(x, y + 5.f), names[b], odd ? COLOR_SECTION_A : COLOR_SECTION_B);
+			addLabel(Vec(x, y + 5.f), names[b], odd ? COL_OUT_A : COL_OUT_B);
 		}
 	}
 };

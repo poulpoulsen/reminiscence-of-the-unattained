@@ -2,7 +2,7 @@
 
 Dies ist die technische Dokumentation der VCV-Rack-C++-Implementierung eines Multiple Arbitrary Function Generators, stark inspiriert von der wunderbaren Buchla-Modulwelt. Beschrieben werden das Hauptmodul **Sofonisba**, seine kompakte Variante **Lucia** sowie die beiden Erweiterungsmodule **Amilcare** (Trigger-Expander, 42HP) und **Bianca** (CV-Expander, 12HP): jedes Bedienelement, jeder Ein- und Ausgang, die interne Signalverarbeitung, die wichtigsten C++-Funktionen und die bekannten Fallstricke im Zusammenspiel der Funktionen.
 
-Das Plugin umfasst insgesamt neun Module. Die fünf übrigen haben jeweils eine eigene Dokumentation: der Quad Function Generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), der polyphone Dual-Spannungsprozessor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), der CV-Prozessor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), das Quad-Lowpass-Gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`) und der Loop-Expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`).
+Das Plugin umfasst insgesamt zwölf Module. Die acht übrigen haben eine eigene Dokumentation: der Quad Function Generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), der polyphone Dual-Spannungsprozessor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), der CV-Prozessor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), das Quad-Lowpass-Gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), der Loop-Expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), der Frequenzschieber **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`) sowie die Filterbank **Partita** mit ihrem Expander **Campi** (gemeinsam in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Quellen: öffentlich verfügbare Benutzerdokumentation und Community-Ressourcen zur Hardware, die diese Modulfamilie inspiriert hat.
 
@@ -59,7 +59,7 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
 ## 1. Architektur-Überblick
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-Das Plugin besteht aus neun VCV-Rack-Modulen. Vier davon gehören zur Sofonisba-Familie und werden in dieser Datei beschrieben; die fünf übrigen (Europa, Minerva, Elena, Anna-Maria, Ritornello) haben jeweils eine eigene Dokumentation.
+Das Plugin besteht aus zwölf VCV-Rack-Modulen. Vier davon gehören zur Sofonisba-Familie und werden in dieser Datei beschrieben; die acht übrigen (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) haben eine eigene Dokumentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 Das Hauptmodul (146HP) enthält zwei unabhängige AFG-Sections (A/B), die sich 16 gemeinsame Stages teilen, sowie die gesamte DSP-Kernlogik.
@@ -92,7 +92,16 @@ Achtes Modul: Quad-Lowpass-Gate (31HP) mit VCA-Modus, Vactrol-artigem Verhalten 
 **Ritornello** *(`SofonisbaLoopExpander.hpp/.cpp`, `modelMarf248LoopExpander`)*<br>
 Neuntes Modul: Loop-Expander (12HP) für Sofonisba und Lucia. Über polyphone Gate-Eingänge markiert er Anfang und Ende von Schleifen über beliebige Stages (auch verschachtelt), zählt die Durchläufe über eine polyphone CV und gibt je Section einen Austrittsimpuls, einen Impuls „Gesamtschleife fertig“ (nur äußerste Schleife), eine Restwert-CV und eine Ziffernanzeige aus. Wie Amilcare und Bianca ist er ein reiner Jack-Träger; die Schleifenlogik liegt in `Afg` (siehe `Ritornello-Dokumentation_DE.md` und [Abschnitt 8](#sec8)). Der Name verlässt bewusst das Namensschema der Anguissola-Familie.
 
-Alle neun Module werden in `plugin.cpp`/`plugin.hpp` registriert (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`).
+**Asdrubale** *(`Asdrubale.cpp`, `FreqShiftCore.hpp`, `modelAsdrubale`)*<br>
+Zehntes Modul: Frequenzschieber und Balanced Modulator (20HP), polyphon mit eigenen Reglerwerten pro Kanal. Eigene Engine, technisch unabhängig von Sofonisba (siehe `Asdrubale-Dokumentation_DE.md`).
+
+**Partita** *(`Partita.cpp`, `PartitaCore.hpp`, `modelPartita`)*<br>
+Elftes Modul: feste 10-Band-Filterbank (22HP) mit Tiefpass, acht Bandpässen und Hochpass, Pegelregler und LEVEL CV pro Band, Einzelausgängen sowie ODD/EVEN/SUM; polyphon mit eigenen Reglerwerten pro Kanal. Eigene Engine, technisch unabhängig von Sofonisba (siehe `Partita-Dokumentation_DE.md`).
+
+**Campi** *(`Campi.hpp`, `Campi.cpp`, `modelCampi`)*<br>
+Zwölftes Modul: Expander (8HP) für Partita mit einem Hüllkurvenfolger pro Band (logarithmischer Ausgang, gemeinsame ATTACK/RELEASE). Wie Bianca ein reiner Buchsen- und Reglerträger; die Folger rechnet Partita. Erkennung über das Marker-Interface `PartitaHost` (siehe `Partita-Dokumentation_DE.md`, Abschnitt 6).
+
+Alle zwölf Module werden in `plugin.cpp`/`plugin.hpp` registriert (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`).
 
 ---
 
@@ -1145,6 +1154,9 @@ Jeder Strobe springt auf die adressierte Stage. Die Stage gibt ihre Spannung aus
 - **Ritornello als eigenes Expander-Modul**: Der Loop-Zähler bekommt von Anfang an ein eigenes Modul statt Platz in Amilcare – wie Amilcare und Bianca ein reiner Jack-Träger ohne eigene DSP, die Logik liegt in `Afg`. Der Name Ritornello verlässt bewusst das (ausgeschöpfte) Namensschema der Anguissola-Familie; intern bleibt `Marf248LoopExpander`.
 - **Ritornello: Begin/End unabhängig von First/Last, verschachtelbar**: eigene Markierungen statt der First/Last-Segmente, Paarung per Klammerung (jedes End schließt das zuletzt geöffnete Begin), ein Zähler je End-Stage, Konfiguration am Kanal der End-Stage, gemeinsam für Section A und B bei getrennten Zählerständen. Reverse tauscht die Rollen von Begin und End (im Rack bestätigt, so belassen); Strobe springt in eine Schleife hinein, Recall aus ihr heraus (Zustandsregel: Zähler nur aktiv, solange die Stage in [Begin..End] liegt); Pendulum ist in Version 1 ausgeschlossen.
 - **Ritornello: Count = Wiederholungen**: 1V pro Wiederholung (0V endlos, 1V = 2 Durchläufe, 9V = 10 Durchläufe). REST-CV und Anzeige zeigen verbleibende Durchläufe der innersten Schleife, einschließlich des laufenden. Endlose Schleifen lesen die Count-Spannung laufend nach, gezählte nur beim Laden. EXIT feuert bei jedem regulären Austritt, auch bei inneren Schleifen. Der separate Ausgang DONE („Gesamtschleife fertig“) feuert nur beim regulären Austritt aus der äußersten Schleife; Endlosschleifen lösen ihn nie aus (1 ms, unabhängig von MOD_MUTE). Details und ein durchgehendes Beispiel: `Ritornello-Dokumentation_DE.md`, Abschnitt 5 und 6.
+- **Partita als vereinfachtes Modell mit unabhängigen Bändern**: Alle Filter werden aus den Bauteilwerten des Originals berechnet (Bandpässe 3. Ordnung, Tief-/Hochpass als Sallen-Key 3. Ordnung), die Busabgriffe sind ideal. Der vollständige Kreis mit gegenseitiger Belastung wäre drei- bis viermal so rechenintensiv; die Abweichung am SUM liegt im Mittel bei 0,6 dB. Vorlage ist der Originalplan mit Eingangsteiler, nicht ein späterer Nachbau ohne Teiler. Polarität wie im Original, auch wenn sie die Wellenform verändert; kein Phasenausgleich. Details: `Partita-Dokumentation_DE.md`, Abschnitt 4 und 11.
+- **Partita: CV schwächt ab, Regler = Höchstpegel**: LEVEL CV exponentiell mit 6 dB pro Volt, 10 V = Reglerwert, ohne Kabel = 10 V, 0 V = stumm. Regler mit Audio-Kennlinie (Mitte −20 dB), Einzelausgänge vor Regler und CV wie im Original, zusätzlich ODD/EVEN (SUM = ODD + EVEN). Polyphon im Minerva-Muster mit drei Apply-Einträgen (Kanäle, Bänder, beides).
+- **Campi als eigener Expander**: Hüllkurvenfolger pro Band mit gemeinsamer ATTACK/RELEASE und logarithmischem Ausgang in derselben Kennlinie wie LEVEL CV – Partita → Campi → Partita ergibt ohne Umrechnung einen Vocoder. Wie Bianca ohne eigene DSP; Partita rechnet die Folger nur, wenn eine Campi-Buchse belegt ist. Andockregel: rechts vor links, eine Partita bedient höchstens einen Campi, damit „Partita 1 | Campi | Partita 2“ eindeutig ist. Namen nach Sofonisbas Gemälde „Die Schachpartie“ bzw. nach Bernardino Campi, ihrem ersten Lehrer.
 
 ---
 

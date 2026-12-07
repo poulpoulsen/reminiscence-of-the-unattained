@@ -95,7 +95,7 @@ struct Campi : Module {
 		return linked;
 	}
 
-	void process(const ProcessArgs& args) override {
+	void process(const ProcessArgs& /*args*/) override {
 		bool l = hostLinked();
 		if (!l) {
 			// Ohne Partita: 0 V (Partita schreibt die Ausgaenge nur, wenn sie
