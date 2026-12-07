@@ -48,3 +48,5 @@ extern Model* modelMarf248LoopExpander;
 // Zehntes Modul "Asdrubale" (polyphoner Frequenzschieber mit Balanced
 // Modulator), eigene Datei src/Asdrubale.cpp, Engine in src/FreqShiftCore.hpp.
 extern Model* modelAsdrubale;
+// "Partita" polyphone Filterbank
+extern Model* modelPartita;
