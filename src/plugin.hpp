@@ -48,3 +48,11 @@ extern Model* modelMarf248LoopExpander;
 // Zehntes Modul "Asdrubale" (polyphoner Frequenzschieber mit Balanced
 // Modulator), eigene Datei src/Asdrubale.cpp, Engine in src/FreqShiftCore.hpp.
 extern Model* modelAsdrubale;
+// "10-band fixed filter bank: lowpass, eight bandpasses and highpass,
+// individual band outputs, odd/even and sum outputs, level CV per band,
+// polyphonic with individual settings for all 16 channels."
+extern Model* modelPartita;
+// Expander "Campi" fuer Partita: Huellkurvenfolger je Band (A-J), gemeinsame
+// Attack/Release, logarithmischer Ausgang passend zum LEVEL-CV-Eingang;
+// eigene Dateien src/Campi.hpp/.cpp, Folger-Engine in src/PartitaCore.hpp.
+extern Model* modelCampi;

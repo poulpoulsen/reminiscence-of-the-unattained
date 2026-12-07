@@ -2,7 +2,7 @@
 
 This is the technical documentation of the VCV Rack C++ implementation of a multiple arbitrary function generator, heavily inspired by the wonderful Buchla world of modules. It describes the main module **Sofonisba**, its compact variant **Lucia**, and the two expansion modules **Amilcare** (trigger expander, 42HP) and **Bianca** (CV expander, 12HP): every control, every input and output, the internal signal processing, the most important C++ functions, and the known pitfalls in how the features interact.
 
-The plugin comprises nine modules in total. The five others each have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), and the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`).
+The plugin comprises twelve modules in total. The eight others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Sources: publicly available user documentation and community resources on the hardware that inspired this module family.
 
@@ -59,7 +59,7 @@ Status: All features described in this documentation were tested and confirmed l
 ## 1. Architecture Overview
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The plugin consists of nine VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the five others (Europa, Minerva, Elena, Anna-Maria, Ritornello) each have their own documentation.
+The plugin consists of twelve VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the eight others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 The main module (146HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
@@ -92,7 +92,16 @@ Eighth module: quad low-pass gate (31HP) with VCA mode, vactrol-like behavior, a
 **Ritornello** *(`SofonisbaLoopExpander.hpp/.cpp`, `modelMarf248LoopExpander`)*<br>
 Ninth module: loop expander (12HP) for Sofonisba and Lucia. Via polyphonic gate inputs it marks the start and end of loops over arbitrary stages (nesting included), counts the passes via a polyphonic CV, and outputs an exit pulse, an "overall loop done" pulse (outermost loop only), a remainder CV, and a digit display for each section. Like Amilcare and Bianca, it is a pure jack carrier; the loop logic resides in `Afg` (see `Ritornello-Documentation_EN.md` and [Section 8](#sec8)). The name deliberately departs from the naming scheme of the Anguissola family.
 
-All nine modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`).
+**Asdrubale** *(`Asdrubale.cpp`, `FreqShiftCore.hpp`, `modelAsdrubale`)*<br>
+Tenth module: frequency shifter and balanced modulator (20HP), polyphonic with individual knob values per channel. Own engine, technically independent of Sofonisba (see `Asdrubale-Documentation_EN.md`).
+
+**Partita** *(`Partita.cpp`, `PartitaCore.hpp`, `modelPartita`)*<br>
+Eleventh module: fixed 10-band filter bank (22HP) with lowpass, eight bandpasses and highpass, level knob and LEVEL CV per band, individual outputs and ODD/EVEN/SUM; polyphonic with individual knob values per channel. Own engine, technically independent of Sofonisba (see `Partita-Documentation_EN.md`).
+
+**Campi** *(`Campi.hpp`, `Campi.cpp`, `modelCampi`)*<br>
+Twelfth module: expander (16HP) for Partita with one envelope follower per band (logarithmic output, shared ATTACK/RELEASE) plus Q knob and Q CV for bandpasses B–I. Like Bianca it only carries jacks and knobs; followers and bandwidth are computed by Partita. Detection via the marker interface `PartitaHost` (see `Partita-Documentation_EN.md`, section 6).
+
+All twelve modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`).
 
 ---
 
@@ -1145,6 +1154,10 @@ Each Strobe jumps to the addressed stage. The stage outputs its voltage (with a 
 - **Ritornello as a separate expander module**: The loop counter gets a module of its own from the start instead of space in Amilcare – like Amilcare and Bianca a pure jack carrier without DSP of its own, the logic resides in `Afg`. The name Ritornello deliberately departs from the (exhausted) naming scheme of the Anguissola family; internally it remains `Marf248LoopExpander`.
 - **Ritornello: Begin/End independent of First/Last, nestable**: own markers instead of the First/Last segments, pairing by bracketing (each End closes the most recently opened Begin), one counter per End stage, configuration on the channel of the End stage, shared for Section A and B with separate counter states. Reverse swaps the roles of Begin and End (confirmed in Rack, left as is); Strobe jumps into a loop, Recall out of it (state rule: counter only active as long as the stage lies in [Begin..End]); Pendulum is excluded in version 1.
 - **Ritornello: Count = repetitions**: 1V per repetition (0V endless, 1V = 2 passes, 9V = 10 passes). REST CV and display show remaining passes of the innermost loop, including the running one. Endless loops read the Count voltage continuously, counted ones only on loading. EXIT fires on every regular exit, also with inner loops. The separate DONE output ("overall loop done") fires only on a regular exit from the outermost loop; endless loops never trigger it (1 ms, independent of MOD_MUTE). Details and a continuous example: `Ritornello-Documentation_EN.md`, Sections 5 and 6.
+- **Partita as a simplified model with independent bands**: All filters are computed from the component values of the original (3rd-order bandpasses, 3rd-order Sallen-Key lowpass/highpass), the bus taps are ideal. The complete circuit with mutual loading would be three to four times as expensive; the deviation at SUM is 0.6 dB on average. The basis is the original schematic with input divider, not a later rebuild without divider. Polarity as in the original, even though it changes the waveform; no phase compensation. Details: `Partita-Documentation_EN.md`, sections 4 and 11.
+- **Partita: CV attenuates, knob = maximum level**: LEVEL CV exponential with 6 dB per volt, 10 V = knob value, unpatched = 10 V, 0 V = muted. Knobs with audio taper (centre −20 dB), individual outputs before knob and CV as in the original, plus ODD/EVEN (SUM = ODD + EVEN). Polyphonic following the Minerva pattern with three Apply entries (channels, bands, both).
+- **Campi as a separate expander**: envelope follower per band with shared ATTACK/RELEASE and a logarithmic output on the same curve as LEVEL CV – Partita → Campi → Partita is a vocoder without conversion. Like Bianca without DSP of its own; Partita only computes the followers while a Campi output is patched. Docking rule: right before left, a Partita serves at most one Campi, so that "Partita 1 | Campi | Partita 2" is unambiguous. Names after Sofonisba's painting "The Chess Game" and after Bernardino Campi, her first teacher.
+- **Partita: bandwidth on Campi**: Q of bandpasses B–I as a factor on the original calibration (knob ¼×–8×, centre = original; CV bipolar, 1 V = factor 2, per channel; overall ⅛×–16×, no self-oscillation). One knob per band, global; Campi widened to 16 HP for it. Peak +3 dB per doubled Q by default, constant or +6 dB in the context menu. Implemented as a trapezoidal SVF, identical to the previous biquad at the original Q. Details: `Partita-Documentation_EN.md`, sections 6.4 and 11.
 
 ---
 
