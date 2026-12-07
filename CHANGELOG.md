@@ -38,6 +38,16 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   internal oscillator). MOD is DC-coupled and cubic per channel
   (±5 V = ±1 kHz), the FM knob acts as a cubic attenuator. Polyphonic with
   individual settings for all 16 channels.
+- **Partita** – fixed 10-band filter bank modelled from the component values of
+  an early-1970s design: lowpass, eight bandpasses (200 Hz – 3.2 kHz) and
+  highpass with the original alternating polarity. Level knob (audio taper) and
+  exponential level CV (6 dB/V, knob = maximum) per band, individual band
+  outputs before the level controls, ODD/EVEN/SUM outputs. Polyphonic with
+  individual settings for all 16 channels; right-click "Apply to all 16
+  channels", "Apply to all 10 bands" and "Apply to all bands and channels".
+- **Campi** – envelope-follower expander for Partita: one envelope output per
+  band, logarithmic (1 V per 6 dB, matching Partita's level CV, e.g. for a
+  vocoder with two Partitas), shared attack and release, polyphonic.
 
 ### Changed
 - Sofonisba/Lucia: the broadcast context menu on the nine modifier buttons now

@@ -149,6 +149,8 @@ struct Partita : Module, PartitaHost {
 		configOutput(SUM_OUTPUT, "Sum");
 		configOutput(ODD_OUTPUT, "Odd bands (A C E G I)");
 		configOutput(EVEN_OUTPUT, "Even bands (B D F H J)");
+		// Bypass: Eingang unveraendert auf SUM (wie Asdrubale/Anna-Maria).
+		configBypass(IN_INPUT, SUM_OUTPUT);
 		for (int i = 0; i < NUM_BANDS * NUM_CH; i++) {
 			knobPos[i] = -1.f; // erzwingt Berechnung im ersten process()
 			knobGain[i] = 0.f;
@@ -338,6 +340,16 @@ struct PartitaFrame : TransparentWidget {
 	}
 };
 
+// Dunkle Platte hinter den Ausgaengen (wie bei Europa/Asdrubale).
+struct PartitaOutPlate : TransparentWidget {
+	void draw(const DrawArgs& args) override {
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 2.f);
+		nvgFillColor(args.vg, nvgRGB(60, 60, 64));
+		nvgFill(args.vg);
+	}
+};
+
 // Kanal-Auswahlknob (kein Param, schreibt auf module->pendingCh). Ziffer
 // gruen, wenn angewaehlter == angezeigter Kanal, sonst amber.
 struct PartitaSelectKnob : OpaqueWidget {
@@ -361,7 +373,7 @@ struct PartitaSelectKnob : OpaqueWidget {
 		APP->window->cursorLock();
 	}
 
-	void onDragEnd(const DragEndEvent& e) override {
+	void onDragEnd(const DragEndEvent& /*e*/) override {
 		APP->window->cursorUnlock();
 	}
 
@@ -515,6 +527,13 @@ struct PartitaWidget : ModuleWidget {
 		addChild(new PanelLabel(posMM, text, color));
 	}
 
+	void addOutPlate(Vec posMM, Vec sizeMM) {
+		PartitaOutPlate* p = new PartitaOutPlate;
+		p->box.pos = mm2px(posMM);
+		p->box.size = mm2px(sizeMM);
+		addChild(p);
+	}
+
 	PartitaWidget(Partita* module) {
 		setModule(module);
 		mod = module;
@@ -563,8 +582,12 @@ struct PartitaWidget : ModuleWidget {
 
 		PartitaFrame* bandFrame = new PartitaFrame;
 		bandFrame->box.pos = mm2px(Vec(3.f, 29.5f));
-		bandFrame->box.size = mm2px(Vec(W_MM - 6.f, 52.f));
+		bandFrame->box.size = mm2px(Vec(W_MM - 6.f, 54.f));
 		addChild(bandFrame);
+
+		// Einzelausgaenge A-J auf dunkler Platte (vor den Buchsen einfuegen,
+		// damit sie darunter liegt).
+		addOutPlate(Vec(5.f, outY - 5.f), Vec(W_MM - 10.f, 10.f));
 
 		for (int b = 0; b < NUM_BANDS; b++) {
 			float x = colX0 + b * 10.f;
@@ -601,13 +624,19 @@ struct PartitaWidget : ModuleWidget {
 		outFrame->box.size = mm2px(Vec(54.f, 24.f));
 		addChild(outFrame);
 		addChild(new PanelLabel(Vec(W_MM - 3.f - 54.f + 3.5f, 90.f), "OUTPUTS", COLOR_SYSTEM, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
+		// Dunkle Platte innerhalb des Rahmens, unter Titelzeile; helle
+		// Beschriftung, ODD/EVEN in aufgehellten Sektionsfarben.
+		addOutPlate(Vec(W_MM - 3.f - 54.f + 2.5f, 94.5f), Vec(49.f, 15.f));
+		const NVGcolor COL_OUT_TEXT = nvgRGB(235, 235, 235);
+		const NVGcolor COL_OUT_A = nvgRGB(120, 175, 240);
+		const NVGcolor COL_OUT_B = nvgRGB(245, 170, 90);
 		const float oddX = W_MM - 47.f, evenX = W_MM - 31.f, sumX = W_MM - 15.f;
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(oddX, ioY)), module, Partita::ODD_OUTPUT));
-		addLabel(Vec(oddX, ioLabelY), "ODD", COLOR_SECTION_A);
+		addLabel(Vec(oddX, ioLabelY), "ODD", COL_OUT_A);
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(evenX, ioY)), module, Partita::EVEN_OUTPUT));
-		addLabel(Vec(evenX, ioLabelY), "EVEN", COLOR_SECTION_B);
+		addLabel(Vec(evenX, ioLabelY), "EVEN", COL_OUT_B);
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(sumX, ioY)), module, Partita::SUM_OUTPUT));
-		addLabel(Vec(sumX, ioLabelY), "SUM", COLOR_SYSTEM);
+		addLabel(Vec(sumX, ioLabelY), "SUM", COL_OUT_TEXT);
 	}
 
 	void step() override {

@@ -78,7 +78,7 @@
     {
       "slug": "Partita",
       "name": "Partita",
-      "description": "10-band filter bank, polyphonic",
+      "description": "Fixed 10-band filter bank: lowpass, eight bandpasses and highpass with level knob and level CV per band, individual band outputs plus odd, even and sum outputs, polyphonic with individual settings for all 16 channels",
       "tags": ["Filter", "Equalizer", "Polyphonic"]
     },
     {
