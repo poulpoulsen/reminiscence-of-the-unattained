@@ -22,6 +22,20 @@
 // gerechnet wird hier. Ohne Campi Originalguete. Regler global, CV pro Kanal
 // (1 V = Faktor 2), Summe auf 1/8 x .. 16 x begrenzt (PartitaCore.hpp).
 //
+// Poly-Buchsen (2026-12-08):
+//  - LEVEL POLY (Eingang): Kanal 1..10 = Band A..J, wirkt gleich auf alle
+//    Stimmen. Die Reglerstellung wird in die gleichwertige CV-Spannung
+//    umgerechnet (Regler zu = 0 V, 0 dB = 10 V), die Poly-CV bipolar addiert,
+//    die Summe auf 0..10 V begrenzt (6-dB/V-Kennlinie). Ohne Kabel bzw. 0 V
+//    bleibt der Regler unveraendert. Mono-Kabel = gleicher Wert fuer alle
+//    Baender. Bestimmt NICHT die Stimmenzahl. Die Einzel-CV-Eingaenge
+//    schwaechen danach weiter ab.
+//  - BANDS (Ausgang): die zehn Einzelausgaenge A..J (Audio, vor Regler/CV)
+//    der angezeigten (aktivierten) Stimme als 10-Kanal-Kabel.
+//
+// DC-Kopplung (Kontextmenue): Koppel-Hochpaesse am Ein- und Ausgang
+// abschaltbar (PartitaCoefs::design()).
+//
 // Polyphon bis 16 Kanaele, Regler im Minerva-Muster: JEDER Kanal hat eigene
 // Pegelwerte (160 echte Rack-Params), die GUI zeigt nur den gewaehlten Kanal
 // (pendingCh/displayedCh, kein Param, per JSON gespeichert). 16 Widget-Sets
@@ -46,6 +60,17 @@ static inline float knobToGain(float x) {
 	if (x <= 0.f)
 		return 0.f;
 	return std::pow(x, TAPER_EXP);
+}
+
+// Umkehrung von partita::cvToGain: Verstaerkung 0..1 -> gleichwertige
+// CV-Spannung 0..10 V (0 -> 0 V, 1 -> 10 V). Fuer LEVEL POLY.
+static inline float gainToCv(float g) {
+	if (g <= 0.f)
+		return 0.f;
+	if (g >= 1.f)
+		return 10.f;
+	const float fl = 1.f / 1024.f; // 2^-10
+	return 10.f + std::log2(g * (1.f - fl) + fl);
 }
 
 // Index eines Pegel-Params: je Band ein zusammenhaengender 16er-Block.
@@ -93,13 +118,15 @@ struct Partita : Module, PartitaHost {
 	enum InputId {
 		IN_INPUT,
 		CV_INPUT,                                    // A..J
-		NUM_INPUTS = CV_INPUT + NUM_BANDS
+		LEVEL_POLY_INPUT = CV_INPUT + NUM_BANDS,     // 2026-12-08
+		NUM_INPUTS
 	};
 	enum OutputId {
 		BAND_OUTPUT,                                 // A..J
 		SUM_OUTPUT = BAND_OUTPUT + NUM_BANDS,
 		ODD_OUTPUT,
 		EVEN_OUTPUT,
+		BANDS_POLY_OUTPUT,                           // 2026-12-08
 		NUM_OUTPUTS
 	};
 	enum LightId {
@@ -117,6 +144,9 @@ struct Partita : Module, PartitaHost {
 	partita::PartitaCoefs coefs;
 	partita::PartitaCore<float_4> core[NUM_CH / 4];
 	double coefFs = 0.0;
+	// DC-Kopplung (Menue, per JSON gespeichert) und Stand der Koeffizienten
+	bool dcCoupled = false;
+	bool coefDc = false;
 
 	// Expander Campi: Zeiger auf den bedienten Campi (oder nullptr) plus
 	// Zwischenspeicher der Nachbarschaft (dynamic_cast nur bei Aenderung,
@@ -140,6 +170,7 @@ struct Partita : Module, PartitaHost {
 	// Zwischenspeicher der Reglerkennlinie (pow nur bei Aenderung rechnen).
 	float knobPos[NUM_BANDS * NUM_CH];
 	float knobGain[NUM_BANDS * NUM_CH];
+	float knobVolt[NUM_BANDS * NUM_CH]; // gleichwertige CV (LEVEL POLY)
 
 	Partita() {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -158,11 +189,14 @@ struct Partita : Module, PartitaHost {
 		configOutput(SUM_OUTPUT, "Sum");
 		configOutput(ODD_OUTPUT, "Odd bands (A C E G I)");
 		configOutput(EVEN_OUTPUT, "Even bands (B D F H J)");
+		configInput(LEVEL_POLY_INPUT, "Level CV, polyphonic (channel 1-10 = band A-J, mono = all bands, added to knob)");
+		configOutput(BANDS_POLY_OUTPUT, "Bands A-J of the displayed channel (channel 1-10 = band A-J)");
 		// Bypass: Eingang unveraendert auf SUM (wie Asdrubale/Anna-Maria).
 		configBypass(IN_INPUT, SUM_OUTPUT);
 		for (int i = 0; i < NUM_BANDS * NUM_CH; i++) {
 			knobPos[i] = -1.f; // erzwingt Berechnung im ersten process()
 			knobGain[i] = 0.f;
+			knobVolt[i] = 0.f;
 		}
 		for (int b = 0; b < NUM_BANDS; b++) {
 			bwKnobCache[b] = NAN; // erzwingt Berechnung
@@ -204,15 +238,20 @@ struct Partita : Module, PartitaHost {
 	}
 
 	void process(const ProcessArgs& args) override {
-		if (args.sampleRate != coefFs) {
+		const bool srChanged = (args.sampleRate != coefFs);
+		if (srChanged || dcCoupled != coefDc) {
 			coefFs = args.sampleRate;
-			coefs.design(coefFs);
+			coefDc = dcCoupled;
+			coefs.design(coefFs, coefDc);
 			// Bezugspegel der Folger haengen von den Filterkoeffizienten ab;
 			// die Zeiten werden unten aus den Campi-Reglern gesetzt.
 			folCoefs.design(coefs, coefFs, 0.005, 0.1);
 			folAttackX = folReleaseX = -1.f;
 			bwPeCache = -1.f;
-			resetEngine();
+			// Nur bei neuer Abtastrate zuruecksetzen; beim Umschalten der
+			// DC-Kopplung laufen die Filter weiter (kein Klick).
+			if (srChanged)
+				resetEngine();
 		}
 
 		// Campi: nur rechnen, wenn angedockt und mindestens eine Buchse belegt.
@@ -269,8 +308,33 @@ struct Partita : Module, PartitaHost {
 			}
 		}
 		n = rack::clamp(n, 1, NUM_CH);
-		for (int o = 0; o < NUM_OUTPUTS; o++)
-			outputs[o].setChannels(n);
+		// LEVEL POLY zaehlt bewusst nicht mit (seine Kanaele sind Baender).
+		for (int o = 0; o < NUM_OUTPUTS; o++) {
+			if (o != BANDS_POLY_OUTPUT)
+				outputs[o].setChannels(n);
+		}
+		outputs[BANDS_POLY_OUTPUT].setChannels(NUM_BANDS);
+		// Angezeigte Stimme fuer BANDS; liegt sie ausserhalb der Stimmenzahl,
+		// gibt BANDS 0 V aus.
+		const int shown = displayedCh;
+		if (shown >= n) {
+			for (int b = 0; b < NUM_BANDS; b++)
+				outputs[BANDS_POLY_OUTPUT].setVoltage(0.f, b);
+		}
+
+		// LEVEL POLY: Offset je Band (V), fuer alle Stimmen gleich.
+		Input& lvlPoly = inputs[LEVEL_POLY_INPUT];
+		const bool lvl = lvlPoly.isConnected();
+		float lvlOff[NUM_BANDS] = {};
+		if (lvl) {
+			const int pc = lvlPoly.getChannels();
+			for (int b = 0; b < NUM_BANDS; b++) {
+				if (pc == 1)
+					lvlOff[b] = lvlPoly.getVoltage(0);
+				else
+					lvlOff[b] = (b < pc) ? lvlPoly.getVoltage(b) : 0.f;
+			}
+		}
 		if (fol) {
 			for (int b = 0; b < NUM_BANDS; b++)
 				campi->outputs[Campi::ENV_OUTPUT + b].setChannels(n);
@@ -284,6 +348,7 @@ struct Partita : Module, PartitaHost {
 				if (x != knobPos[id]) {
 					knobPos[id] = x;
 					knobGain[id] = knobToGain(x);
+					knobVolt[id] = gainToCv(knobGain[id]);
 				}
 			}
 		}
@@ -295,7 +360,11 @@ struct Partita : Module, PartitaHost {
 			float_4 gain[NUM_BANDS];
 			for (int b = 0; b < NUM_BANDS; b++) {
 				// c Vielfaches von 4 und n <= 16 -> Index immer gueltig
-				float_4 g = float_4::load(&knobGain[gainParam(b, c)]);
+				float_4 g;
+				if (lvl) // Regler (als Spannung) + Poly-CV, begrenzt 0..10 V
+					g = cvToGain4(float_4::load(&knobVolt[gainParam(b, c)]) + float_4(lvlOff[b]));
+				else
+					g = float_4::load(&knobGain[gainParam(b, c)]);
 				Input& cv = inputs[CV_INPUT + b];
 				if (cv.isConnected()) // ohne Kabel = 10 V = Reglerwert
 					g *= cvToGain4(cv.getPolyVoltageSimd<float_4>(c));
@@ -328,6 +397,11 @@ struct Partita : Module, PartitaHost {
 
 			for (int b = 0; b < NUM_BANDS; b++)
 				outputs[BAND_OUTPUT + b].setVoltageSimd(bandOut[b], c);
+			// BANDS: angezeigte Stimme liegt in diesem 4er-Block
+			if (shown >= c && shown < c + 4 && shown < n) {
+				for (int b = 0; b < NUM_BANDS; b++)
+					outputs[BANDS_POLY_OUTPUT].setVoltage(bandOut[b][shown - c], b);
+			}
 
 			// Folger hinter den Bandfiltern, vor Regler/CV (misst das Eingangsspektrum)
 			if (fol) {
@@ -346,6 +420,7 @@ struct Partita : Module, PartitaHost {
 		pendingCh = 0;
 		displayedCh = 0;
 		channelsOverride = 0;
+		dcCoupled = false;
 		resetEngine();
 	}
 
@@ -354,6 +429,7 @@ struct Partita : Module, PartitaHost {
 		json_object_set_new(rootJ, "pendingCh", json_integer(pendingCh));
 		json_object_set_new(rootJ, "displayedCh", json_integer(displayedCh));
 		json_object_set_new(rootJ, "channels", json_integer(channelsOverride));
+		json_object_set_new(rootJ, "dcCoupled", json_boolean(dcCoupled));
 		return rootJ;
 	}
 
@@ -367,6 +443,9 @@ struct Partita : Module, PartitaHost {
 		j = json_object_get(rootJ, "channels");
 		if (j)
 			channelsOverride = rack::clamp((int) json_integer_value(j), 0, NUM_CH);
+		j = json_object_get(rootJ, "dcCoupled");
+		if (j)
+			dcCoupled = json_boolean_value(j);
 	}
 };
 
@@ -668,28 +747,36 @@ struct PartitaWidget : ModuleWidget {
 		addLabel(Vec(CX, (knobY + cvY) / 2.f + 0.5f), "LEVEL CV", COLOR_SYSTEM);
 		addLabel(Vec(CX, (cvY + outY) / 2.f + 0.5f), "BAND OUT", COLOR_SYSTEM);
 
-		// Untere Reihe: IN links, ODD / EVEN / SUM rechts.
+		// Untere Reihe: IN und LEVEL POLY links, BANDS / ODD / EVEN / SUM rechts.
 		const float ioY = 100.f, ioLabelY = 106.f;
+		const float inW = 32.f, outW = 70.f;
 		PartitaFrame* inFrame = new PartitaFrame;
 		inFrame->box.pos = mm2px(Vec(3.f, 88.f));
-		inFrame->box.size = mm2px(Vec(24.f, 24.f));
+		inFrame->box.size = mm2px(Vec(inW, 24.f));
 		addChild(inFrame);
-		addChild(new PanelLabel(Vec(6.5f, 90.f), "INPUT", COLOR_SYSTEM, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(15.f, ioY)), module, Partita::IN_INPUT));
-		addLabel(Vec(15.f, ioLabelY), "IN", COLOR_SYSTEM);
+		addChild(new PanelLabel(Vec(6.5f, 90.f), "INPUTS", COLOR_SYSTEM, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
+		const float inX = 11.f, lvlX = 27.f;
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inX, ioY)), module, Partita::IN_INPUT));
+		addLabel(Vec(inX, ioLabelY), "IN", COLOR_SYSTEM);
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(lvlX, ioY)), module, Partita::LEVEL_POLY_INPUT));
+		addLabel(Vec(lvlX, ioLabelY), "LVL POLY", COLOR_SYSTEM);
 
+		const float outL = W_MM - 3.f - outW;
 		PartitaFrame* outFrame = new PartitaFrame;
-		outFrame->box.pos = mm2px(Vec(W_MM - 3.f - 54.f, 88.f));
-		outFrame->box.size = mm2px(Vec(54.f, 24.f));
+		outFrame->box.pos = mm2px(Vec(outL, 88.f));
+		outFrame->box.size = mm2px(Vec(outW, 24.f));
 		addChild(outFrame);
-		addChild(new PanelLabel(Vec(W_MM - 3.f - 54.f + 3.5f, 90.f), "OUTPUTS", COLOR_SYSTEM, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
+		addChild(new PanelLabel(Vec(outL + 3.5f, 90.f), "OUTPUTS", COLOR_SYSTEM, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 		// Dunkle Platte innerhalb des Rahmens, unter Titelzeile; helle
 		// Beschriftung, ODD/EVEN in aufgehellten Sektionsfarben.
-		addOutPlate(Vec(W_MM - 3.f - 54.f + 2.5f, 94.5f), Vec(49.f, 15.f));
+		addOutPlate(Vec(outL + 2.5f, 94.5f), Vec(outW - 5.f, 15.f));
 		const NVGcolor COL_OUT_TEXT = nvgRGB(235, 235, 235);
 		const NVGcolor COL_OUT_A = nvgRGB(120, 175, 240);
 		const NVGcolor COL_OUT_B = nvgRGB(245, 170, 90);
+		const float bandsX = W_MM - 63.f;
 		const float oddX = W_MM - 47.f, evenX = W_MM - 31.f, sumX = W_MM - 15.f;
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(bandsX, ioY)), module, Partita::BANDS_POLY_OUTPUT));
+		addLabel(Vec(bandsX, ioLabelY), "BANDS", COL_OUT_TEXT);
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(oddX, ioY)), module, Partita::ODD_OUTPUT));
 		addLabel(Vec(oddX, ioLabelY), "ODD", COL_OUT_A);
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(evenX, ioY)), module, Partita::EVEN_OUTPUT));
@@ -726,6 +813,8 @@ struct PartitaWidget : ModuleWidget {
 					[m, n]() { m->channelsOverride = n; }));
 			}
 		}));
+		// Koppel-Hochpaesse (10 Hz) an Ein- und Ausgang abschalten
+		menu->addChild(createBoolPtrMenuItem("DC-coupled (no 10 Hz highpass)", "", &m->dcCoupled));
 	}
 };
 

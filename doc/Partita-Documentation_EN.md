@@ -1,6 +1,6 @@
 # Partita – 10-Band Filter Bank (with expander Campi)
 
-Module in the plugin *reminiscence of the unattained* · 22 HP · polyphonic up to 16 channels · expander Campi 16 HP · as of 2026-12-07
+Module in the plugin *reminiscence of the unattained* · 22 HP · polyphonic up to 16 channels · expander Campi 16 HP · as of 2026-12-08
 
 > **Note:** Partita is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their owners. It is based on the schematic of a fixed ten-channel filter bank from the early 1970s and on a published analysis of its bandpass filters (referred to below as the "reference documentation" or "original").
 >
@@ -38,6 +38,8 @@ The sum of all bands is available at `SUM`, and additionally split into `ODD` (b
 
 All filters are computed from the component values of the original, including the alternating polarity of the bands and the input and output stages.
 
+Two polyphonic jacks bundle the bands on one cable each: `LVL POLY` controls the levels of all ten bands, `BANDS` outputs the ten band signals. In the context menu the coupling highpasses can be switched off (**DC-coupled**); band A then passes DC and slow control voltages as well.
+
 The expander **Campi** provides an envelope as a control voltage for each band and carries the controls for the **bandwidth** of bandpasses B–I (Q, also via CV and per channel). Together with a second Partita the envelopes make a vocoder, see [Campi – envelope followers and bandwidth](#pa-campi) ([[#6. Campi – envelope followers and bandwidth|Obsidian]]).
 
 ---
@@ -46,7 +48,7 @@ The expander **Campi** provides an envelope as a control voltage for each band a
 
 ## 2. Panel
 
-All inputs and outputs are polyphonic. The ten level knobs apply **per channel**, see [Polyphony and channel selection](#pa-poly) ([[#5. Polyphony and channel selection|Obsidian]]).
+All inputs and outputs are polyphonic; at `LVL POLY` and `BANDS`, however, the channels of the cable stand for the bands, not for voices (see 3.7 and 3.8). The ten level knobs apply **per channel**, see [Polyphony and channel selection](#pa-poly) ([[#5. Polyphony and channel selection|Obsidian]]).
 
 ### 2.1 Header
 
@@ -70,11 +72,13 @@ From top to bottom:
 
 **Value entry by right-click:** The level can be typed in dB (e.g. `-6` or `-12.5`); values below −120 dB or `-inf` give silence.
 
-### 2.3 Input and outputs
+### 2.3 Inputs and outputs
 
 | Jack | Signal |
 |---|---|
-| `IN` (INPUT frame) | audio input |
+| `IN` (INPUTS frame) | audio input |
+| `LVL POLY` (INPUTS frame) | levels of all bands on one cable: channel 1–10 = band A–J, adds to the knob, bipolar (see 3.7) |
+| `BANDS` (dark plate) | band signals A–J of the displayed voice on a 10-channel cable, before knob and CV (see 3.8) |
 | `ODD` (dark plate) | sum of bands A C E G I, after knob and CV |
 | `EVEN` (dark plate) | sum of bands B D F H J, after knob and CV |
 | `SUM` (dark plate) | sum of all bands: `ODD` + `EVEN` |
@@ -142,9 +146,11 @@ The curve is shifted so that it ends exactly at zero at 0 V; above about 1 V it 
 
 A mono cable at `LEVEL CV` acts on all channels.
 
+To control all ten levels with one cable, or to raise bands above the knob setting, use `LVL POLY` (see 3.7). `LEVEL CV` still attenuates afterwards.
+
 ### 3.4 Individual outputs `BAND OUT`
 
-Each individual output delivers the band right after the filter, **before** the level knob and LEVEL CV – as in the original. This lets you tap single bands and process them externally, regardless of what is heard in the sum. The polarity follows the table in 3.1.
+Each individual output delivers the band right after the filter, **before** the level knob and LEVEL CV – as in the original. This lets you tap single bands and process them externally, regardless of what is heard in the sum. The polarity follows the table in 3.1. The same signals are available bundled at `BANDS` (see 3.8).
 
 ### 3.5 ODD, EVEN and SUM
 
@@ -169,7 +175,62 @@ Partita is not an attenuator: at the band centre the bands are slightly **above*
 
 A 10 Vpp signal can therefore come out at `SUM` with almost 18 Vpp. There is no limiting; the following mixer or VCA should be able to handle this.
 
-As in the original, input and output are AC-coupled (highpass about 10 Hz each): DC offsets are removed, and Partita is not suited for control voltages.
+As in the original, input and output are AC-coupled (highpass about 10 Hz each): DC offsets are removed. For control voltages this can be switched off in the context menu, see 3.9.
+
+### 3.7 LVL POLY (polyphonic level input)
+
+Jack `LVL POLY` in the INPUTS frame. One cable controls the levels of all ten bands: channel 1 = band A … channel 10 = band J. Channels above 10 are ignored, missing channels count as 0 V. A **mono cable** acts on all bands equally.
+
+- **Adds to the knob:** The knob position is converted into the equivalent control voltage (knob fully down = 0 V, 0 dB = 10 V). The voltage at `LVL POLY` is added, the sum is limited to 0–10 V and converted into a level with the same curve as `LEVEL CV` (6 dB per volt, see 3.3).
+- **Bipolar:** Positive voltage raises the level (up to 0 dB at most), negative voltage lowers it. Without a cable or at 0 V, exactly the knob setting applies.
+- **Knob at zero:** `LVL POLY` then has full control; 10 V gives full level.
+- **Same for all voices:** The channels of `LVL POLY` are bands, not voices. The value applies to all voices, and `LVL POLY` does not count towards the number of voices (see 5).
+- The individual `LEVEL CV` A–J inputs still attenuate afterwards as usual.
+
+| Knob | −3 V | 0 V | +3 V | +10 V |
+|---|---|---|---|---|
+| 0 dB | −18 dB | 0 dB | 0 dB | 0 dB |
+| −20 dB (centre) | −39 dB | −20 dB | −2 dB | 0 dB |
+| fully down | muted | muted | −43 dB | 0 dB |
+
+### 3.8 BANDS (polyphonic output)
+
+Jack `BANDS` on the dark plate in the OUTPUTS frame. It carries the ten band outputs A–J on one cable with 10 channels: channel 1 = band A … channel 10 = band J. Like `BAND OUT`, `BANDS` is taken **before** level knob and CV; polarity as in 3.1.
+
+Because the channels of the cable are used for the bands, `BANDS` carries **one voice** only: the displayed one, i.e. the one selected with `CHANNEL` and confirmed with `ACTIVATE`. If fewer voices are running than the displayed number, `BANDS` outputs 0 V.
+
+### 3.9 DC coupling
+
+Right-click the module → **DC-coupled (no 10 Hz highpass)**. The setting is saved with the patch; default is off.
+
+Like the reference circuit, Partita has a coupling capacitor at the input and one before the summed outputs. Both act as highpass filters at about 10 Hz and keep DC and very slow fluctuations away from the outputs. With **DC-coupled** these two highpasses are removed; the input and output stages become plain amplifiers.
+
+Only one band benefits from this: **A**, the lowpass. It passes DC and slow modulation. All other bands still block DC because their filters themselves have a capacitor in the signal path (bandpasses B–I and highpass J pass nothing at 0 Hz). This makes Partita usable for control voltages as well: band A and `ODD`/`SUM` carry the slow part, the other bands the faster ones.
+
+#### Why DC at the input produces voltages at the outputs
+
+Example: 1 V DC at the input, level knob A at 0 dB, nothing patched into `LEVEL CV` A. The outputs then show
+
+- `BAND OUT` A −1.18 V,
+- `ODD` and `SUM` −1.34 V each,
+- `EVEN` and all other band outputs 0 V.
+
+At DC, capacitors carry no current. What remains are the resistor ratios of the amplifier stages the signal passes on its way from input to output:
+
+1. **Input stage (inverting):** gain −39k / 33k = **−1.18**. 1 V becomes −1.18 V. This voltage feeds the left column of the filter bank, to which band A belongs.
+2. **Band A (lowpass with voltage follower):** At DC no current flows through the filter capacitors, nothing drops across the resistors, and the follower passes the voltage unchanged: gain **1**. Hence −1.18 V at `BAND OUT` A (+1.45 dB). The band output sits before level knob and CV, so they have no effect here.
+3. **All other bands:** Bandpasses B–I and highpass J have a capacitor in the signal path and output nothing at 0 Hz, i.e. **0 V**. DC coupling does not change this, since these capacitors belong to the filters, not to the coupling stages.
+4. **Summing path:** At DC only band A arrives here. It passes two inverting stages:
+   - summing amplifier: −56k / 33k = **−1.70**
+   - output stage: −22k / 33k = **−0.67**
+   - together: (−1.70) × (−0.67) = **+1.13**; the two inversions cancel.
+5. **Result:** `SUM` = −1.18 × 1 × 1.13 = **−1.34 V** (+2.5 dB). Band A belongs to `ODD` (A C E G I), the other `ODD` bands contribute nothing at 0 Hz, so `ODD` = `SUM`. `EVEN` (B D F H J) contains only bands that block DC and stays at 0 V.
+
+The **negative sign** is not a bug but follows the circuit: the left column is inverted once in the input stage, the summing path inverts twice, leaving one inversion overall (see also the polarity in 3.1). Control voltages sent through Partita therefore come out **inverted** and slightly amplified at A, `ODD` and `SUM` (A ×1.18, `SUM` ×1.34). Level knob A and `LEVEL CV` A act on `ODD` and `SUM` as usual, not on `BAND OUT` A.
+
+Without DC coupling the two coupling capacitors block, and DC at the input gives 0 V at all outputs.
+
+**Note:** With DC coupling, a DC component (offset) of an audio signal also appears at A, `ODD` and `SUM`. For pure audio use, leave the option off.
 
 ---
 
@@ -215,12 +276,14 @@ Partita processes up to 16 channels. Each channel has its own values for all ten
 
 Applying "bands" and then "channels" does **not** reach all knobs, because "channels" only affects the band of the clicked knob. For "everything to one value" use the third entry.
 
-**Channel count:** By default it follows the input with the most channels – `IN`, one of the ten `LEVEL CV` inputs or, with Campi docked, one of the eight `Q CV` inputs (Auto, at least 1). In the context menu it can be fixed to 1–16.
+**Channel count:** By default it follows the input with the most channels – `IN`, one of the ten `LEVEL CV` inputs or, with Campi docked, one of the eight `Q CV` inputs (Auto, at least 1). `LVL POLY` does not count, because its channels are bands. In the context menu it can be fixed to 1–16.
 
 - A mono signal at `IN` is fed to all channels. With a polyphonic CV cable this creates several differently filtered versions of the same signal.
 - If a polyphonic cable carries fewer channels than are running, the remaining ones get 0 V – at `LEVEL CV` this means: muted.
 
 **"(channel n)" in tooltips:** A knob's tooltip names the channel whose values are currently displayed – not how many channels are running.
+
+**`BANDS` follows the display:** The polyphonic output `BANDS` carries the bands of the displayed channel. Switching with `CHANNEL`/`ACTIVATE` therefore also changes the voice at `BANDS`.
 
 **Processing in groups of four:** Partita always processes four channels at once internally. 1–4 channels therefore cost the same; the load only rises in steps from 5, 9 and 13 channels.
 
@@ -309,8 +372,9 @@ These values add to the levels in 3.6 and also apply to the individual outputs `
 | Entry | Options | Default |
 |---|---|---|
 | **Channels** | Auto / 1–16 | Auto |
+| **DC-coupled (no 10 Hz highpass)** | on / off | off |
 
-The setting is saved with the patch, as are the selected and the displayed channel.
+The settings are saved with the patch, as are the selected and the displayed channel. For DC coupling see 3.9.
 
 **Campi:**
 
@@ -330,9 +394,10 @@ Applies to all bandpasses and is saved with the patch. "+6 dB" matches the behav
 - **Discretisation:** Each filter is split into a biquad and a first-order section and converted bilinearly with prewarping to the band centre (lowpass to 100 Hz, highpass to 4 kHz). For bandpasses B–I the biquad part runs as a trapezoidal SVF (state-variable filter); at the original Q it is mathematically identical to the bilinear biquad (measured difference below −70 dB, rounding only). The very high poles of the feedback capacitors (28–72 kHz) are replaced near the Nyquist limit by a matched first-order filter, so that there is no treble loss at 15–18 kHz at 44.1/48 kHz.
 - **Accuracy:** Against the analogue model at 44.1/48/96/192 kHz up to 0.2 × sample rate at most 0.9 dB deviation, `SUM` up to 15 kHz within ±0.55 dB; peaks on the nominal frequency (±0.3 %).
 - **Deviation from the complete circuit:** In the real device the bands load each other. Compared with an analysis of the complete circuit, the model deviates at `SUM` by 0.6 dB on average, at most 1.9 dB, mainly above 3 kHz and in the dips.
-- **Input/output stage:** input −1.18 (+1.45 dB) with a highpass at about 10 Hz; output with a coupling highpass at about 10 Hz and the level correction of the last stage noted in the original.
-- **Sample rate:** On a change the coefficients are recomputed and all filter states are reset.
+- **Input/output stage:** input −1.18 (+1.45 dB) with a highpass at about 10 Hz; output with a coupling highpass at about 10 Hz and the level correction of the last stage noted in the original (together ×1.13). With **DC-coupled** both stages become plain gains without highpass (see 3.9).
+- **Sample rate:** On a change the coefficients are recomputed and all filter states are reset. Toggling **DC-coupled** only recomputes the coefficients; the filters keep running, so there is no click.
 - **Polyphony:** The coefficients are shared by all channels; each block of four channels has its own state and is processed with SIMD. The knob curve is only recomputed on change; an unpatched LEVEL CV input is not computed.
+- **`LVL POLY`:** On every knob change the equivalent voltage is computed (inverse of the CV curve, knob fully down = 0 V). With a cable, the level of each sample results from knob voltage + poly CV through the CV curve; without a cable nothing extra is computed.
 - **Bandwidth:** In the SVF the frequency stays fixed and Q is changed only through k = 1/Q. It can therefore be modulated every sample and per channel without redesigning coefficients, and the filter stays stable under any modulation (tested with random jumps between ⅛× and 16× on every sample). At all factors the peak stays within 0.2 % of the nominal frequency. Extra cost: practically none with Campi and no `Q CV`, about half again as much with CV on all eight bands.
 - **Campi:** rectifier plus attack/release smoothing per band, followed by a logarithm. Reference level per band = peak of the band signal for a 10 Vpp sine at the band centre (A: 60 Hz, J: 10 kHz). Campi only carries jacks and knobs; followers and bandwidth are computed by Partita.
 - **Bypass:** `IN` → `SUM`.
@@ -355,6 +420,10 @@ Applies to all bandpasses and is saved with the patch. "+6 dB" matches the behav
 - **Wide attack, narrow decay:** An envelope (e.g. Europa) inverted via an attenuverter into `Q CV` – the attack is broadband, during the decay the bands close in.
 - **Own bandwidth per voice:** Polyphonic velocity or aftertouch into `Q CV` – harder notes sound narrower and more tonal.
 - **Campi as a modulation source:** Campi J (highs) into a trigger or gate input via a comparator – sibilants or hi-hats trigger events. Campi A (bass) as ducking CV for a VCA.
+- **Spectrum on one cable:** Combine ten LFOs or sequencer stages into one 10-channel cable with a merge module and patch it into `LVL POLY` – all knobs at −20 dB, the modulation raises and lowers the bands around this centre. A mono LFO at `LVL POLY` moves all bands together (a tremolo that keeps the knob ratios).
+- **Vocoder with one cable:** Campi A–J via a merge module (channels 1–10) into `LVL POLY` of the second Partita, its knobs fully down – Campi alone controls the levels.
+- **Process bands individually:** `BANDS` into a polyphonic VCA, reverb or delay; the ten bands are treated there as ten voices, e.g. each with its own modulation. Then recombine with a polyphonic mixer.
+- **Split a control voltage:** With **DC-coupled**, a random or noisy control voltage into `IN` – band A delivers the slow contour (inverted, see 3.9), bands B–J the fast parts.
 
 ---
 
@@ -369,7 +438,12 @@ Applies to all bandpasses and is saved with the patch. "+6 dB" matches the behav
 - **Unpatched = 10 V:** A band without a CV cable sounds at the knob value.
 - **A and J reach differently than labelled:** lowpass A is −3 dB at about 160 Hz, highpass J at about 3.9 kHz (panel: 100 and 7k, as in the original).
 - **`SUM` louder than the input:** up to about +5 dB at the band centre, see 3.6.
-- **No control voltages:** input and output remove DC (highpass about 10 Hz).
+- **No control voltages:** input and output remove DC (highpass about 10 Hz). Switch on **DC-coupled** in the context menu, see 3.9.
+- **With DC-coupled, voltage at A, `ODD` and `SUM` although only DC is at the input:** intended; band A passes DC, inverted and slightly amplified (1 V gives −1.18 V at A, −1.34 V at `ODD`/`SUM`). Explanation in 3.9.
+- **Offset at the output with DC-coupled:** the audio signal has a DC component; switch the option off for audio.
+- **`LVL POLY` does not raise any further:** with the knob at 0 dB the level is already at maximum; positive voltage only acts below that.
+- **`LVL POLY` with too few channels:** missing bands get 0 V, i.e. exactly the knob setting (not muted as with `LEVEL CV`).
+- **`BANDS` outputs 0 V:** the displayed voice is not running (e.g. channel 5 displayed, but only 4 voices active).
 - **"Apply to all 10 bands", then "Apply to all 16 channels", and some knobs still differ:** the second entry only affects one band. For all 160 knobs use "Apply to all bands and channels".
 - **Campi knobs without visible effect:** ATTACK and RELEASE only show on level changes, not with a steady signal.
 - **Bandwidth has no effect:** Campi is not docked (`LINK` dark) – without Campi the original Q applies. A and J (low-/highpass) have no Q control.
@@ -401,3 +475,6 @@ Applies to all bandpasses and is saved with the patch. "+6 dB" matches the behav
 - **Docking rule for Campi.** Right before left, a Partita serves at most one Campi; this makes Campi in "Partita 1 | Campi | Partita 2" belong unambiguously to the first Partita.
 - **Outputs on a dark plate,** as on Europa and Asdrubale; `ODD` and `EVEN` in lightened section colours.
 - **Bypass `IN` → `SUM`.**
+- **DC coupling as an option.** The coupling highpasses of the reference circuit remain the default; they can be switched off so that band A passes slow control voltages as well. I deliberately kept the inversion of the left column, even though control voltages come out inverted as a result.
+- **`LVL POLY` adds instead of attenuating.** Unlike `LEVEL CV`, the poly input adds to the knob setting and is bipolar, so one cable can raise or lower a whole spectrum. Its channels stand for bands, so the value applies to all voices.
+- **`BANDS` for the displayed voice.** One cable cannot carry ten bands for sixteen voices; I chose the voice currently shown on the panel.

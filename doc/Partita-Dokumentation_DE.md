@@ -1,6 +1,6 @@
 # Partita – 10-Band-Filterbank (mit Expander Campi)
 
-Modul im Plugin *reminiscence of the unattained* · 22 HP · polyphon bis 16 Kanäle · Expander Campi 16 HP · Stand 2026-12-07
+Modul im Plugin *reminiscence of the unattained* · 22 HP · polyphon bis 16 Kanäle · Expander Campi 16 HP · Stand 2026-12-08
 
 > **Hinweis:** Partita ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren der Schaltplan einer festen Filterbank mit zehn Kanälen aus den frühen 1970er-Jahren sowie eine veröffentlichte Analyse ihrer Bandpässe (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -38,6 +38,8 @@ Die Summe aller Bänder liegt an `SUM`, zusätzlich getrennt an `ODD` (Bänder A
 
 Alle Filter sind aus den Bauteilwerten des Originals berechnet, einschließlich der wechselnden Polarität der Bänder und der Ein- und Ausgangsstufen.
 
+Zwei polyphone Buchsen bündeln die Bänder auf je ein Kabel: `LVL POLY` steuert die Pegel aller zehn Bänder, `BANDS` gibt die zehn Bandsignale aus. Im Kontextmenü lassen sich die Koppel-Hochpässe abschalten (**DC-coupled**), dann lässt Band A auch Gleichspannung und langsame Steuerspannungen durch.
+
 Der Expander **Campi** liefert für jedes Band eine Hüllkurve als Steuerspannung und trägt die Regler für die **Bandbreite** der Bandpässe B–I (Güte, auch per CV und pro Kanal). Zusammen mit einer zweiten Partita entsteht aus den Hüllkurven ein Vocoder, siehe [Campi – Hüllkurvenfolger und Bandbreite](#pa-campi) ([[#6. Campi – Hüllkurvenfolger und Bandbreite|Obsidian]]).
 
 ---
@@ -46,7 +48,7 @@ Der Expander **Campi** liefert für jedes Band eine Hüllkurve als Steuerspannun
 
 ## 2. Panel
 
-Alle Ein- und Ausgänge sind polyphon. Die zehn Pegelregler gelten **pro Kanal**, siehe [Polyphonie und Kanalwahl](#pa-poly) ([[#5. Polyphonie und Kanalwahl|Obsidian]]).
+Alle Ein- und Ausgänge sind polyphon; bei `LVL POLY` und `BANDS` stehen die Kanäle des Kabels allerdings für die Bänder, nicht für Stimmen (siehe 3.7 und 3.8). Die zehn Pegelregler gelten **pro Kanal**, siehe [Polyphonie und Kanalwahl](#pa-poly) ([[#5. Polyphonie und Kanalwahl|Obsidian]]).
 
 ### 2.1 Kopfzeile
 
@@ -70,11 +72,13 @@ Von oben nach unten:
 
 **Werteingabe per Rechtsklick:** Der Pegel lässt sich in dB eintippen (z. B. `-6` oder `-12,5`); Werte unter −120 dB oder `-inf` ergeben Stille.
 
-### 2.3 Eingang und Ausgänge
+### 2.3 Eingänge und Ausgänge
 
 | Buchse | Signal |
 |---|---|
-| `IN` (Rahmen INPUT) | Audioeingang |
+| `IN` (Rahmen INPUTS) | Audioeingang |
+| `LVL POLY` (Rahmen INPUTS) | Pegel aller Bänder über ein Kabel: Kanal 1–10 = Band A–J, wirkt zusätzlich zum Regler, bipolar (siehe 3.7) |
+| `BANDS` (dunkle Platte) | Bandsignale A–J der angezeigten Stimme als Kabel mit 10 Kanälen, vor Regler und CV (siehe 3.8) |
 | `ODD` (dunkle Platte) | Summe der Bänder A C E G I, nach Regler und CV |
 | `EVEN` (dunkle Platte) | Summe der Bänder B D F H J, nach Regler und CV |
 | `SUM` (dunkle Platte) | Summe aller Bänder: `ODD` + `EVEN` |
@@ -142,9 +146,11 @@ Die Kurve ist so verschoben, dass sie bei 0 V genau auf null endet; oberhalb von
 
 Ein Mono-Kabel an `LEVEL CV` wirkt auf alle Kanäle.
 
+Wer alle zehn Pegel mit einem Kabel steuern oder Bänder über die Reglerstellung hinaus anheben will, nimmt `LVL POLY` (siehe 3.7). `LEVEL CV` wirkt danach weiter abschwächend.
+
 ### 3.4 Einzelausgänge `BAND OUT`
 
-Jeder Einzelausgang liefert das Band direkt hinter dem Filter, **vor** Pegelregler und LEVEL CV – wie im Original. So lassen sich einzelne Bänder abgreifen und extern weiterverarbeiten, unabhängig davon, was in der Summe zu hören ist. Die Polarität entspricht der Tabelle in 3.1.
+Jeder Einzelausgang liefert das Band direkt hinter dem Filter, **vor** Pegelregler und LEVEL CV – wie im Original. So lassen sich einzelne Bänder abgreifen und extern weiterverarbeiten, unabhängig davon, was in der Summe zu hören ist. Die Polarität entspricht der Tabelle in 3.1. Dieselben Signale gibt es gebündelt an `BANDS` (siehe 3.8).
 
 ### 3.5 ODD, EVEN und SUM
 
@@ -169,7 +175,62 @@ Partita ist kein Abschwächer: In der Bandmitte liegen die Bänder etwas **über
 
 Ein Signal mit 10 Vss kommt also mit bis zu knapp 18 Vss an `SUM` heraus. Es gibt keine Begrenzung; der nachfolgende Mixer oder VCA sollte das vertragen.
 
-Ein- und Ausgang sind wie im Original wechselspannungsgekoppelt (Hochpass je ca. 10 Hz): Gleichanteile werden entfernt, Partita eignet sich nicht für Steuerspannungen.
+Ein- und Ausgang sind wie im Original wechselspannungsgekoppelt (Hochpass je ca. 10 Hz): Gleichanteile werden entfernt. Für Steuerspannungen lässt sich das im Kontextmenü abschalten, siehe 3.9.
+
+### 3.7 LVL POLY (polyphoner Pegel-Eingang)
+
+Buchse `LVL POLY` im Rahmen INPUTS. Ein Kabel steuert die Pegel aller zehn Bänder: Kanal 1 = Band A … Kanal 10 = Band J. Kanäle über 10 werden ignoriert, fehlende Kanäle zählen als 0 V. Ein **Mono-Kabel** wirkt gleich auf alle Bänder.
+
+- **Wirkt zusätzlich zum Regler:** Die Reglerstellung wird in die gleichwertige Steuerspannung umgerechnet (Regler zu = 0 V, 0 dB = 10 V). Dazu kommt die Spannung an `LVL POLY`, die Summe wird auf 0–10 V begrenzt und mit derselben Kennlinie wie `LEVEL CV` in einen Pegel umgesetzt (6 dB pro Volt, siehe 3.3).
+- **Bipolar:** Positive Spannung hebt den Pegel an (höchstens bis 0 dB), negative senkt ihn ab. Ohne Kabel oder bei 0 V gilt genau die Reglerstellung.
+- **Regler auf null:** Dann steuert `LVL POLY` allein; 10 V ergeben vollen Pegel.
+- **Alle Stimmen gleich:** Die Kanäle von `LVL POLY` sind Bänder, nicht Stimmen. Der Wert gilt für alle Stimmen, und `LVL POLY` bestimmt die Stimmenzahl nicht mit (siehe 5).
+- Die Einzeleingänge `LEVEL CV` A–J schwächen danach wie gewohnt weiter ab.
+
+| Regler | −3 V | 0 V | +3 V | +10 V |
+|---|---|---|---|---|
+| 0 dB | −18 dB | 0 dB | 0 dB | 0 dB |
+| −20 dB (Mitte) | −39 dB | −20 dB | −2 dB | 0 dB |
+| zu | stumm | stumm | −43 dB | 0 dB |
+
+### 3.8 BANDS (polyphoner Ausgang)
+
+Buchse `BANDS` auf der dunklen Platte im Rahmen OUTPUTS. Sie führt die zehn Einzelausgänge A–J als ein Kabel mit 10 Kanälen: Kanal 1 = Band A … Kanal 10 = Band J. Wie `BAND OUT` liegt `BANDS` **vor** Pegelregler und CV; Polarität wie in 3.1.
+
+Da die Kanäle des Kabels hier für die Bänder gebraucht werden, trägt `BANDS` nur **eine Stimme**: die angezeigte, also die mit `CHANNEL` gewählte und mit `ACTIVATE` übernommene. Laufen weniger Stimmen als die angezeigte Nummer, gibt `BANDS` 0 V aus.
+
+### 3.9 DC-Kopplung
+
+Rechtsklick auf das Modul → **DC-coupled (no 10 Hz highpass)**. Die Einstellung wird mit dem Patch gespeichert, Standard ist aus.
+
+Wie die Vorlage hat Partita am Eingang und vor den Summenausgängen je einen Koppelkondensator. Beide wirken als Hochpass bei etwa 10 Hz und halten Gleichspannung und sehr langsame Schwankungen von den Ausgängen fern. Mit **DC-coupled** fallen diese beiden Hochpässe weg; Eingangs- und Ausgangsstufe werden reine Verstärker.
+
+Davon profitiert nur ein Band: **A**, der Tiefpass. Er lässt Gleichspannung und langsame Modulationen durch. Alle anderen Bänder sperren Gleichspannung weiterhin, weil in ihren Filtern selbst ein Kondensator im Signalweg liegt (die Bandpässe B–I und der Hochpass J übertragen bei 0 Hz nichts). Damit lässt sich Partita auch für Steuerspannungen nutzen: Band A und `ODD`/`SUM` geben den langsamen Anteil aus, die übrigen Bänder die schnelleren.
+
+#### Warum bei Gleichspannung am Eingang Spannung an den Ausgängen liegt
+
+Beispiel: 1 V Gleichspannung am Eingang, Pegelregler A auf 0 dB, kein Kabel an `LEVEL CV` A. Dann liegen an
+
+- `BAND OUT` A −1,18 V,
+- `ODD` und `SUM` je −1,34 V,
+- `EVEN` und allen anderen Einzelausgängen 0 V.
+
+Bei Gleichspannung leiten Kondensatoren keinen Strom. Übrig bleiben die Widerstandsverhältnisse der Verstärkerstufen, die das Signal auf dem Weg vom Eingang zum Ausgang durchläuft:
+
+1. **Eingangsstufe (invertierend):** Verstärkung −39k / 33k = **−1,18**. Aus 1 V werden −1,18 V. Diese Spannung speist die linke Spalte der Filterbank, zu der Band A gehört.
+2. **Band A (Tiefpass mit Spannungsfolger):** Bei Gleichspannung fließt kein Strom durch die Filterkondensatoren, an den Widerständen fällt nichts ab, der Folger gibt die Spannung unverändert weiter: Verstärkung **1**. Deshalb liegen an `BAND OUT` A −1,18 V (+1,45 dB). Der Einzelausgang liegt vor Pegelregler und CV, sie haben hier keinen Einfluss.
+3. **Alle anderen Bänder:** Die Bandpässe B–I und der Hochpass J haben einen Kondensator im Signalweg und geben bei 0 Hz nichts aus, also **0 V**. Daran ändert die DC-Kopplung nichts, denn diese Kondensatoren gehören zu den Filtern, nicht zu den Koppelstufen.
+4. **Summenweg:** Hier kommt bei Gleichspannung nur Band A an. Es durchläuft zwei invertierende Stufen:
+   - Summierverstärker: −56k / 33k = **−1,70**
+   - Ausgangsstufe: −22k / 33k = **−0,67**
+   - zusammen: (−1,70) × (−0,67) = **+1,13**; die beiden Inversionen heben sich auf.
+5. **Ergebnis:** `SUM` = −1,18 × 1 × 1,13 = **−1,34 V** (+2,5 dB). Band A gehört zu `ODD` (A C E G I), die übrigen `ODD`-Bänder tragen bei 0 Hz nichts bei, also ist `ODD` = `SUM`. `EVEN` (B D F H J) enthält nur Bänder, die Gleichspannung sperren, und bleibt bei 0 V.
+
+Das **negative Vorzeichen** ist kein Fehler, sondern entspricht der Schaltung: Die linke Spalte wird in der Eingangsstufe einmal invertiert, der Summenweg invertiert zweimal, unterm Strich bleibt eine Inversion (siehe auch die Polarität in 3.1). Wer Steuerspannungen durch Partita schickt, erhält den langsamen Anteil an A, `ODD` und `SUM` also **invertiert** und etwas verstärkt (A ×1,18, `SUM` ×1,34). Pegelregler A und `LEVEL CV` A wirken auf `ODD` und `SUM` wie gewohnt, nicht auf `BAND OUT` A.
+
+Ohne DC-Kopplung sperren die beiden Koppelkondensatoren, und bei Gleichspannung am Eingang liegen an allen Ausgängen 0 V.
+
+**Hinweis:** Mit DC-Kopplung erscheint auch ein Gleichspannungsanteil eines Audiosignals (Offset) an A, `ODD` und `SUM`. Für reine Audioanwendungen die Einstellung daher ausgeschaltet lassen.
 
 ---
 
@@ -215,12 +276,14 @@ Partita verarbeitet bis zu 16 Kanäle. Jeder Kanal hat eigene Werte für alle ze
 
 Nacheinander „bands“ und „channels“ erreicht **nicht** alle Regler, denn „channels“ betrifft nur das Band des angeklickten Reglers. Für „alles auf einen Wert“ den dritten Eintrag nehmen.
 
-**Kanalzahl:** Standardmäßig richtet sie sich nach dem Eingang mit den meisten Kanälen – `IN`, einer der zehn `LEVEL CV`-Eingänge oder, bei angedocktem Campi, einer der acht `Q CV`-Eingänge (Auto, mindestens 1). Im Kontextmenü lässt sie sich fest auf 1–16 einstellen.
+**Kanalzahl:** Standardmäßig richtet sie sich nach dem Eingang mit den meisten Kanälen – `IN`, einer der zehn `LEVEL CV`-Eingänge oder, bei angedocktem Campi, einer der acht `Q CV`-Eingänge (Auto, mindestens 1). `LVL POLY` zählt nicht mit, denn seine Kanäle sind Bänder. Im Kontextmenü lässt sie sich fest auf 1–16 einstellen.
 
 - Ein Mono-Signal an `IN` geht auf alle Kanäle. Mit einem polyphonen CV-Kabel entstehen so mehrere unterschiedlich gefilterte Fassungen desselben Signals.
 - Führt ein polyphones Kabel weniger Kanäle als laufen, bekommen die übrigen 0 V – an `LEVEL CV` heißt das: stumm.
 
 **„(channel n)“ in Tooltips:** Der Tooltip eines Reglers nennt den Kanal, dessen Werte gerade angezeigt werden – nicht, wie viele Kanäle laufen.
+
+**`BANDS` folgt der Anzeige:** Der polyphone Ausgang `BANDS` trägt die Bänder des angezeigten Kanals. Mit `CHANNEL`/`ACTIVATE` wechselt also auch die Stimme an `BANDS`.
 
 **Rechenlast in Vierergruppen:** Partita rechnet intern immer vier Kanäle gleichzeitig. 1–4 Kanäle kosten daher gleich viel, erst ab 5, 9 und 13 Kanälen steigt die Last stufenweise.
 
@@ -309,8 +372,9 @@ Die Werte gelten zusätzlich zum Pegel in 3.6 und auch für die Einzelausgänge 
 | Eintrag | Optionen | Standard |
 |---|---|---|
 | **Channels** | Auto / 1–16 | Auto |
+| **DC-coupled (no 10 Hz highpass)** | an / aus | aus |
 
-Die Einstellung wird mit dem Patch gespeichert, ebenso der gewählte und der angezeigte Kanal.
+Die Einstellungen werden mit dem Patch gespeichert, ebenso der gewählte und der angezeigte Kanal. Zur DC-Kopplung siehe 3.9.
 
 **Campi:**
 
@@ -330,9 +394,10 @@ Gilt für alle Bandpässe, wird mit dem Patch gespeichert. „+6 dB“ entsprich
 - **Diskretisierung:** Jedes Filter wird in einen Biquad und ein Filter 1. Ordnung zerlegt und bilinear mit Prewarping auf die Bandmitte umgerechnet (Tiefpass auf 100 Hz, Hochpass auf 4 kHz). Bei den Bandpässen B–I läuft der Biquad-Anteil als Trapez-SVF (Zustandsvariablenfilter); bei Originalgüte ist er mathematisch identisch mit dem bilinearen Biquad (gemessen: Unterschied unter −70 dB, reine Rundung). Die sehr hohen Pole der Rückkopplungskondensatoren (28–72 kHz) werden nahe der Nyquistgrenze durch ein angepasstes Filter 1. Ordnung ersetzt, damit bei 44,1/48 kHz kein Höhenverlust bei 15–18 kHz entsteht.
 - **Genauigkeit:** Gegen das analoge Modell bei 44,1/48/96/192 kHz bis 0,2 × Abtastrate höchstens 0,9 dB Abweichung, `SUM` bis 15 kHz innerhalb ±0,55 dB; Spitzen auf der Nennfrequenz (±0,3 %).
 - **Abweichung vom vollständigen Schaltkreis:** Im echten Gerät belasten sich die Bänder gegenseitig. Gegen eine Analyse des gesamten Kreises weicht das Modell an `SUM` im Mittel um 0,6 dB ab, höchstens um 1,9 dB, vor allem oberhalb 3 kHz und in den Senken.
-- **Ein-/Ausgangsstufe:** Eingang −1,18 (+1,45 dB) mit Hochpass ca. 10 Hz; Ausgang mit Koppelhochpass ca. 10 Hz und der im Original vermerkten Pegelkorrektur der letzten Stufe.
-- **Abtastrate:** Bei einem Wechsel werden die Koeffizienten neu berechnet und alle Filterzustände zurückgesetzt.
+- **Ein-/Ausgangsstufe:** Eingang −1,18 (+1,45 dB) mit Hochpass ca. 10 Hz; Ausgang mit Koppelhochpass ca. 10 Hz und der im Original vermerkten Pegelkorrektur der letzten Stufe (zusammen ×1,13). Mit **DC-coupled** werden beide Stufen zu reinen Verstärkungen ohne Hochpass (siehe 3.9).
+- **Abtastrate:** Bei einem Wechsel werden die Koeffizienten neu berechnet und alle Filterzustände zurückgesetzt. Beim Umschalten von **DC-coupled** werden nur die Koeffizienten neu berechnet; die Filter laufen weiter, damit kein Klick entsteht.
 - **Polyphonie:** Die Koeffizienten sind für alle Kanäle gleich; jeder Viererblock von Kanälen hat einen eigenen Zustand und wird mit SIMD gerechnet. Die Reglerkennlinie wird nur bei Änderung neu berechnet; ein LEVEL-CV-Eingang ohne Kabel wird nicht gerechnet.
+- **`LVL POLY`:** Zur Reglerstellung wird bei jeder Änderung die gleichwertige Spannung berechnet (Umkehrung der CV-Kennlinie, Regler zu = 0 V). Mit Kabel ergibt sich der Pegel jedes Samples aus Reglerspannung + Poly-CV über die CV-Kennlinie; ohne Kabel wird nichts zusätzlich gerechnet.
 - **Bandbreite:** Im SVF bleibt die Frequenz fest, die Güte wird nur über k = 1/Q verändert. Deshalb lässt sie sich jedes Sample und pro Kanal modulieren, ohne Koeffizienten neu zu berechnen, und das Filter bleibt bei jeder Modulation stabil (geprüft mit Zufallssprüngen zwischen ⅛× und 16× bei jedem Sample). Die Spitze bleibt bei allen Faktoren innerhalb von 0,2 % auf der Nennfrequenz. Mehraufwand: mit Campi ohne `Q CV` praktisch keiner, mit CV an allen acht Bändern etwa die Hälfte mehr als ohne.
 - **Campi:** Gleichrichter plus Attack/Release-Glättung je Band, danach Logarithmus. Bezugspegel je Band = Spitzenwert des Bandsignals bei 10 Vss-Sinus in der Bandmitte (A: 60 Hz, J: 10 kHz). Campi ist ein reiner Buchsen- und Reglerträger; Folger und Bandbreite rechnet Partita.
 - **Bypass:** `IN` → `SUM`.
@@ -355,6 +420,10 @@ Gilt für alle Bandpässe, wird mit dem Patch gespeichert. „+6 dB“ entsprich
 - **Anschlag breit, Ausklang schmal:** Eine Hüllkurve (z. B. Europa) über einen Abschwächer invertiert auf `Q CV` – der Anschlag ist breitbandig, im Ausklang ziehen sich die Bänder zu.
 - **Jede Stimme eigene Bandbreite:** Polyphone Velocity oder Aftertouch auf `Q CV` – fester gespielte Noten klingen schmaler und tonaler.
 - **Campi als Modulationsquelle:** Campi J (Höhen) auf einen Trigger- oder Gate-Eingang über einen Komparator – Zischlaute oder Hi-Hats lösen Ereignisse aus. Campi A (Bass) als Ducking-CV für einen VCA.
+- **Spektrum mit einem Kabel:** Zehn LFOs oder Stufen eines Sequenzers über ein Merge-Modul zu einem 10-Kanal-Kabel zusammenfassen und an `LVL POLY` – alle Regler auf −20 dB, die Modulation hebt und senkt die Bänder um diese Mitte. Ein Mono-LFO an `LVL POLY` bewegt alle Bänder gemeinsam (Tremolo, das die Reglerverhältnisse behält).
+- **Vocoder mit einem Kabel:** Campi A–J über ein Merge-Modul (Kanal 1–10) an `LVL POLY` der zweiten Partita, deren Regler auf null – Campi steuert die Pegel allein.
+- **Bänder einzeln weiterverarbeiten:** `BANDS` an einen polyphonen VCA, Hall oder Delay; die zehn Bänder werden dort als zehn Stimmen behandelt, z. B. mit je eigener Modulation. Danach mit einem polyphonen Mixer wieder zusammenführen.
+- **Steuerspannung aufteilen:** Mit **DC-coupled** eine zufällige oder verrauschte Steuerspannung an `IN` – Band A liefert den langsamen Verlauf (invertiert, siehe 3.9), die Bänder B–J die schnellen Anteile.
 
 ---
 
@@ -369,7 +438,12 @@ Gilt für alle Bandpässe, wird mit dem Patch gespeichert. „+6 dB“ entsprich
 - **Ohne Kabel = 10 V:** Ein Band ohne CV-Kabel klingt mit dem Reglerwert.
 - **A und J reichen anders als beschriftet:** Der Tiefpass A hat −3 dB bei etwa 160 Hz, der Hochpass J bei etwa 3,9 kHz (Panel: 100 bzw. 7k, wie im Original).
 - **`SUM` lauter als der Eingang:** bis etwa +5 dB in der Bandmitte, siehe 3.6.
-- **Keine Steuerspannungen:** Ein- und Ausgang entfernen Gleichanteile (Hochpass ca. 10 Hz).
+- **Keine Steuerspannungen:** Ein- und Ausgang entfernen Gleichanteile (Hochpass ca. 10 Hz). Im Kontextmenü **DC-coupled** einschalten, siehe 3.9.
+- **Mit DC-coupled Spannung an A, `ODD` und `SUM`, obwohl am Eingang nur Gleichspannung liegt:** gewollt; Band A lässt Gleichspannung durch, und zwar invertiert und etwas verstärkt (1 V ergibt −1,18 V an A, −1,34 V an `ODD`/`SUM`). Erklärung in 3.9.
+- **Offset am Ausgang mit DC-coupled:** Das Audiosignal hat einen Gleichanteil; für Audio die Option ausschalten.
+- **`LVL POLY` hebt nicht weiter an:** Bei Regler auf 0 dB ist der Pegel schon am Maximum; positive Spannung wirkt nur unterhalb davon.
+- **`LVL POLY` mit zu wenigen Kanälen:** fehlende Bänder bekommen 0 V, also genau die Reglerstellung (nicht stumm wie bei `LEVEL CV`).
+- **`BANDS` liefert 0 V:** Die angezeigte Stimme läuft nicht (z. B. Kanal 5 angezeigt, aber nur 4 Stimmen aktiv).
 - **„Apply to all 10 bands“, danach „Apply to all 16 channels“, und trotzdem stehen Regler anders:** Der zweite Eintrag betrifft nur ein Band. Für alle 160 Regler „Apply to all bands and channels“.
 - **Campi-Regler ohne sichtbare Wirkung:** ATTACK und RELEASE zeigen sich nur bei Pegeländerungen, nicht bei gleichbleibendem Signal.
 - **Bandbreite ohne Wirkung:** Campi ist nicht angedockt (`LINK` dunkel) – ohne Campi gilt die Originalgüte. A und J (Tief-/Hochpass) haben keinen Güte-Regler.
@@ -401,3 +475,6 @@ Gilt für alle Bandpässe, wird mit dem Patch gespeichert. „+6 dB“ entsprich
 - **Andockregel für Campi.** Rechts vor links, eine Partita bedient höchstens einen Campi; dadurch gehört Campi in „Partita 1 | Campi | Partita 2“ eindeutig zur ersten Partita.
 - **Ausgänge auf dunkler Platte,** wie bei Europa und Asdrubale; `ODD` und `EVEN` in aufgehellten Sektionsfarben.
 - **Bypass `IN` → `SUM`.**
+- **DC-Kopplung als Option.** Die Koppel-Hochpässe der Vorlage bleiben Standard; abschaltbar, damit Band A auch langsame Steuerspannungen durchlässt. Die Inversion der linken Spalte habe ich bewusst beibehalten, auch wenn Steuerspannungen dadurch invertiert herauskommen.
+- **`LVL POLY` addiert statt abzuschwächen.** Anders als `LEVEL CV` wirkt der Poly-Eingang zusätzlich zur Reglerstellung und bipolar, damit ein Kabel ein ganzes Spektrum anheben oder absenken kann. Die Kanäle stehen für Bänder, daher gilt der Wert für alle Stimmen.
+- **`BANDS` für die angezeigte Stimme.** Ein Kabel kann nicht zehn Bänder für sechzehn Stimmen tragen; ich habe mich für die Stimme entschieden, die gerade auf dem Panel zu sehen ist.

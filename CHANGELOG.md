@@ -45,6 +45,11 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   outputs before the level controls, ODD/EVEN/SUM outputs. Polyphonic with
   individual settings for all 16 channels; right-click "Apply to all 16
   channels", "Apply to all 10 bands" and "Apply to all bands and channels".
+  Polyphonic level input LVL POLY (channels 1–10 = bands A–J, added to the
+  knob, bipolar, same for all voices) and polyphonic output BANDS (bands A–J
+  of the displayed voice on one 10-channel cable); context menu option
+  "DC-coupled" removes the 10 Hz coupling highpasses so that band A also
+  passes control voltages.
 - **Campi** – expander for Partita (16 HP): one envelope output per band,
   logarithmic (1 V per 6 dB, matching Partita's level CV, e.g. for a vocoder
   with two Partitas), shared attack and release, polyphonic. Plus a Q knob and

@@ -322,12 +322,22 @@ struct PartitaCoefs {
     Coef1 outStage;                // 56k, Koppel-C 0,47u/33k, 22k
     Coef1 outLp;                   // 56k||100p und 22k||100p zusammengefasst
     double fs = 0.0;
+    bool dcCoupled = false;
 
-    void design(double sampleRate) {
+    // dcCoupled: Eingangs- und Ausgangs-Koppel-C (Hochpaesse 10,3 Hz und
+    // 10 Hz) entfallen, beide Stufen werden reine Verstaerkungen. Gleich-
+    // spannung kommt dann nur ueber Band A (Tiefpass) durch, also BAND OUT A,
+    // ODD und SUM; B-I und J haben eine Nullstelle bei 0 Hz.
+    void design(double sampleRate, bool dc = false) {
         fs = sampleRate;
+        dcCoupled = dc;
         const double K1k = warpK(1000.0, fs);
-        // Eingang: -(39k/33k) * s t1/(1 + s t1)
-        {
+        // Eingang: -(39k/33k) * s t1/(1 + s t1), DC-gekoppelt nur -(39k/33k).
+        // (Nicht ueber bilinear1 mit d1 = 0: das ergaebe einen Pol bei Nyquist.)
+        if (dc) {
+            inStage = Coef1();
+            inStage.b0 = float(-39.0 / 33.0);
+        } else {
             const double t1 = 33e3 * 0.47e-6;
             inStage = bilinear1(-(39.0 / 33.0) * t1, 0.0, t1, 1.0, K1k);
         }
@@ -368,8 +378,12 @@ struct PartitaCoefs {
             const double a1 = 1.0 / (1.0 + g * (g + k0));
             svfA1[b] = float(a1); svfA2[b] = float(a1 * g); svfA3[b] = float(a1 * g * g);
         }
-        // Ausgang: (-56k/33k) * s t37/(1 + s t37) * (-22k/33k)
-        {
+        // Ausgang: (-56k/33k) * s t37/(1 + s t37) * (-22k/33k),
+        // DC-gekoppelt nur (56k/33k) * (22k/33k)
+        if (dc) {
+            outStage = Coef1();
+            outStage.b0 = float((56.0 / 33.0) * (22.0 / 33.0));
+        } else {
             const double t37 = 33e3 * 0.47e-6;
             outStage = bilinear1((56.0 / 33.0) * (22.0 / 33.0) * t37, 0.0, t37, 1.0, K1k);
         }
