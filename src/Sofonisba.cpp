@@ -3928,65 +3928,10 @@ struct BeatsFactorTrimpot : Trimpot {
 // ---------------------------------------------------------------------
 static const float STAGE_LEGEND_WIDTH_MM = 42.f; // Legendenbox 40mm + Luft
 
-struct StageLegendPanel : TransparentWidget {
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgFillColor(args.vg, nvgRGB(205, 226, 224));
-		nvgFill(args.vg);
-		nvgStrokeColor(args.vg, COLOR_STAGEMOD);
-		nvgStrokeWidth(args.vg, 1.5f);
-		nvgStroke(args.vg);
-
-	}
-};
-
-static void addStageLegend(ModuleWidget* w, float xStart) {
-	const float boxW = 40.f;
-	const float boxLeft = xStart - 16.f - 1.f - boxW;
-	const float boxTop = 12.f;
-	const float boxBottom = 126.f;
-	const NVGcolor textColor = nvgRGB(0, 100, 94); // dunkleres Teal, lesbar auf getoentem Grund
-	const float fs = 10.f;
-
-	// Zwei getrennte Boxen: oben die Buttons (bis QUANT-Reihe, y=68), unten
-	// Rest (ab TIME EXT-Reihe, y=76); Trennung bei y=72, 3mm Luecke.
-	const float splitTop = 70.5f, splitBottom = 73.5f;
-	StageLegendPanel* bgTop = new StageLegendPanel;
-	bgTop->box.pos = mm2px(Vec(boxLeft, boxTop));
-	bgTop->box.size = mm2px(Vec(boxW, splitTop - boxTop));
-	w->addChild(bgTop);
-	StageLegendPanel* bgBottom = new StageLegendPanel;
-	bgBottom->box.pos = mm2px(Vec(boxLeft, splitBottom));
-	bgBottom->box.size = mm2px(Vec(boxW, boxBottom - splitBottom));
-	w->addChild(bgBottom);
-
-	const float rightX = boxLeft + boxW - 2.f;
-	struct Row { float y; const char* text; };
-	static const Row rows[] = {
-		{20.f,  "PULSE 1 | 2"},
-		{28.f,  "SKIP | MUTE"},
-		{36.f,  "STOP | SUSTAIN"},
-		{44.f,  "ENABLE"},
-		{52.f,  "FIRST | LAST"},
-		{60.f,  "SLOPE | Q-GLIDE"},
-		{68.f,  "QUANT | VOLT EXT"},
-		{76.f,  "TIME EXT | NORM"},
-		{88.f,  "CURVE | SHAPE"},
-		{100.f, "TIME RANGE"},
-		{115.f, "RANGE"},
-	};
-	for (const Row& r : rows) {
-		w->addChild(new PanelLabel(Vec(rightX, r.y), r.text, textColor, fs,
-		                           NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE));
-	}
-	// Slider-Namen vertikal am linken Rand der Legendenbox, mittig auf den Slidern.
-	const float vx = boxLeft + 4.5f;
-	w->addChild(new PanelLabel(Vec(vx, 42.f), "VOLTAGE", textColor, fs,
-	                           NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, -90.f));
-	w->addChild(new PanelLabel(Vec(vx, 98.f), "TIME", textColor, fs,
-	                           NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, -90.f));
-}
+// Die Legende selbst (Boxen + Beschriftung) steht seit der SVG-Umstellung
+// in res/Sofonisba.svg bzw. res/Lucia.svg (make_panel_sofonisba.py /
+// make_panel_lucia.py). addStageLegend()/StageLegendPanel sind entfallen;
+// STAGE_LEGEND_WIDTH_MM bleibt, weil die Spaltenrechnung es braucht.
 
 
 struct Marf248Widget : ModuleWidget {
@@ -4104,6 +4049,11 @@ struct Marf248Widget : ModuleWidget {
 		// (Section A: nach rechts, Section B: nach links). Muss zu
 		// CTRL_ELEM_SHIFT in make_panel_sofonisba.py passen.
 		const float ctrlElemShiftMM = 2.5f;
+		// Gleiches Prinzip fuer die Buchsen der Jacks-Spalte: 1,5mm zur
+		// unbeschrifteten Seite versetzt, damit START/STOP/ADDR... neben der
+		// Buchse genug Platz bis zur Rahmenlinie haben. Die BPM-Anzeige bleibt
+		// mittig im Rahmen. Muss zu JACK_ELEM_SHIFT in make_panel_sofonisba.py passen.
+		const float jackElemShiftMM = 1.5f;
 
 		// Eigene Spalte ganz links fuer die vier modulweit geteilten
 		// External-CV-Eingaenge (vorher Teil von colA - das machte Section
@@ -4216,7 +4166,10 @@ struct Marf248Widget : ModuleWidget {
 			// siehe ctrlElemShiftMM oben).
 			float ctrlFrame = controlsCols[s];
 			float ctrl = ctrlFrame + (s == 0 ? ctrlElemShiftMM : -ctrlElemShiftMM);
-			float jack = jacksCols[s];
+			// jackFrame = Mitte des Rahmens, jack = Achse der Buchsen (versetzt,
+			// siehe jackElemShiftMM oben).
+			float jackFrame = jacksCols[s];
+			float jack = jackFrame + (s == 0 ? jackElemShiftMM : -jackElemShiftMM);
 			float outCol = outputsCols[s];
 
 			// Controls-Rahmen: dekorative Umrandung der Controls-Spalte
@@ -4307,7 +4260,7 @@ struct Marf248Widget : ModuleWidget {
 			// VOUT/TOUT in die eigene Spalte umgezogen sind.
 			TempoBpmDisplay* bpmDisplay = new TempoBpmDisplay;
 			bpmDisplay->box.size = mm2px(Vec(22.f, 9.f));
-			bpmDisplay->box.pos = mm2px(Vec(jack, 51)).minus(bpmDisplay->box.size.div(2));
+			bpmDisplay->box.pos = mm2px(Vec(jackFrame, 51)).minus(bpmDisplay->box.size.div(2));
 			bpmDisplay->module = dynamic_cast<Marf248*>(module);
 			bpmDisplay->section = s;
 			addChild(bpmDisplay);
@@ -4830,32 +4783,6 @@ struct StageActivateButton : OpaqueWidget {
 };
 
 struct Marf248CompactWidget : ModuleWidget {
-	// Label-Helfer 1:1 aus Marf248Widget uebernommen (siehe dortige
-	// Kommentare - hier nicht wiederholt, da wortidentisch). Eigene Kopie
-	// statt gemeinsamer Basisklasse, da ModuleWidget-Subklassen in VCV
-	// Rack keine gemeinsame Zwischenklasse ueblich ist und der Aufwand
-	// einer eigenen Basisklasse fuer drei Zeilen nicht lohnt.
-	void addLabelBelow(Vec posMM, float yOffsetMM, const std::string& text, NVGcolor color, float fontSize = 9.f) {
-		addChild(new PanelLabel(posMM + Vec(0.f, yOffsetMM), text, color, fontSize, NVG_ALIGN_CENTER | NVG_ALIGN_TOP));
-	}
-
-	void addLabelSide(Vec posMM, float xOffsetMM, float dir, const std::string& text, NVGcolor color, float fontSize = 6.5f) {
-		int align = (dir >= 0.f) ? (NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE) : (NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-		addChild(new PanelLabel(posMM + Vec(dir * xOffsetMM, 0.f), text, color, fontSize, align));
-	}
-
-	void addLabelVertical(Vec posMM, float xOffsetMM, const std::string& text, NVGcolor color, float fontSize) {
-		addChild(new PanelLabel(posMM + Vec(xOffsetMM, 0.f), text, color, fontSize,
-		                        NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, -90.f));
-	}
-
-	// Freistehendes Label ohne Element-Bezug (fuer STAGE/AKTIV-
-	// Beschriftung des neuen Auswahl-Blocks) - in Marf248Widget nicht
-	// noetig, da dort jedes Label an ein konkretes Element gekoppelt ist.
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color, float fontSize = 9.f) {
-		addChild(new PanelLabel(posMM, text, color, fontSize, NVG_ALIGN_CENTER | NVG_ALIGN_TOP));
-	}
-
 	// Fuer jede der 16 Stages ALLE zugehoerigen Widgets (Params + Lights)
 	// an derselben Panel-Position - Sichtbarkeit wird in step() anhand
 	// von module->displayedStage umgeschaltet (siehe dort).
@@ -4864,164 +4791,76 @@ struct Marf248CompactWidget : ModuleWidget {
 	Marf248CompactWidget(Marf248* module) {
 		setModule(module);
 
-		// Geometrie-Konstanten und Spaltenpositionen 1:1 aus Marf248Widget
-		// uebernommen (siehe dortige ausfuehrliche Kommentare - hier nicht
-		// wiederholt), MIT EINER Ausnahme: xStep/die 16-fache Wiederholung
-		// entfaellt komplett, es gibt nur den einen Stage-Slot bei xStart.
-		// colBOutputs/colBJacks/colBControls/colPresets ruecken dadurch
-		// deutlich naeher an Section A heran als auf der 146HP-Vollversion.
-		const float frameWidthMM = 32.f;
-		const float frameTopMM = 12.f;
-		const float frameBottomMM = 126.f;
-		// gapControlsToJacks/gapJacksToOutputs (Kompaktversion-Anpassung,
-		// Kinovice-Feedback "BPM-Spalte zu schmal"): jacksFrameWidthMM und
-		// outputsFrameWidthMM unten wurden gegenueber der Vollversion
-		// verbreitert (BPM-Anzeige ist 22mm breit, Auswahl-Knob + Aktivieren-
-		// Button brauchen mehr als die urspruenglichen 12mm) - die Gaps
-		// wurden entsprechend mitgezogen, um ca. 2mm Luft zu den
-		// Nachbarspalten zu behalten (gleiches Prinzip wie in der
-		// Vollversion, nur mit den neuen, groesseren Rahmenbreiten
-		// gegengerechnet).
-		const float gapControlsToJacks = 21.f;
-		const float gapJacksToOutputs = 22.f;
+		// Panel-Grafik (Hintergrund, Rahmen, Ausgangsplatten, Trennlinien,
+		// Legende, alle Beschriftungen) kommt seit der SVG-Umstellung aus
+		// res/Lucia.svg, erzeugt mit make_panel_lucia.py. Ersetzt PanelBackground/
+		// PanelBorder/StageFrame/HDivider/PanelLabel/addStageLegend in diesem
+		// Widget. Alle Positionen hier muessen mit dem Skript uebereinstimmen.
+		//
+		// Spalten wie Sofonisba (Bedienspalte 20mm mit Beschriftung daneben),
+		// mit zwei Lucia-Besonderheiten: Buchsenspalte 24mm (die 22mm breite
+		// BPM-Anzeige passt hinein) und VOUT-Spalte 16mm (Platz fuer den
+		// 14mm-Auswahl-Knopf). Rahmenbreiten selbst stehen nur im Skript.
+		const float colToControlsGap = 22.f;     // 10 + 10 + 2mm Luft
+		const float gapControlsToJacks = 24.f;   // 10 + 12 + 2mm Luft
+		const float gapJacksToOutputs = 22.f;    // 12 + 8 + 2mm Luft
 		const float gapOutputsToStage = 26.f;
-		// 12 -> 16mm (Kinovice-Feedback "Auswahl-Knob soll in die VOUT/
-		// TOUT-Spalte, die muss dafuer breiter werden"): Platz fuer den
-		// 14mm-Auswahl-Knob (Radius 7mm, passt jetzt mit 1mm Luft) und den
-		// 8mm-Aktivieren-Button, siehe deren neue Platzierung weiter unten.
-		const float outputsFrameWidthMM = 16.f;
-		const float controlsFrameWidthMM = 14.f;
-		// 20 -> 24mm (Kinovice-Feedback "BPM-Spalte zu schmal"):
-		// TempoBpmDisplay ist 22mm breit (siehe deren Platzierung weiter
-		// unten) und ragte bei 20mm Rahmenbreite links/rechts ueber den
-		// Rahmen hinaus.
-		const float jacksFrameWidthMM = 24.f;
+		const float presetFrameWidthMM = 20.f;
+		// Bauteile der Bedienspalte 2,5mm und Buchsen der Buchsenspalte 1,5mm
+		// zur unbeschrifteten Seite versetzt, wie bei Sofonisba (muss zu
+		// CTRL_ELEM_SHIFT/JACK_ELEM_SHIFT in make_panel_lucia.py passen).
+		const float ctrlElemShiftMM = 2.5f;
+		const float jackElemShiftMM = 1.5f;
 
 		float colExt = 18.f;
-		const float colToControlsGap = 19.f;
 		float colAControls = colExt + colToControlsGap;
 		float colAJacks = colAControls + gapControlsToJacks;
 		float colAOutputs = colAJacks + gapJacksToOutputs;
-		// xStart: Position des EINEN Stage-Slots (entspricht der
-		// bisherigen Position von Stage 1 auf der Vollversion).
+		// xStart: Position des EINEN Stage-Slots (rechts neben der Legende).
 		float xStart = colAOutputs + gapOutputsToStage + STAGE_LEGEND_WIDTH_MM;
-		// Kompaktversion-spezifisch: Section B folgt direkt auf den einen
-		// Slot (ein gapOutputsToStage-Abstand), statt nach 15 weiteren
-		// xStep-Schritten wie auf der Vollversion.
+		// Section B folgt direkt auf den einen Slot.
 		float colBOutputs = xStart + gapOutputsToStage;
 		float colBJacks = colBOutputs + gapJacksToOutputs;
 		float colBControls = colBJacks + gapControlsToJacks;
 		float colPresets = colBControls + colToControlsGap;
 
-		const float presetFrameWidthMM = 20.f;
-		const float presetFrameTopMM = 12.f;
-		const float presetFrameBottomMM = 127.f;
-
-		// HP aus dem tatsaechlichen Platzbedarf ableiten statt fixem Wert -
-		// Kompaktversion ist deutlich schmaler als die 146HP-Vollversion,
-		// aber die genaue Breite haengt von allen Spaltenabstaenden oben
-		// ab. +2HP Sicherheitsmarge fuer die Preset-Rahmenkante.
-		// Rechte Kante der Preset-Rahmen = colPresets + presetFrameWidthMM/2;
-		// dahinter 10mm Randmarge (wie Sofonisba), aufgerundet auf ganze HP.
-		// (Frueher: Abschneiden + 2HP -> Marge nur 0..5mm, Presets am Rand.)
+		// HP aus dem Platzbedarf: rechte Preset-Rahmenkante + 10mm Rand,
+		// aufgerundet (ergibt 53 HP, vorher 51 HP mit 14mm-Bedienspalte).
+		// make_panel_lucia.py rechnet identisch, setPanel() uebernimmt die
+		// Breite dann aus dem SVG.
 		int hpInt = (int) std::ceil((colPresets + presetFrameWidthMM / 2.f + 10.f) / 5.08f);
 		const float HP = (float) hpInt;
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-
-		PanelBackground* panelBg = new PanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Lucia.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Modulname (wie bei Sofonisba oben links im Streifen 0-12mm; die Clear/
-		// Reset/Auto-Fill-Taster liegen bei xStart, also deutlich weiter rechts).
-		// Modulname zentriert wie bei den anderen Modulen; die Taster sitzen mit Abstand rechts davon.
+		// Modulname zentriert (steht im SVG); Clear/Reset/Auto-Fill rechts daneben.
 		const float titleCenterMM = HP * 5.08f / 2.f;
-		addChild(new PanelLabel(Vec(titleCenterMM, 3.5f), "LUCIA", COLOR_SYSTEM, 13.f));
 		const float btnX0 = titleCenterMM + 18.f;   // Clear; Reset und Auto-Fill folgen im Abstand von 12mm
 
-		// --- External-CV-Spalte ganz links: 1:1 aus Marf248Widget
-		// (vier modulweit geteilte EXT-A/B/C/D-Eingaenge).
-		const float extFrameWidthMM = 20.f;
-		const float extFrameTopMM = 12.f;
-		// Wie in Marf248Widget (108mm) - Auswahl-Knob/Aktivieren-Button
-		// sitzen jetzt stattdessen in der VOUT/TOUT-Spalte (Kinovice-
-		// Feedback, siehe dortige Platzierung weiter unten), diese Spalte
-		// bleibt daher unveraendert.
-		const float extFrameBottomMM = 108.f;
-		StageFrame* extFrame = new StageFrame;
-		extFrame->box.pos = mm2px(Vec(colExt - extFrameWidthMM / 2.f, extFrameTopMM));
-		extFrame->box.size = mm2px(Vec(extFrameWidthMM, extFrameBottomMM - extFrameTopMM));
-		addChild(extFrame);
+		// --- External-CV-Spalte ganz links (vier modulweit geteilte Eingaenge)
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 22)), module, Marf248::EXT_A_INPUT));
-		addLabelBelow(Vec(colExt, 22), 5.5f, "EXT A", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 44)), module, Marf248::EXT_B_INPUT));
-		addLabelBelow(Vec(colExt, 44), 5.5f, "EXT B", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 66)), module, Marf248::EXT_C_INPUT));
-		addLabelBelow(Vec(colExt, 66), 5.5f, "EXT C", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 88)), module, Marf248::EXT_D_INPUT));
-		addLabelBelow(Vec(colExt, 88), 5.5f, "EXT D", COLOR_STAGEMOD, 10.f);
 
-		// --- Jacks-Rahmen Section A/B: 1:1 aus Marf248Widget.
-		const float jacksFrameTopMM = 12.f;
-		const float jacksFrameBottomMM = 121.f;
-		float jacksColsFrame[2] = {colAJacks, colBJacks};
-		for (int s = 0; s < 2; s++) {
-			StageFrame* jacksFrame = new StageFrame;
-			jacksFrame->box.pos = mm2px(Vec(jacksColsFrame[s] - jacksFrameWidthMM / 2.f, jacksFrameTopMM));
-			jacksFrame->box.size = mm2px(Vec(jacksFrameWidthMM, jacksFrameBottomMM - jacksFrameTopMM));
-			addChild(jacksFrame);
-		}
-
-		// --- Outputs-Rahmen (VOUT/TOUT/TIME) Section A/B: 1:1 aus
-		// Marf248Widget, ABER Section-A-Rahmen (Kinovice-Feedback) nach
-		// unten verlaengert, da darunter jetzt Auswahl-Knob + Aktivieren-
-		// Button fuer den Single-Stage-Slot sitzen (siehe unten) - Section
-		// B bleibt bei der urspruenglichen Hoehe, da dort nichts
-		// dazukommt.
-		const float outputsFrameTopMM = 12.f;
-		const float outputsFrameBottomMM = 61.f;
-		const float outputsFrameBottomMM_A = 126.f;
-		float outputsColsFrame[2] = {colAOutputs, colBOutputs};
-		float outputsColsFrameBottom[2] = {outputsFrameBottomMM_A, outputsFrameBottomMM};
-		for (int s = 0; s < 2; s++) {
-			StageFrame* outputsFrame = new StageFrame;
-			outputsFrame->box.pos = mm2px(Vec(outputsColsFrame[s] - outputsFrameWidthMM / 2.f, outputsFrameTopMM));
-			outputsFrame->box.size = mm2px(Vec(outputsFrameWidthMM, outputsColsFrameBottom[s] - outputsFrameTopMM));
-			addChild(outputsFrame);
-		}
-
-		// Auswahl-Knob + Aktivieren-Button fuer den Single-Stage-Slot:
-		// jetzt in der (verbreiterten, siehe outputsFrameWidthMM oben)
-		// VOUT/TOUT/TIME-Spalte von Section A, direkt unter TIME (y=49) -
-		// Kinovice-Feedback, naeher am eigentlichen Stage-Slot als die
-		// vorherige Platzierung in der Ext-Spalte. pendingStage/
-		// displayedStage gelten modulweit fuer beide Sections (siehe
-		// Member-Kommentar in Marf248), daher genuegt EINE Instanz hier,
-		// keine zweite in der Section-B-Spalte noetig. Erster Entwurf,
-		// lokal gegenchecken.
-		addLabel(Vec(colAOutputs, 70.f), "STAGE", COLOR_STAGEMOD, 7.f);
+		// --- Stage-Auswahl unter VOUT/TOUT/TIME von Section A: Auswahl-Knopf +
+		// Aktivieren-Taster. pendingStage/displayedStage gelten modulweit fuer
+		// beide Sections, daher genuegt EINE Instanz.
 		StageSelectKnob* selectKnob = new StageSelectKnob;
 		selectKnob->module = module;
 		selectKnob->box.pos = mm2px(Vec(colAOutputs, 84.f)).minus(selectKnob->box.size.div(2));
 		addChild(selectKnob);
-		addLabel(Vec(colAOutputs, 95.f), "AKTIVIEREN", COLOR_STAGEMOD, 6.f);
 		StageActivateButton* activateBtn = new StageActivateButton;
 		activateBtn->module = module;
 		activateBtn->box.pos = mm2px(Vec(colAOutputs, 106.f)).minus(activateBtn->box.size.div(2));
 		addChild(activateBtn);
 
-		// --- Section A und B: identischer Aufbau, 1:1 aus Marf248Widget
-		// uebernommen (Param-/Input-/Output-Id-Arrays, Zuordnung siehe
-		// dortige Kommentare).
+		// --- Section A und B: identischer Aufbau wie Marf248Widget
 		float controlsCols[2] = {colAControls, colBControls};
 		float jacksCols[2] = {colAJacks, colBJacks};
 		float outputsCols[2] = {colAOutputs, colBOutputs};
@@ -5059,43 +4898,26 @@ struct Marf248CompactWidget : ModuleWidget {
 		int beatsFactorCvInputs[2] = {Marf248::BEATS_FACTOR_CV_A_INPUT, Marf248::BEATS_FACTOR_CV_B_INPUT};
 
 		for (int s = 0; s < 2; s++) {
-			float ctrl = controlsCols[s];
-			float jack = jacksCols[s];
+			// ctrlFrame/jackFrame = Mitte der Rahmen, ctrl/jack = Achse der
+			// Bauteile (versetzt, siehe ctrlElemShiftMM/jackElemShiftMM oben).
+			float ctrl = controlsCols[s] + (s == 0 ? ctrlElemShiftMM : -ctrlElemShiftMM);
+			float jackFrame = jacksCols[s];
+			float jack = jackFrame + (s == 0 ? jackElemShiftMM : -jackElemShiftMM);
 			float outCol = outputsCols[s];
 
-			const float controlsFrameTopMM = 12.f;
-			const float controlsFrameBottomMM = 120.f;
-			StageFrame* controlsFrame = new StageFrame;
-			controlsFrame->box.pos = mm2px(Vec(ctrl - controlsFrameWidthMM / 2.f, controlsFrameTopMM));
-			controlsFrame->box.size = mm2px(Vec(controlsFrameWidthMM, controlsFrameBottomMM - controlsFrameTopMM));
-			addChild(controlsFrame);
-
+			// Bedienspalte: Tempo-Knopf, Attenuverter, Beats Factor, Run,
+			// Mode/Pendulum, Stage-Adresse
 			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(ctrl, 20)), module, timeMultParams[s]));
 			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 30)), module, timeMultAttenParams[s]));
 			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, 38)), module, beatsFactorParams[s]));
 
-			HDivider* divTimeMultRun = new HDivider;
-			divTimeMultRun->box.pos = mm2px(Vec(ctrl - 4.f, 44.f));
-			divTimeMultRun->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divTimeMultRun);
-
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 50)), module, runParams[s]));
 			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, 50)), module, runLights[s]));
-
-			HDivider* divRunMode = new HDivider;
-			divRunMode->box.pos = mm2px(Vec(ctrl - 4.f, 58.f));
-			divRunMode->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divRunMode);
 
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 64)), module, modeParams[s]));
 			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 64)), module, modeLights[s]));
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 72)), module, pendulumParams[s]));
 			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 72)), module, pendulumLights[s]));
-
-			HDivider* divModeAddr = new HDivider;
-			divModeAddr->box.pos = mm2px(Vec(ctrl - 4.f, 77.f));
-			divModeAddr->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divModeAddr);
 
 			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 83)), module, addrKnobParams[s]));
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 91)), module, addrModeParams[s]));
@@ -5107,54 +4929,39 @@ struct Marf248CompactWidget : ModuleWidget {
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 115)), module, addrResetParams[s]));
 			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 115)), module, addrResetLights[s]));
 
+			// Buchsenspalte: Start/Stop, Tempo-CV, BPM-Anzeige (mittig im
+			// Rahmen), Beats-CV, P1/P2/All Pulses, Adress-CV + Kanalwahl
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 20)), module, startInputs[s]));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 28)), module, stopInputs[s]));
-
-			HDivider* divStartTimeMult = new HDivider;
-			divStartTimeMult->box.pos = mm2px(Vec(jack - 9.f, 33.f));
-			divStartTimeMult->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divStartTimeMult);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 41)), module, timeMultCvInputs[s]));
 
 			TempoBpmDisplay* bpmDisplay = new TempoBpmDisplay;
 			bpmDisplay->box.size = mm2px(Vec(22.f, 9.f));
-			bpmDisplay->box.pos = mm2px(Vec(jack, 51)).minus(bpmDisplay->box.size.div(2));
+			bpmDisplay->box.pos = mm2px(Vec(jackFrame, 51)).minus(bpmDisplay->box.size.div(2));
 			bpmDisplay->module = dynamic_cast<Marf248*>(module);
 			bpmDisplay->section = s;
 			addChild(bpmDisplay);
 
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 63)), module, beatsFactorCvInputs[s]));
 
-			HDivider* divOutPulse = new HDivider;
-			divOutPulse->box.pos = mm2px(Vec(jack - 9.f, 68.f));
-			divOutPulse->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divOutPulse);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 76)), module, p1Outputs[s]));
 			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 76)), module, p1ActiveLights[s]));
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 84)), module, p2Outputs[s]));
 			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 84)), module, p2ActiveLights[s]));
-
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 92)), module, apoutOutputs[s]));
 
-			HDivider* divApoutAddr = new HDivider;
-			divApoutAddr->box.pos = mm2px(Vec(jack - 9.f, 97.f));
-			divApoutAddr->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divApoutAddr);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 105)), module, addrExtInputs[s]));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 113)), module, addrExtChannelInputs[s]));
 
+			// Ausgangsspalte VOUT/TOUT/TIME
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 20)), module, voutOutputs[s]));
-			addLabelBelow(Vec(outCol, 20), 5.5f, "VOUT", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 34.5f)), module, toutOutputs[s]));
-			addLabelBelow(Vec(outCol, 34.5f), 5.5f, "TOUT", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 49)), module, timeStaticOutputs[s]));
-			addLabelBelow(Vec(outCol, 49), 5.5f, "TIME", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 		}
 
-		// --- Single-Stage-Slot bei xStart: 1:1-Layout aus Marf248Widget
-		// (siehe dortige Kommentare), aber nur EIN x statt 16 realer
-		// Spalten - alle 16 Widget-Sets uebereinander, Sichtbarkeit steuert
-		// step() unten.
+		// --- Single-Stage-Slot bei xStart: Layout wie eine Stage-Spalte von
+		// Marf248Widget, alle 16 Widget-Sets uebereinander, Sichtbarkeit
+		// steuert step() unten.
 		const float sliderColOffsetX = -10.f;
 		const float voltSliderY = 42.f;
 		const float timeSliderY = 98.f;
@@ -5168,15 +4975,8 @@ struct Marf248CompactWidget : ModuleWidget {
 		const float rangeOffsetX = 6.f;
 		const float rangeY = 115.f;
 
-		addStageLegend(this, xStart);
-
 		float x = xStart;
 		float sliderX = x + sliderColOffsetX;
-
-		StageFrame* frame = new StageFrame;
-		frame->box.pos = mm2px(Vec(x - frameWidthMM / 2.f, frameTopMM));
-		frame->box.size = mm2px(Vec(frameWidthMM, frameBottomMM - frameTopMM));
-		addChild(frame);
 
 		for (int i = 0; i < NUM_STAGES; i++) {
 			ParamWidget* voltSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, voltSliderY)), module, Marf248::STAGE_VOLTAGE_PARAM + i);
@@ -5264,11 +5064,7 @@ struct Marf248CompactWidget : ModuleWidget {
 			stageWidgets[i].push_back(rangeKnob);
 		}
 
-		// --- Global Clear/Reset/AutoFill: zentriert ueber dem EINEN
-		// Stage-Slot (statt ueber 16 Spalten gemittelt wie auf der
-		// Vollversion) - 8mm-Pitch um xStart herum statt 12mm-Pitch ab
-		// colClear, damit alle drei Buttons innerhalb der 32mm-Rahmenbreite
-		// bleiben.
+		// --- Global Clear/Reset/AutoFill rechts neben dem Modulnamen
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0, 6)), module, Marf248::CLEAR_PARAM));
 		addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(btnX0, 6)), module, Marf248::CLEAR_LIGHT));
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0 + 12.f, 6)), module, Marf248::RESET_VALUES_PARAM));
@@ -5276,39 +5072,22 @@ struct Marf248CompactWidget : ModuleWidget {
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0 + 24.f, 6)), module, Marf248::AUTOFILL_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(btnX0 + 24.f, 6)), module, Marf248::AUTOFILL_LIGHT));
 
-		// --- Preset-Spalte ganz rechts: 1:1 aus Marf248Widget.
-		StageFrame* presetFrame = new StageFrame;
-		presetFrame->box.pos = mm2px(Vec(colPresets - presetFrameWidthMM / 2.f, presetFrameTopMM));
-		presetFrame->box.size = mm2px(Vec(presetFrameWidthMM, presetFrameBottomMM - presetFrameTopMM));
-		addChild(presetFrame);
-
-		addLabelVertical(Vec(colPresets, (20.f + 44.f) / 2.f), 6.f, "PRESETS", COLOR_SYSTEM, 16.f);
-
+		// --- Preset-Spalte ganz rechts
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_LIGHT));
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_LIGHT));
-
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_LIGHT));
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_LIGHT));
 
-		HDivider* divPresets = new HDivider;
-		divPresets->box.pos = mm2px(Vec(colPresets - 9.f, 49.f));
-		divPresets->box.size = mm2px(Vec(18.f, 0.f));
-		addChild(divPresets);
-
 		const float presetStartY = 55.f;
 		const float presetStepY = 6.f;
-
-		addLabelVertical(Vec(colPresets, (presetStartY + (presetStartY + 11.f * presetStepY)) / 2.f), 6.f, "PRESET NR", COLOR_SYSTEM, 16.f);
-
 		for (int p = 0; p < 12; p++) {
 			float y = presetStartY + p * presetStepY;
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_PARAM + p));
 			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_LIGHT + p));
-			addLabelSide(Vec(colPresets, y), 4.f, -1.f, std::to_string(p + 1), COLOR_SYSTEM, 13.f);
 		}
 	}
 

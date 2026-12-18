@@ -74,6 +74,8 @@ gapOutputsToStage = 26.0
 outputsFrameWidthMM = 12.0
 controlsFrameWidthMM = 20.0  # 14 -> 20
 CTRL_ELEM_SHIFT = 2.5        # Bauteile der Bedienspalte aus der Mitte versetzt
+CTRL_LABEL_AIR = 1.05        # Luft zwischen Bauteilrand und Beschriftung (vorher 0,25)
+JACK_ELEM_SHIFT = 1.5        # Buchsen der Jacks-Spalte aus der Mitte versetzt (wie CTRL_ELEM_SHIFT)
 colExt = 18.0
 colToControlsGap = 22.0     # 19 -> 22 (breitere Bedienspalte)
 
@@ -250,14 +252,17 @@ def build(te):
         for y in (44.0, 58.0, 77.0):
             p.line("Linien", e - 4.0, y, e + 4.0, y, COL["frame"])
         p.text(e, 10.0, "TEMPO", FS_CTRL, COL["ink"])
-        # Abstand = Bauteilradius + 0,25 mm (Trimpot ca. 3,1 mm, LEDButton ca. 2,45 mm).
+        # Abstand = Bauteilradius + CTRL_LABEL_AIR (Trimpot ca. 3,1 mm, LEDButton
+        # ca. 2,45 mm). Mit 0,25 mm Luft klebten die Beschriftungen am Bauteil,
+        # jetzt sitzen sie mittiger im freien Raum zwischen Bauteil und Rahmen.
         # Passt ein Text nicht zwischen Bauteil und Rahmenkante (0,5 mm Luft),
         # wird die Schrift fuer dieses Label verkleinert.
-        ctrl_labels = ((30, "ATT", 3.35), (38, "BEAT", 3.35), (50, "RUN", 2.7),
-                       (64, "REV", 2.7), (72, "PEND", 2.7), (83, "ADDR", 3.35),
-                       (91, "EXT", 2.7), (99, "CONT", 2.7), (107, "STRB", 2.7),
-                       (115, "RST", 2.7))
-        for y, s, gap in ctrl_labels:
+        ctrl_labels = ((30, "ATT", 3.1), (38, "BEAT", 3.1), (50, "RUN", 2.45),
+                       (64, "REV", 2.45), (72, "PEND", 2.45), (83, "ADDR", 3.1),
+                       (91, "EXT", 2.45), (99, "CONT", 2.45), (107, "STRB", 2.45),
+                       (115, "RST", 2.45))
+        for y, s, radius in ctrl_labels:
+            gap = radius + CTRL_LABEL_AIR
             room = controlsFrameWidthMM / 2.0 + CTRL_ELEM_SHIFT - 0.5 - gap
             fs = FS_CTRL
             w = te.width(s, fs)
@@ -266,7 +271,11 @@ def build(te):
             p.text(e + side * gap, y, s, fs, COL["ink"],
                    anchor="end" if side < 0 else "start")
 
-        # Jacks-Spalte mit dunkler Platte fuer P1/P2/ALL
+        # Jacks-Spalte mit dunkler Platte fuer P1/P2/ALL. Rahmen, Platte und
+        # Linien bleiben mittig (jack), die Buchsen sitzen um JACK_ELEM_SHIFT
+        # zur unbeschrifteten Seite versetzt (je), damit die Beschriftung
+        # daneben Platz bis zur Rahmenlinie hat.
+        je = jack - side * JACK_ELEM_SHIFT
         p.frame(jack, 12.0, 121.0, 20.0, band=sc)
         p.rect("Felder", jack - 9.2, 69.2, 18.4, 27.0, COL["plate"], r=0.8)
         for y in (33.0, 97.0):
@@ -276,7 +285,17 @@ def build(te):
                        (92, "ALL", True), (105, "ADDR", False), (113, "CH", False))
         for y, s, on_plate in jack_labels:
             gap = 5.4 if on_plate else 4.6
-            p.text(jack + side * gap, y, s, FS_SMALL,
+            # Wie in der TEMPO-Spalte: passt ein Wort nicht zwischen Buchse und
+            # Rahmenlinie (bzw. Plattenkante) mit 0,5 mm Luft, wird nur dieses
+            # Wort verkleinert. Seit dem Buchsenversatz passt alles in voller
+            # Groesse, die Regel bleibt als Sicherung fuer neue Beschriftungen.
+            edge = 9.2 if on_plate else 10.0 - FRAME_STROKE / 2.0
+            room = edge + JACK_ELEM_SHIFT - 0.5 - gap
+            fs = FS_SMALL
+            w = te.width(s, fs)
+            if w > room:
+                fs = fs * room / w
+            p.text(je + side * gap, y, s, fs,
                    COL["plate_ink"] if on_plate else COL["ink"],
                    anchor="end" if side < 0 else "start")
 
@@ -359,7 +378,7 @@ def preview_layer():
             btn(ctrl, y)
         trim(ctrl, 83)
         for y in (20, 28, 41, 63, 76, 84, 92, 105, 113):
-            jack(jk, y)
+            jack(jk - side * JACK_ELEM_SHIFT, y)
         rect(jk - 11, 46.5, 22, 9, "#28282c")
         for y in (20, 34.5, 49):
             jack(out, y)
