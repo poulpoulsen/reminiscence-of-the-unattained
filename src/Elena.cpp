@@ -1,5 +1,4 @@
 #include "plugin.hpp"
-#include "PanelLabel.hpp"
 #include "CvProcElena.hpp"
 #include <history.hpp>
 
@@ -539,39 +538,6 @@ struct Elena : Module {
 // Widgets
 // ---------------------------------------------------------------------
 
-struct ElenaPanelBackground : Widget {
-	NVGcolor color = nvgRGB(228, 228, 226);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, color);
-		nvgFill(args.vg);
-	}
-};
-
-// Rein dekorativer Rahmen, optional mit waagerechten Trennlinien (mm,
-// relativ zur Oberkante). TransparentWidget: faengt keine Maus-Events ab.
-struct ElenaFrame : TransparentWidget {
-	NVGcolor color = nvgRGB(120, 120, 120);
-	std::vector<float> dividersMM;
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgStrokeColor(args.vg, color);
-		nvgStrokeWidth(args.vg, 1.f);
-		nvgStroke(args.vg);
-		for (float d : dividersMM) {
-			float y = mm2px(d);
-			nvgBeginPath(args.vg);
-			nvgMoveTo(args.vg, 4.f, y);
-			nvgLineTo(args.vg, box.size.x - 4.f, y);
-			nvgStroke(args.vg);
-		}
-	}
-};
-
 // Kanal-Auswahlknob (1-16), wie StageSelectKnob in Marf248.cpp: KEIN
 // Param, schreibt direkt auf module->pendingCh.
 struct ElenaSelectKnob : OpaqueWidget {
@@ -835,59 +801,75 @@ struct ElenaTransferDisplay : TransparentWidget {
 	}
 };
 
+// Textsatz je Eingangsbereich: 0 = "0 V/10 V" (0-10 V und Unlimited, das mit
+// der Skala 0-10 V arbeitet), 1 = "-5 V/+5 V", 2 = "-10 V/+10 V".
+static int rangeLabelSet(int mode) {
+	switch (mode) {
+		case RANGE_PM5: return 1;
+		case RANGE_PM10: return 2;
+		default: return 0;
+	}
+}
+
+// Beschriftung der Regler "0 V"/"10 V" der Sektionen A/B. Sie folgt dem
+// Eingangsbereich im Kontextmenue und kann deshalb nicht ins Panel-SVG; das
+// Widget zeichnet sie so, dass sie wie die SVG-Beschriftung aussieht:
+// Nunito-Bold, Em-Hoehe 2,2 mm (FS_LABEL), Oberkante der Grossbuchstaben bei
+// box.pos.y (wie valign="top" im Skript), Section-Farbe aus panel_common.py.
+struct ElenaRangeLabel : TransparentWidget {
+	Elena* module = nullptr;
+	int section = 0;
+	int which = 0; // 0 = unterer Punkt ("0 V"), 1 = oberer Punkt ("10 V")
+	NVGcolor color = nvgRGB(0x1d, 0x5c, 0x86);
+
+	void draw(const DrawArgs& args) override {
+		const float FONT_EM_MM = 2.2f;    // FS_LABEL
+		const float NUNITO_CAP = 0.7041f; // Versalhoehe/Em von Nunito-Bold: 1442 / 2048 (OS/2 sCapHeight)
+		// NanoVG/fontstash nimmt als Schriftgroesse die Hoehe Oberlaenge bis
+		// Unterlaenge (hhea ascent - descent), nicht die Em-Hoehe. Damit die
+		// Schrift so gross wird wie im SVG, wird um dieses Verhaeltnis
+		// vergroessert: Nunito-Bold (1999 + 572) / 2048 (hhea, res/fonts/Nunito-Bold.ttf).
+		const float NUNITO_LINE = 1.2554f;
+		static const char* rangeText[3][2] = {
+			{"0 V", "10 V"}, {"-5 V", "+5 V"}, {"-10 V", "+10 V"}};
+		// Ohne Modul (Modul-Browser): Standardbereich 0-10 V
+		int set = module ? rangeLabelSet(module->inputRange[section]) : 0;
+
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		if (!font || font->handle < 0)
+			return;
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, mm2px(FONT_EM_MM * NUNITO_LINE));
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BASELINE);
+		nvgFillColor(args.vg, color);
+		nvgText(args.vg, box.size.x / 2.f, mm2px(FONT_EM_MM * NUNITO_CAP), rangeText[set][which], NULL);
+	}
+};
+
 
 struct ElenaWidget : ModuleWidget {
 	Elena* mod = nullptr;
 	// [Sektion][Art][Kanal]: alle Widgets liegen uebereinander, step()
 	// blendet alle bis auf den angezeigten Kanal aus.
 	ParamWidget* abWidgets[2][NUM_AB][NUM_CH] = {};
-	// Beschriftung der Regler "0 V"/"10 V" je Sektion, folgt dem Bereich im
-	// Kontextmenue (Session "Elena-Bereichsbeschriftung", 2026-11-20):
-	// [Sektion][0 = unterer, 1 = oberer Punkt][Textsatz]. Alle drei Textsaetze
-	// liegen uebereinander, step() blendet den passenden ein (gleiches Prinzip
-	// wie abWidgets) - so bleibt die Optik exakt die von PanelLabel.
-	Widget* rangeLabels[2][2][3] = {};
-
-	// Textsatz je Bereich: 0 = "0 V/10 V" (0-10 V und Unlimited, das mit der
-	// Skala 0-10 V arbeitet), 1 = "-5 V/+5 V", 2 = "-10 V/+10 V".
-	static int rangeLabelSet(int mode) {
-		switch (mode) {
-			case RANGE_PM5: return 1;
-			case RANGE_PM10: return 2;
-			default: return 0;
-		}
-	}
-
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color, float fontSize = 9.f) {
-		addChild(new PanelLabel(posMM, text, color, fontSize));
-	}
 
 	ElenaWidget(Elena* module) {
 		setModule(module);
 		mod = module;
-
-		const float HP = 42.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		const float W_MM = 213.36f; // 42 HP
-
-		ElenaPanelBackground* panelBg = new ElenaPanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
+		// Panel-Hintergrund: res/Elena.svg, erzeugt mit make_panel_elena.py
+		// (Rahmen, Ausgangsplatten, Trennlinien, feste Beschriftungen). setPanel
+		// setzt auch box.size (42 HP). Alle Positionen unten stehen identisch im
+		// Skript - aendert sich hier eine, dort mitziehen (und umgekehrt).
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Elena.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Kopfzeile: Kanalwahl ueber A/B, Titel ueber den Slew-Sektionen.
-		// CHANNEL-Knopf (14 mm) linksbuendig mit "SECTION A" (Text ab x=6.5),
-		// ACTIVATE-Taster (8 mm) linksbuendig mit "SECTION B" (Text ab x=62.5).
-		const float lblA = 3.f + 3.5f, lblB = 59.f + 3.5f, selY = 11.5f;
-		const float selX = lblA + 7.f, actX = lblB + 4.f;
+		// Kanalwahl (gilt nur fuer A/B): mittig ueber den A/B-Rahmen,
+		// Beschriftung CHANNEL/ACTIVATE seitlich daneben (SEL_X, ACT_X, SEL_Y).
+		const float selX = 46.f, actX = 70.f, selY = 15.8f;
 		ElenaSelectKnob* sel = new ElenaSelectKnob;
 		sel->module = module;
 		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
@@ -896,54 +878,32 @@ struct ElenaWidget : ModuleWidget {
 		act->module = module;
 		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
 		addChild(act);
-		addChild(new PanelLabel(Vec(lblA, 19.5f), "CHANNEL", COLOR_SYSTEM, 9.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
-		addChild(new PanelLabel(Vec(lblB, 19.5f), "ACTIVATE", COLOR_SYSTEM, 9.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 
-		const float titleX = W_MM / 2.f;   // zentriert wie bei den anderen Modulen
-		addChild(new PanelLabel(Vec(titleX, 3.5f), "ELENA", COLOR_SYSTEM, 14.f));
-
-		const float frameTop = 24.f;
-		// Hoehe eines Slew-Paar-Blocks (Session "Elena-Beschriftung",
-		// 2026-11-20): 33 statt 32 mm, weil der Inhalt fuer die Paar-Beschriftung
-		// um PAIR_SHIFT nach unten gerueckt ist und sonst zu nah an Trennlinie
-		// bzw. unterem Rahmen saesse. Alle Rahmen (A, B und Slew) sind damit
-		// 3 x 33 = 99 mm hoch und enden auf derselben Hoehe.
-		const float PAIR_H = 33.f;
-		const float frameH = NUM_PAIRS * PAIR_H;
+		const float frameTop = 24.f;  // FRAME_TOP
+		const float PAIR_H = 33.f;    // PAIR_H: Hoehe eines Slew-Paar-Blocks
 
 		// ---- Sektionen A und B ----
-		const float frameX[2] = {3.f, 59.f};
-		const float frameW = 54.f;
-		const NVGcolor secColor[2] = {COLOR_SECTION_A, COLOR_SECTION_B};
-		const char* secTitle[2] = {"SECTION A", "SECTION B"};
+		const float frameX[2] = {3.f, 59.f}; // AB_X
+		const float frameW = 54.f;           // AB_W
+		const float knobLabelDy = 6.2f;      // KNOB_LABEL_DY
+		const NVGcolor secColor[2] = {nvgRGB(0x1d, 0x5c, 0x86), nvgRGB(0xa3, 0x40, 0x2a)}; // sec_a / sec_b
 
 		struct AbKnobPos {
 			int type;
 			float dx, dy;
-			const char* label;
 		};
+		// AB_KNOBS
 		const AbKnobPos abKnobs[5] = {
-			{AB_V0, -13.f, 35.f, "0 V"},
-			{AB_V10, 13.f, 35.f, "10 V"},
-			{AB_BPX, -13.f, 51.f, "BP IN"},
-			{AB_BPY, 13.f, 51.f, "BP OUT"},
-			{AB_SEL, -13.f, 67.f, "SELECT"},
+			{AB_V0, -13.f, 35.f},
+			{AB_V10, 13.f, 35.f},
+			{AB_BPX, -13.f, 51.f},
+			{AB_BPY, 13.f, 51.f},
+			{AB_SEL, -13.f, 67.f},
 		};
 
 		for (int s = 0; s < 2; s++) {
 			float fx = frameX[s];
 			float cx = fx + frameW / 2.f;
-			NVGcolor col = secColor[s];
-
-			ElenaFrame* frame = new ElenaFrame;
-			NVGcolor frameCol = col;
-			frameCol.a = 0.65f;
-			frame->color = frameCol;
-			frame->box.pos = mm2px(Vec(fx, frameTop));
-			frame->box.size = mm2px(Vec(frameW, frameH));
-			addChild(frame);
-
-			addChild(new PanelLabel(Vec(fx + 3.5f, frameTop + 2.f), secTitle[s], col, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 
 			ElenaTransferDisplay* disp = new ElenaTransferDisplay;
 			disp->module = module;
@@ -960,19 +920,15 @@ struct ElenaWidget : ModuleWidget {
 					addParam(k);
 				}
 				if (kp.type == AB_V0 || kp.type == AB_V10) {
-					// Bereichsabhaengige Beschriftung, siehe rangeLabels
-					static const char* rangeText[3][2] = {
-						{"0 V", "10 V"}, {"-5 V", "+5 V"}, {"-10 V", "+10 V"}};
-					int e = (kp.type == AB_V0) ? 0 : 1;
-					for (int set = 0; set < 3; set++) {
-						PanelLabel* l = new PanelLabel(Vec(pos.x, pos.y + 6.2f), rangeText[set][e], col, 9.f);
-						l->visible = (set == 0);
-						rangeLabels[s][e][set] = l;
-						addChild(l);
-					}
-				}
-				else {
-					addLabel(Vec(pos.x, pos.y + 6.2f), kp.label, col);
+					// Bereichsabhaengige Beschriftung (nicht im SVG), siehe ElenaRangeLabel
+					ElenaRangeLabel* l = new ElenaRangeLabel;
+					l->module = module;
+					l->section = s;
+					l->which = (kp.type == AB_V0) ? 0 : 1;
+					l->color = secColor[s];
+					l->box.size = mm2px(Vec(16.f, 3.f));
+					l->box.pos = mm2px(Vec(pos.x - 8.f, pos.y + knobLabelDy));
+					addChild(l);
 				}
 			}
 
@@ -987,63 +943,35 @@ struct ElenaWidget : ModuleWidget {
 				addParam(t);
 			}
 
-			// Select-CV neben dem Select-Regler
-			Vec selCv = Vec(cx + 13.f, frameTop + 67.f);
-			addInput(createInputCentered<PJ301MPort>(mm2px(selCv), module, Elena::SEL_A_INPUT + s * 3));
-			addLabel(Vec(selCv.x, selCv.y + 5.5f), "SEL CV", col);
+			// Select-CV neben dem Select-Regler (SEL_CV)
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + 13.f, frameTop + 67.f)), module, Elena::SEL_A_INPUT + s * 3));
 
-			// Buchsenreihe: A1, A2, Ausgang
-			float jackY = frameTop + 83.f;
+			// Buchsenreihe: A1, A2, Ausgang auf der dunklen Platte (JACK_DY, JACK_DX)
+			float jackY = frameTop + 85.f;
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx - 16.f, jackY)), module, Elena::A1_A_INPUT + s * 3));
-			addLabel(Vec(cx - 16.f, jackY + 5.5f), "A1", col);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, jackY)), module, Elena::A2_A_INPUT + s * 3));
-			addLabel(Vec(cx, jackY + 5.5f), "A2", col);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cx + 16.f, jackY)), module, Elena::OUT_A_OUTPUT + s));
-			addLabel(Vec(cx + 16.f, jackY + 5.5f), "OUT", col);
 		}
 
 		// ---- Sektionen C-H: drei Paare untereinander ----
-		const float slewFrameX = 116.f;
-		const float slewFrameW = W_MM - slewFrameX - 3.f;
-		const NVGcolor slewColor = COLOR_STAGEMOD;
-
-		ElenaFrame* slewFrame = new ElenaFrame;
-		NVGcolor slewFrameCol = slewColor;
-		slewFrameCol.a = 0.65f;
-		slewFrame->color = slewFrameCol;
-		slewFrame->dividersMM = {PAIR_H, 2.f * PAIR_H};
-		slewFrame->box.pos = mm2px(Vec(slewFrameX, frameTop));
-		slewFrame->box.size = mm2px(Vec(slewFrameW, frameH));
-		addChild(slewFrame);
-
-		const float bx = slewFrameX + 2.f;
-		// Paar-Beschriftung (Session "Elena-Beschriftung", 2026-11-20): gleiche
-		// Lage und Schrift wie "SECTION A/B" (3,5 mm vom Rahmen, 2 mm unter der
-		// Oberkante des Paar-Blocks), Text wie im Kontextmenue ("Sections C/D").
-		// Damit die Schrift nicht in die POS/NEG-Regler ragt, ist der gesamte
-		// Inhalt jedes Paares um PAIR_SHIFT nach unten verschoben (Blockhoehe
-		// siehe PAIR_H).
-		const float PAIR_SHIFT = 2.5f;
-		const char* pairTitle[NUM_PAIRS] = {"SECTIONS C/D", "SECTIONS E/F", "SECTIONS G/H"};
+		const float slewFrameX = 116.f;       // SLEW_X0
+		const float bx = slewFrameX + 2.f;    // BX
+		// Inhalt jedes Paares um PAIR_SHIFT unter den Paartitel (im SVG) geschoben.
+		const float PAIR_SHIFT = 3.f;
 		for (int p = 0; p < NUM_PAIRS; p++) {
 			float blockTop = frameTop + p * PAIR_H;
-			addChild(new PanelLabel(Vec(slewFrameX + 3.5f, blockTop + 2.f), pairTitle[p], slewColor, 8.f,
-			                        NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 			float by = blockTop + PAIR_SHIFT;
 
-			// Geteilte Regler und CVs links im Block
+			// Geteilte Regler und CVs links im Block (X_POS, X_NEG, ROW_DY)
 			ElenaKnob* posKnob = createParamCentered<ElenaKnob>(mm2px(Vec(bx + 8.f, by + 6.5f)), module, pairParam(p, PAIR_POS));
 			addParam(posKnob);
-			addLabel(Vec(bx + 8.f, by + 6.5f + 6.2f), "POS", slewColor);
 			ElenaKnob* negKnob = createParamCentered<ElenaKnob>(mm2px(Vec(bx + 23.f, by + 6.5f)), module, pairParam(p, PAIR_NEG));
 			addParam(negKnob);
-			addLabel(Vec(bx + 23.f, by + 6.5f + 6.2f), "NEG", slewColor);
 
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(bx + 8.f, by + 21.5f)), module, Elena::POSCV_CD_INPUT + p * 2));
-			addLabel(Vec(bx + 8.f, by + 21.5f + 5.5f), "POS CV", slewColor);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(bx + 23.f, by + 21.5f)), module, Elena::NEGCV_CD_INPUT + p * 2));
-			addLabel(Vec(bx + 23.f, by + 21.5f + 5.5f), "NEG CV", slewColor);
 
+			// X_TOGGLE
 			ElenaToggle* mode = createParamCentered<ElenaToggle>(mm2px(Vec(bx + 38.f, by + 8.f)), module, pairParam(p, PAIR_MODE));
 			mode->textOff = "TIME";
 			mode->textOn = "RATE";
@@ -1055,19 +983,16 @@ struct ElenaWidget : ModuleWidget {
 			autoP->colorOn = nvgRGB(220, 70, 70);
 			addParam(autoP);
 
-			// Zwei Slewer je Paar: IN, OUT, PULSE + zwei LEDs
+			// Zwei Slewer je Paar: IN, OUT, PULSE + zwei LEDs (OUT/PULSE/LEDs
+			// auf der dunklen Platte; X_IN, X_OUT, X_PULSE, X_LED)
 			for (int j = 0; j < 2; j++) {
 				int k = p * 2 + j;
-				char letter = (char) ('C' + k);
 				float y = by + (j == 0 ? 6.5f : 21.5f);
 				float xIn = bx + 52.f, xOut = bx + 65.f, xPulse = bx + 78.f, xLed = bx + 86.6f;
 
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xIn, y)), module, Elena::SLEW_IN_C_INPUT + k));
-				addLabel(Vec(xIn, y + 5.5f), string::f("%c IN", letter), slewColor, 8.f);
 				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xOut, y)), module, Elena::SLEW_OUT_C_OUTPUT + k));
-				addLabel(Vec(xOut, y + 5.5f), string::f("%c OUT", letter), slewColor, 8.f);
 				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xPulse, y)), module, Elena::PULSE_C_OUTPUT + k));
-				addLabel(Vec(xPulse, y + 5.5f), string::f("%c PLS", letter), slewColor, 8.f);
 
 				addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(xLed, y - 2.4f)), module, Elena::PULSE_LED_C_LIGHT + k));
 				addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(xLed, y + 2.4f)), module, Elena::CVOUT_LED_C_LIGHT + k));
@@ -1078,14 +1003,6 @@ struct ElenaWidget : ModuleWidget {
 	void step() override {
 		int shown = mod ? mod->displayedCh : 0;
 		for (int s = 0; s < 2; s++) {
-			// Ohne Modul (Modul-Browser): Standardbereich 0-10 V
-			int set = mod ? rangeLabelSet(mod->inputRange[s]) : 0;
-			for (int e = 0; e < 2; e++) {
-				for (int k = 0; k < 3; k++) {
-					if (rangeLabels[s][e][k])
-						rangeLabels[s][e][k]->visible = (k == set);
-				}
-			}
 			for (int t = 0; t < NUM_AB; t++) {
 				for (int c = 0; c < NUM_CH; c++) {
 					if (abWidgets[s][t][c])

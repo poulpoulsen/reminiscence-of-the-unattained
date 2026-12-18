@@ -20,48 +20,18 @@ Aufruf:
     python3 make_panel_sofonisba.py --font res/fonts/Nunito-Bold.ttf
     python3 make_panel_sofonisba.py --preview      # zusaetzlich Vorschau mit Bauteilen
 
-Benoetigt: python3-fonttools (sudo apt install python3-fonttools
-oder pip install fonttools).
+Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py
+im selben Ordner.
 """
 
-import argparse
-import os
-import sys
-
-# ---------------------------------------------------------------------------
-# Farben (Entwurf, zentral anpassbar)
-# ---------------------------------------------------------------------------
-COL = {
-    "bg":        "#e4e1d8",   # Grundflaeche, warmes Silber
-    "frame_fill": "#ece9e2",  # Innenflaeche der Rahmen
-    "frame":     "#6b6b73",   # Rahmenlinie
-    "ink":       "#26262a",   # Standard-Schrift
-    "ink_soft":  "#5c5a55",   # Nebenschrift (Pluginname, Untertitel)
-    "sec_a":     "#1d5c86",   # Section A
-    "sec_b":     "#a3402a",   # Section B
-    "stage":     "#0f6a63",   # Stage-/Legenden-Teal (wie bisher)
-    "legend":    "#d5e3df",   # Legenden-Hintergrund
-    "plate":     "#2d2d31",   # dunkle Ausgangsplatte
-    "plate_ink": "#f0ede4",   # Schrift auf der Ausgangsplatte
-}
-
-FRAME_STROKE = 0.3   # mm
-FRAME_RADIUS = 1.0   # mm
-
-# Schriftgroessen (Em-Hoehe in mm)
-FS_TITLE = 4.4
-FS_HEAD = 2.5
-FS_LABEL = 2.2
-FS_SMALL = 1.7
-FS_TINY = 1.9
-FS_CTRL = 2.0   # Beschriftung der Bedienspalten
+from panel_common import (COL, FRAME_STROKE, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL,
+                          FS_TINY, FS_CTRL, PLUGIN_NAME, Panel, Preview, run)
 
 # ---------------------------------------------------------------------------
 # Geometrie, 1:1 aus Marf248Widget
 # ---------------------------------------------------------------------------
 HP = 158          # 155 -> 158: Bedienspalten 14 -> 20 mm breit (lesbare Beschriftung)
 W = HP * 5.08
-H = 128.5
 NUM_STAGES = 16
 
 STAGE_LEGEND_WIDTH_MM = 42.0
@@ -92,137 +62,14 @@ titleCenterMM = W / 2.0
 colClear = titleCenterMM + 24.0
 
 # ---------------------------------------------------------------------------
-# Text -> Pfad (fontTools)
-# ---------------------------------------------------------------------------
-class TextEngine:
-    def __init__(self, font_path, keep_text):
-        self.keep_text = keep_text
-        self.font_path = font_path
-        self.family = "Nunito"
-        if keep_text:
-            return
-        try:
-            from fontTools.ttLib import TTFont
-        except ImportError:
-            sys.exit("fontTools fehlt: sudo apt install python3-fonttools "
-                     "(oder --keep-text verwenden)")
-        self.font = TTFont(font_path)
-        self.glyphs = self.font.getGlyphSet()
-        self.cmap = self.font.getBestCmap()
-        self.upem = self.font["head"].unitsPerEm
-        self.hmtx = self.font["hmtx"]
-        os2 = self.font["OS/2"]
-        self.cap = getattr(os2, "sCapHeight", 0) or int(self.upem * 0.7)
-
-    def width(self, text, size):
-        """Textbreite in mm (fuer Ausrichtung und Kollisionspruefung)."""
-        if self.keep_text:
-            return len(text) * size * 0.6
-        total = 0
-        for ch in text:
-            g = self.cmap.get(ord(ch))
-            if g:
-                total += self.hmtx[g][0]
-        return total * size / self.upem
-
-    def render(self, x, y, text, size, color, anchor="middle", valign="middle", rotate=0.0):
-        """Gibt ein SVG-Element zurueck. (x, y) = Ankerpunkt in mm.
-        anchor: start/middle/end, valign: middle (Versalhoehe mittig) oder top."""
-        w = self.width(text, size)
-        dx = {"start": 0.0, "middle": -w / 2.0, "end": -w}[anchor]
-        cap = (self.cap / self.upem * size) if not self.keep_text else size * 0.7
-        dy = cap / 2.0 if valign == "middle" else cap
-        rot = f' transform="rotate({rotate:.3f} {x:.3f} {y:.3f})"' if rotate else ""
-
-        if self.keep_text:
-            return (f'<text x="{x + dx:.3f}" y="{y + dy:.3f}" font-family="{self.family}" '
-                    f'font-weight="bold" font-size="{size:.3f}" fill="{color}"{rot}>'
-                    f'{escape(text)}</text>')
-
-        from fontTools.pens.svgPathPen import SVGPathPen
-        from fontTools.pens.transformPen import TransformPen
-        s = size / self.upem
-        pen = SVGPathPen(self.glyphs)
-        cursor = 0
-        for ch in text:
-            g = self.cmap.get(ord(ch))
-            if not g:
-                continue
-            # Fontkoordinaten (y nach oben) -> Panel-mm (y nach unten)
-            t = (s, 0, 0, -s, x + dx + cursor * s, y + dy)
-            self.glyphs[g].draw(TransformPen(pen, t))
-            cursor += self.hmtx[g][0]
-        d = pen.getCommands()
-        if not d:
-            return ""
-        return f'<path d="{d}" fill="{color}"{rot}/>'
-
-
-def escape(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-# ---------------------------------------------------------------------------
 # Panel-Aufbau
 # ---------------------------------------------------------------------------
-class Panel:
-    def __init__(self, te):
-        self.te = te
-        self.layers = {}
-        self.order = []
-
-    def add(self, layer, el):
-        if layer not in self.layers:
-            self.layers[layer] = []
-            self.order.append(layer)
-        if el:
-            self.layers[layer].append(el)
-
-    def rect(self, layer, x, y, w, h, fill, stroke=None, sw=FRAME_STROKE, r=0.0):
-        st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
-        rr = f' rx="{r}" ry="{r}"' if r else ""
-        self.add(layer, f'<rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}"{rr} fill="{fill}"{st}/>')
-
-    def line(self, layer, x1, y1, x2, y2, color, sw=FRAME_STROKE):
-        self.add(layer, f'<line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
-                        f'stroke="{color}" stroke-width="{sw}" stroke-linecap="round"/>')
-
-    def text(self, x, y, s, size, color, **kw):
-        self.add("Beschriftung", self.te.render(x, y, s, size, color, **kw))
-
-    def frame(self, cx, top, bottom, width, fill=None, band=None):
-        """Rahmen wie StageFrame, optional mit farbigem Kopfband (Section)."""
-        x = cx - width / 2.0
-        self.rect("Felder", x, top, width, bottom - top, fill or COL["frame_fill"],
-                  COL["frame"], r=FRAME_RADIUS)
-        if band:
-            self.rect("Felder", x + 0.6, top + 0.6, width - 1.2, 1.1, band, r=0.4)
-
-    def svg(self, extra_layers=""):
-        out = [f'<?xml version="1.0" encoding="UTF-8"?>',
-               f'<svg xmlns="http://www.w3.org/2000/svg" '
-               f'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
-               f'width="{W:.2f}mm" height="{H}mm" viewBox="0 0 {W:.2f} {H}">']
-        for name in self.order:
-            out.append(f'<g id="{name}" inkscape:groupmode="layer" inkscape:label="{name}">')
-            out.extend(self.layers[name])
-            out.append('</g>')
-        out.append(extra_layers)
-        out.append('</svg>')
-        return "\n".join(out)
-
-
 def build(te):
-    p = Panel(te)
-    for layer in ("Hintergrund", "Felder", "Linien", "Beschriftung"):
-        p.add(layer, None)
-
-    # --- Hintergrund
-    p.rect("Hintergrund", 0, 0, W, H, COL["bg"])
+    p = Panel(te, W)
 
     # --- Kopfzeile: Modulname, Pluginname, Untertitel, Section-Namen
     p.text(titleCenterMM, 3.5, "SOFONISBA", FS_TITLE, COL["ink"])
-    p.text(13.0, 6.3, "reminiscence of the unattained", FS_TINY, COL["ink_soft"], anchor="start")
+    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
     p.text(W - 13.0, 6.3, "dual 16-stage arbitrary function generator", FS_TINY,
            COL["ink_soft"], anchor="end")
     p.text(colAJacks, 10.0, "SECTION A", FS_HEAD, COL["sec_a"])
@@ -346,26 +193,11 @@ def build(te):
 # Vorschau: Bauteile grob angedeutet (nur zum Pruefen, nie fuer Rack)
 # ---------------------------------------------------------------------------
 def preview_layer():
-    els = []
-
-    def circ(x, y, d, fill, stroke="#111", sw=0.25):
-        els.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{d/2:.3f}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>')
-
-    def jack(x, y):
-        circ(x, y, 8.0, "#c9c9c9")
-        circ(x, y, 3.6, "#1a1a1a")
-
-    def btn(x, y):
-        circ(x, y, 4.9, "#b8b8b8")
-
-    def trim(x, y):
-        circ(x, y, 6.2, "#3a3a3e")
-
-    def knob(x, y, d=9.6):
-        circ(x, y, d, "#232326")
+    v = Preview()
+    jack, btn, trim, knob = v.jack, v.btn, v.trim, v.knob
 
     def rect(x, y, w, h, fill):
-        els.append(f'<rect x="{x:.3f}" y="{y:.3f}" width="{w:.3f}" height="{h:.3f}" rx="0.7" fill="{fill}"/>')
+        v.rect(x, y, w, h, fill)
 
     for y in (22, 44, 66, 88):
         jack(colExt, y)
@@ -401,36 +233,8 @@ def preview_layer():
         btn(colPresets, y)
     for k in range(12):
         btn(colPresets, 55 + 6 * k)
-    return '<g id="Vorschau-Bauteile">' + "\n".join(els) + '</g>'
-
-
-def main():
-    ap = argparse.ArgumentParser(description="Panel-SVG fuer Sofonisba erzeugen")
-    ap.add_argument("--font", default="res/fonts/Nunito-Bold.ttf",
-                    help="TTF fuer die Beschriftung (Standard: res/fonts/Nunito-Bold.ttf)")
-    ap.add_argument("--out", default="res/Sofonisba.svg")
-    ap.add_argument("--keep-text", action="store_true",
-                    help="Text nicht in Pfade umwandeln (zum Nacharbeiten in Inkscape)")
-    ap.add_argument("--preview", action="store_true",
-                    help="zusaetzlich <out>_preview.svg mit angedeuteten Bauteilen")
-    a = ap.parse_args()
-
-    if not a.keep_text and not os.path.exists(a.font):
-        sys.exit(f"Schrift nicht gefunden: {a.font}")
-
-    te = TextEngine(a.font, a.keep_text)
-    panel = build(te)
-    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    with open(a.out, "w", encoding="utf-8") as f:
-        f.write(panel.svg())
-    print(f"geschrieben: {a.out}  ({W:.2f} x {H} mm, {HP} HP)")
-
-    if a.preview:
-        pv = os.path.splitext(a.out)[0] + "_preview.svg"
-        with open(pv, "w", encoding="utf-8") as f:
-            f.write(panel.svg(preview_layer()))
-        print(f"geschrieben: {pv}")
+    return v.layer()
 
 
 if __name__ == "__main__":
-    main()
+    run("Sofonisba", "res/Sofonisba.svg", build, preview_layer)
