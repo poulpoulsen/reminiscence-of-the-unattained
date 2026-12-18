@@ -42,6 +42,7 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
    - [Tempo/BPM-Steuerung (V/Oct, BEATS_FACTOR)](#sec4-12) · [[#4.12 Tempo/BPM-Steuerung (V/Oct, BEATS_FACTOR)|Obsidian]]
    - [Ratcheting](#sec4-13) · [[#4.13 Ratcheting|Obsidian]]
    - [Stage-Number-Broadcast](#sec4-14) · [[#4.14 Stage-Number-Broadcast|Obsidian]]
+   - [Slider-Anzeige in den Limited-Ranges](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]
 5. [Sofonisba – Funktionsreferenz (C++)](#sec5) · [[#5. Sofonisba – Funktionsreferenz (C++)|Obsidian]]
 6. [Amilcare – Trigger-Expander](#sec6) · [[#6. Amilcare – Trigger-Expander|Obsidian]]
 7. [Bianca – CV-Expander](#sec7) · [[#7. Bianca – CV-Expander|Obsidian]]
@@ -178,13 +179,13 @@ Zur optischen Gliederung ist jede Spalte von einem dünnen Rahmen (`StageFrame`-
 Jede der 16 Stage-Spalten enthält von oben nach unten:
 
 **Voltage** (`STAGE_VOLTAGE_PARAM`) *(vertikaler Schieberegler, 0–10V)*<br>
-Programmierte Ausgangsspannung der Stage. Im External-Modus (`MOD_VOLT_EXT`) dient die Reglerposition stattdessen als Kanalwahl A–D (vier Zonen à 2,5V). Der Tooltip zeigt je nach Zustand Volt, einen Notennamen (bei Quantize) oder einen Kanalnamen (bei External), siehe `StageVoltageQuantity`. Die Rechtsklick-Zahleneingabe akzeptiert zusätzlich Notennamen (z.B. „C4", „C#4", „Db4" – Notenbuchstabe case-insensitiv, Vorzeichen `#` oder Kleinbuchstabe `b`, Oktavzahl obligatorisch, Referenz 0V = C4) statt reiner Volt-Zahlen. Das funktioniert unabhängig vom Quantize-Zustand der Stage; bei ungültiger Eingabe fällt die Auswertung auf normales Zahlen-Parsing zurück.
+Programmierte Ausgangsspannung der Stage. Im External-Modus (`MOD_VOLT_EXT`) dient die Reglerposition stattdessen als Kanalwahl A–D (vier Zonen à 2,5V). Der Tooltip zeigt je nach Zustand Volt, einen Notennamen (bei Quantize) oder einen Kanalnamen (bei External), siehe `StageVoltageQuantity`. Die Rechtsklick-Zahleneingabe akzeptiert zusätzlich Notennamen (z.B. „C4", „C#4", „Db4" – Notenbuchstabe case-insensitiv, Vorzeichen `#` oder Kleinbuchstabe `b`, Oktavzahl obligatorisch, Referenz 0V = C4) statt reiner Volt-Zahlen. Das funktioniert unabhängig vom Quantize-Zustand der Stage; bei ungültiger Eingabe fällt die Auswertung auf normales Zahlen-Parsing zurück. In den Ranges L0–L8 arbeiten Griff, Tooltip und Eingabe stattdessen in Halbtönen, Notennamen oder Volt (siehe [4.15](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]).
 
 **Time** (`STAGE_TIME_PARAM`) *(vertikaler Schieberegler, normalisiert 0–1)*<br>
 Programmierte Stage-Zeit als Position innerhalb des gewählten Time-Range-Bereichs (TR1–4). Der Tooltip zeigt den klassischen Dial-Wert (0–10, führend) mit der exakt aufgelösten Sekundenzahl dahinter in Klammern, z.B. `4.0 (0.132 s)`, siehe `StageTimeQuantity`. Die Rechtsklick-Zahleneingabe akzeptiert weiterhin den 0–10-Dial-Wert. Im External-Modus (`MOD_TIME_EXT`) dient die Position als Kanalwahl A–D.
 
 **Griff-Wertanzeige** *(beide Slider, direkt im Griff)*<br>
-Zusätzlich zum Tooltip zeigt der Schieberegler-Griff den aktuellen Wert gerundet auf eine Ganzzahl (0–10) direkt auf dem Panel an – bei Voltage die Spannung in Volt, bei Time denselben klassischen Dial-Wert wie im Tooltip (die führende Zahl vor der Klammer), da `pq->getDisplayValue()` für beide Parameter dieselbe 0–10-Skala liefert. Schriftart ShareTechMono, goldener Rand (RGB 235,170,60) mit schwarzer Füllung, mittig im Griff. In den Quantize-/External-Sondermodi zeigt die Ziffer weiterhin den rohen Reglerwert (0–10) statt der aufgelösten Bedeutung (Notenname bzw. Kanalwahl A–D); dafür ist der Tooltip zuständig, denn eine Kürzung im 8×6mm-Griff wäre nicht zuverlässig lesbar.
+Zusätzlich zum Tooltip zeigt der Schieberegler-Griff den aktuellen Wert gerundet auf eine Ganzzahl (0–10) direkt auf dem Panel an – bei Voltage die Spannung in Volt, bei Time denselben klassischen Dial-Wert wie im Tooltip (die führende Zahl vor der Klammer), da `pq->getDisplayValue()` für beide Parameter dieselbe 0–10-Skala liefert. Schriftart ShareTechMono, goldener Rand (RGB 235,170,60) mit schwarzer Füllung, mittig im Griff. In den Quantize-/External-Sondermodi zeigt die Ziffer weiterhin den rohen Reglerwert (0–10) statt der aufgelösten Bedeutung (Notenname bzw. Kanalwahl A–D); dafür ist der Tooltip zuständig, denn eine Kürzung im 8×6mm-Griff wäre nicht zuverlässig lesbar. Ausnahme: Steht der Voltage-Slider einer Stage auf L0–L8 (und nicht auf External), zeigt der Griff relative Halbtöne, einen Notennamen oder Volt, je nach Einstellung im Kontextmenü; längere Texte werden dabei kleiner gezeichnet (siehe [4.15](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]).
 
 **Zwei Stage-LEDs** (`STAGE_LIGHT_A/B`) *(Licht)*<br>
 Zeigen an, ob Section A bzw. B gerade diese Stage adressiert (grün/rot, nebeneinander).
@@ -214,7 +215,7 @@ Kurvenstärke der Exp/Log-Rampe. Mitte (0,5) entspricht der Referenzkrümmung (`
 Wählt TR1 (0,002–0,03s) bis TR4 (2–30s); die aktuelle Ziffer 1–4 steht direkt auf dem Taster. TR3 (0,2–3s) ist der Default (kein Bit gesetzt). Ein Rechtsklick öffnet ein Kontextmenü mit direkter Auswahl.
 
 **Range** (`STAGE_RANGE_PARAM`, `RangeKnob`) *(großer Drehregler mit Textanzeige, 7 Raststellungen)*<br>
-Full (0–10V unverändert) → Half (0–5V gestaucht) → Limited +0/+2/+4/+6/+8V (2V-Spanne, entspricht zwei Oktaven bei 1V/Okt., um den gewählten Offset verschoben). Der Regler zeigt das Kürzel („F"/„H"/„L0"…"L8") direkt an sowie einen farbigen Zeiger. Ein Rechtsklick öffnet ein Checklisten-Kontextmenü (bei diesem snap-Regler zuverlässiger als die Texteingabe).
+Full (0–10V unverändert) → Half (0–5V gestaucht) → Limited +0/+2/+4/+6/+8V (2V-Spanne, entspricht zwei Oktaven bei 1V/Okt., um den gewählten Offset verschoben). Der Regler zeigt das Kürzel („F"/„H"/„L0"…"L8") direkt an sowie einen farbigen Zeiger. Ein Rechtsklick öffnet ein Checklisten-Kontextmenü (bei diesem snap-Regler zuverlässiger als die Texteingabe). In den Limited-Stellungen zeigt der Voltage-Slider statt 0–10 Halbtöne, Notennamen oder Volt (siehe [4.15](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]).
 
 **Stage-Number-Broadcast** *(Rechtsklick-Kontextmenü, Session „Stage-Number-Broadcast")*<br>
 Auf neun der Toggle-Taster (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope) sowie auf allen vier kontinuierlichen Reglern (Voltage, Time, Range, Curve) öffnet ein Rechtsklick zusätzlich zum jeweiligen Standardmenü eigene Broadcast-Einträge. Bei den Toggle-Tastern sind es zwei: „Set … on all stages" schaltet das Bit auf allen 16 Stages ein, „Clear … on all stages" schaltet es überall aus – unabhängig davon, auf welcher Stage und auf welchem LED-Zustand geklickt wird. Bei den Reglern überträgt „Apply … to all stages" den Wert der angeklickten Stage auf alle 16 Stages. Beides ist mit Strg+Z in einem einzigen Schritt vollständig rückgängig machbar. Details zu Umfang, Auslösern und Undo-Mechanismus siehe [4.14](#sec4-14).
@@ -601,6 +602,53 @@ Das Rechtsklick-Kontextmenü eines Modifier-Buttons bietet „Set … on all sta
 
 ---
 
+<a id="sec4-15"></a>
+
+### 4.15 Slider-Anzeige in den Limited-Ranges
+*[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
+
+In den Ranges L0, L+2, L+4, L+6 und L+8 umfasst ein Voltage-Slider ein Fenster von 2V, also zwei Oktaven. Die Zahl 0–10 auf dem Griff sagt dort wenig über den gespielten Ton, die Volt-Sprünge passen nicht zu den Oktaven. Deshalb zeigen Griff, Tooltip und Rechtsklick-Eingabe in diesen Ranges eine musikalische Einheit. Bei Full und Half sowie bei Voltage External (`MOD_VOLT_EXT`) bleibt alles wie bisher. Am Ausgang ändert sich nichts – es geht nur um die Anzeige.
+
+Die Einheit wird im Kontextmenü gewählt, per Rechtsklick auf einen Voltage-Slider oder im Modulmenü (Abschnitt „Slider display in limited ranges (L0-L8)"). Sie gilt für das ganze Modul (Sofonisba bzw. Lucia) und wird im Patch gespeichert.
+
+**Semitones around range center (−12 to +12)** *(Standard)*<br>
+Halbtöne ab der Fenstermitte (Untergrenze + 1V). Bei L+2 ist 0 = 3V, −7 eine Quinte darunter, +7 eine Quinte darüber.
+
+**Semitones above range bottom (0 to 24)**<br>
+Halbtöne ab der Untergrenze des Fensters. Bei L+2 ist 0 = 2V, 24 = 4V.
+
+**Note name**<br>
+Absolute Tonhöhe, 0V = C4. L+2 reicht von C6 bis C8.
+
+**Volt**<br>
+Die tatsächliche Ausgangsspannung.
+
+Lage der Fenster:
+
+| Range | Fenster | Mitte | Noten |
+|---|---|---|---|
+| L0 | 0–2V | 1V | C4 … C5 … C6 |
+| L+2 | 2–4V | 3V | C6 … C7 … C8 |
+| L+4 | 4–6V | 5V | C8 … C9 … C10 |
+| L+6 | 6–8V | 7V | C10 … C11 … C12 |
+| L+8 | 8–10V | 9V | C12 … C13 … C14 |
+
+Gleiche Griffzahl bedeutet in jedem Fenster denselben Abstand zur Fenstermitte; die Range-Stellung bestimmt die Oktavlage.
+
+**Anzeige im Griff**<br>
+Ist Quantize an, zeigt der Griff den Ton, der nach Scale und Key wirklich ausgegeben wird, in ganzen Halbtönen. Ohne Quantize erscheint eine Nachkommastelle; im Mitte-Modus fällt sie ab ±10 im Griff weg (sonst passt „−12.0" nicht in den 8mm-Griff), der Tooltip zeigt den genauen Wert. Längere Texte werden im Griff proportional kleiner gezeichnet (mindestens 9px), zweistellige Dial-Werte bleiben bei 15px.
+
+**Tooltip**<br>
+Neben dem Hauptwert in der gewählten Einheit stehen die beiden anderen Darstellungen in Klammern, z.B. `+7.0 st (3.583 V, G7)`.
+
+**Rechtsklick-Eingabe** *(nur L0–L8)*<br>
+Ein Notenname (`G7`, `C#6`, `Db6`) setzt die absolute Tonhöhe. Eine Zahl mit `v` (`3,4v`) setzt Volt, eine Zahl mit `st` (`-7st`) Halbtöne – im Mitte-Modus ab der Mitte, sonst ab der Untergrenze. Eine Zahl ohne Einheit zählt in den beiden Halbton-Modi als Halbtöne, in den Modi Notenname und Volt als Volt. Alles wird über `limitedVoltsToRaw()` in die Sliderstellung 0–10 zurückgerechnet; Werte außerhalb des Fensters landen am Anschlag. Komma und Punkt sind als Dezimaltrenner erlaubt.
+
+**Technik**<br>
+Der Modus steht in `Marf248::limitedDisplayMode` (`LimitedDisplayMode` in `Sofonisba.hpp`: 0 = Untergrenze, 1 = Notenname, 2 = Volt, 3 = Mitte; neue Modi werden nur hinten angehängt). Er ist bewusst kein Param, sondern reiner GUI-Zustand wie `pendingStage` – nur im GUI-Thread gelesen und geschrieben, die Engine kennt ihn nicht. Ob die Anzeige greift, entscheidet `StageVoltageQuantity::limitedActive()` anhand von `stageModifier[]` (also inklusive Range-CV-Override vom Trigger-Expander). Damit der Griff dabei nicht flackert, setzt `Marf248::process()` die Range-Bits einer Stage jetzt lokal zusammen und schreibt sie in einem Schritt zurück, statt sie kurz zu löschen und neu zu setzen.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Funktionsreferenz (C++)
@@ -625,6 +673,12 @@ Wendet die Full/Half/Limited-Range-Skalierung inklusive Oktav-Offset an.
 
 **`voltageToNoteName(v)`**<br>
 Wandelt eine 1V/Okt-Spannung in einen Notennamen um (Eurorack-Konvention, 0V = C4).
+
+**`limitedRangeOffset(mod)`**<br>
+Neu: Untergrenze des Limited-Fensters in Volt (0/2/4/6/8V) aus dem 3-Bit-Oktav-Offset, siehe [4.15](#sec4-15).
+
+**`limitedVoltsToRaw(volts, mod)`**<br>
+Neu: Kehrfunktion zu `applyRange()` im Limited-Zweig – rechnet eine Ausgangsspannung in die Sliderstellung 0–10 zurück, geklemmt auf den Sliderweg. Grundlage der Rechtsklick-Eingabe in L0–L8, siehe [4.15](#sec4-15).
 
 **`noteNameToVoltage(raw, outVoltage)`**<br>
 Kehrfunktion zu `voltageToNoteName()`: parst einen per Rechtsklick eingegebenen Notennamen (z.B. „C4", „C#4", „Db4" – Notenbuchstabe case-insensitiv, `#` oder Kleinbuchstabe `b` als Vorzeichen, Oktavzahl obligatorisch) zu einer 1V/Okt-Spannung. Bei Erfolg gibt die Funktion `true` zurück und schreibt das Ergebnis nach `outVoltage`, bei ungültiger Eingabe `false`, sodass der Aufrufer auf normales Zahlen-Parsing zurückfallen kann.
@@ -680,10 +734,16 @@ Hauptverarbeitung einer Section pro Sample: Start/Stop, Run-Gate, Advance, Susta
 ### `Sofonisba.cpp`
 
 **`StageVoltageQuantity::getDisplayValueString()`**<br>
-Tooltip-Text des Voltage-Reglers: Kanalname bei External, Notenname bei Quantize, sonst Volt-Zahl.
+Tooltip-Text des Voltage-Reglers: Kanalname bei External, in L0–L8 der Wert in der gewählten Einheit (`limitedText()`), sonst Notenname bei Quantize bzw. Volt-Zahl.
+
+**`StageVoltageQuantity::limitedActive()` / `limitedText(grip)` / `limitedInput(s)`**<br>
+Neu (siehe [4.15](#sec4-15)): `limitedActive()` prüft, ob die Stage auf L0–L8 und nicht auf External steht. `limitedText()` liefert den Wert in der gewählten Einheit (Range und ggf. Quantize nach Scale/Key wie in `Afg::process()`); `grip = true` gibt die kurze Fassung für den Slider-Griff. `limitedInput()` wertet die Rechtsklick-Eingabe aus (Notenname, `v`, `st`, Zahl ohne Einheit je nach Modus).
+
+**`StageVoltageQuantity::getUnit()` / `getString()`**<br>
+Neu: in L0–L8 liefert `getUnit()` „ st", „ V" oder nichts je nach Modus; `getString()` hängt im Tooltip die beiden anderen Darstellungen in Klammern an.
 
 **`StageVoltageQuantity::setDisplayValueString()`**<br>
-Rechtsklick-Zahleneingabe: versucht die Eingabe zuerst per `noteNameToVoltage()` als Notenname zu interpretieren (immer aktiv, unabhängig vom Quantize-Zustand der Stage); schlägt das fehl, greift das bisherige Zahlen-Parsing inklusive Komma-Fix (`normalizeDecimalComma()`). Behebt einen Bug, bei dem Notennamen trotz korrekter Anzeige in `getDisplayValueString()` nicht eingegeben werden konnten.
+Rechtsklick-Zahleneingabe: in L0–L8 zuerst `limitedInput()` (siehe [4.15](#sec4-15)), sonst wie bisher. Versucht die Eingabe zuerst per `noteNameToVoltage()` als Notenname zu interpretieren (immer aktiv, unabhängig vom Quantize-Zustand der Stage); schlägt das fehl, greift das bisherige Zahlen-Parsing inklusive Komma-Fix (`normalizeDecimalComma()`). Behebt einen Bug, bei dem Notennamen trotz korrekter Anzeige in `getDisplayValueString()` nicht eingegeben werden konnten.
 
 **`StageTimeQuantity::getDisplayValue()` / `setDisplayValue()`**<br>
 Neu: rechnet den internen 0–1-Rohwert für Anzeige und Rechtsklick-Eingabe auf die klassische Dial-Konvention (0–10) um. Der interne Parameterwert bleibt unverändert 0–1 – kein Breaking Change für bestehende Presets.
@@ -749,7 +809,13 @@ Neu: überträgt den aktuellen Wert eines kontinuierlichen Reglers (Voltage/Time
 Neu: ersetzt den bisher nackten `LEDButton` bei den neun broadcastbaren Bit-Modifier-Familien (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope). Schlägt anhand des eigenen `paramId` in `BROADCAST_BIT_TABLE` nach und fügt die Menüeinträge „Set … on all stages" und „Clear … on all stages" hinzu.
 
 **`StageSlider::appendContextMenu()`**<br>
-Neu: unterscheidet anhand des `paramId`-Bereichs zwischen Voltage- und Time-Familie (beide teilen sich die `StageSlider`-Klasse) und bietet den jeweiligen Broadcast-Menüeintrag an.
+Neu: unterscheidet anhand des `paramId`-Bereichs zwischen Voltage- und Time-Familie (beide teilen sich die `StageSlider`-Klasse) und bietet den jeweiligen Broadcast-Menüeintrag an. Bei Voltage-Slidern folgt zusätzlich die Auswahl der Limited-Range-Anzeige (`appendLimitedDisplayMenu()`).
+
+**`StageSlider::draw()`**<br>
+Zeichnet Gehäuse, Nut, Füllstand und Griff mit Wertanzeige. In L0–L8 kommt der Text aus `StageVoltageQuantity::limitedText(true)`; ist er breiter als der Griff, wird die Schrift proportional verkleinert (`nvgTextBounds()`, mindestens 9px), siehe [4.15](#sec4-15).
+
+**`appendLimitedDisplayMenu(menu, m)`**<br>
+Neu: Kontextmenü-Block „Slider display in limited ranges (L0-L8)" mit vier Checklisten-Einträgen für `Marf248::limitedDisplayMode`. Wird vom Voltage-Slider sowie von `Marf248Widget::appendContextMenu()` und `Marf248CompactWidget::appendContextMenu()` (Modulmenü von Sofonisba bzw. Lucia) aufgerufen.
 
 **`RangeKnob::appendContextMenu()`**<br>
 Erweitert: zusätzlich zur bestehenden Full/Half/Limited-Checkliste jetzt auch ein Broadcast-Menüeintrag für Range.
@@ -951,6 +1017,8 @@ Die externen CV-Eingaben werden generell so behandelt, dass ohne Patchkabel exak
 - `reverseA/B`, `pendulumOnA/B`, `addrExtA/B`, `addrContOnA/B`
 - `currentKey`, `currentScale`
 - `beatsFactorAutoA/B` (BEATS_FACTOR Auto-Modus, siehe [4.12](#sec4-12))
+- `pendingStage`, `displayedStage` (Stage-Auswahl von Lucia, siehe [3.6](#sec3-6))
+- Neu: `limitedDisplayMode` (Anzeige der Voltage-Slider in L0–L8, 0–3, siehe [4.15](#sec4-15)); fehlt der Eintrag (alte Patches), gilt der Standard „Mitte" (3)
 - alle 12 Preset-Slots (`used`-Flag plus Voltage-/Time-/Range-/Curve-Arrays und Modifier-Array je Slot)
 - Neu: der Adress-Speicher – pro Section ein JSON-Array mit 16 `{used, stage}`-Objekten (`addrMemA`/`addrMemB`), immer vollständig geschrieben (kein Sparse-Skip wie bei Presets, die Datenmenge ist trivial)
 
@@ -1158,6 +1226,7 @@ Jeder Strobe springt auf die adressierte Stage. Die Stage gibt ihre Spannung aus
 - **Partita: CV schwächt ab, Regler = Höchstpegel**: LEVEL CV exponentiell mit 6 dB pro Volt, 10 V = Reglerwert, ohne Kabel = 10 V, 0 V = stumm. Regler mit Audio-Kennlinie (Mitte −20 dB), Einzelausgänge vor Regler und CV wie im Original, zusätzlich ODD/EVEN (SUM = ODD + EVEN). Polyphon im Minerva-Muster mit drei Apply-Einträgen (Kanäle, Bänder, beides).
 - **Campi als eigener Expander**: Hüllkurvenfolger pro Band mit gemeinsamer ATTACK/RELEASE und logarithmischem Ausgang in derselben Kennlinie wie LEVEL CV – Partita → Campi → Partita ergibt ohne Umrechnung einen Vocoder. Wie Bianca ohne eigene DSP; Partita rechnet die Folger nur, wenn eine Campi-Buchse belegt ist. Andockregel: rechts vor links, eine Partita bedient höchstens einen Campi, damit „Partita 1 | Campi | Partita 2“ eindeutig ist. Namen nach Sofonisbas Gemälde „Die Schachpartie“ bzw. nach Bernardino Campi, ihrem ersten Lehrer.
 - **Partita: Bandbreite auf Campi**: Güte der Bandpässe B–I als Faktor auf den Originalabgleich (Regler ¼×–8×, Mitte = Original; CV bipolar, 1 V = Faktor 2, pro Kanal; gesamt ⅛×–16×, kein Eigenschwingen). Ein Regler pro Band, global; Campi dafür auf 16 HP verbreitert. Spitze standardmäßig +3 dB je doppelter Güte, konstant oder +6 dB im Kontextmenü. Umgesetzt als Trapez-SVF, bei Originalgüte identisch mit dem bisherigen Biquad. Details: `Partita-Dokumentation_DE.md`, Abschnitt 6.4 und 11.
+- **Slider-Anzeige in den Limited-Ranges** (siehe [4.15](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]): In L0–L8 musste ich jeden Sliderwert in Töne umrechnen, weil die Volt-Sprünge nicht zu den Oktaven passen – besonders, wenn ich aus einem Fenster wie 2–4V extern ein bipolares −1…+1V mache. Der Griff zeigt dort jetzt Halbtöne, Notennamen oder Volt (Kontextmenü, modulweit, nur JSON, kein Param). Standard sind Halbtöne um die Fenstermitte (−12 … +12), weil ich meistens in Intervallen um einen Grundton denke und die Mitte mit einem externen Offset genau auf 0V liegt; „ab Untergrenze (0 … 24)" bleibt wählbar. Full und Half behalten die 0–10-Skala. Eine bipolare Ausgabe pro Stage (Abzug von 3V, wählbar im Kontextmenü des Range-Schalters) habe ich durchgespielt und verworfen: beim Live-Spielen zu unübersichtlich, weil sich bipolare und unipolare Stages dann um 3V unterscheiden.
 
 ---
 

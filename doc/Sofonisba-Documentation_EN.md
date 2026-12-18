@@ -42,6 +42,7 @@ Status: All features described in this documentation were tested and confirmed l
    - [Tempo/BPM Control (V/Oct, BEATS_FACTOR)](#sec4-12) · [[#4.12 Tempo/BPM Control (V/Oct, BEATS_FACTOR)|Obsidian]]
    - [Ratcheting](#sec4-13) · [[#4.13 Ratcheting|Obsidian]]
    - [Stage Number Broadcast](#sec4-14) · [[#4.14 Stage Number Broadcast|Obsidian]]
+   - [Slider Display in the Limited Ranges](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]
 5. [Sofonisba – Function Reference (C++)](#sec5) · [[#5. Sofonisba – Function Reference (C++)|Obsidian]]
 6. [Amilcare – Trigger Expander](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]
 7. [Bianca – CV Expander](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]
@@ -178,13 +179,13 @@ For visual structure, each column is surrounded by a thin frame (`StageFrame` wi
 Each of the 16 stage columns contains, from top to bottom:
 
 **Voltage** (`STAGE_VOLTAGE_PARAM`) *(vertical slider, 0–10V)*<br>
-Programmed output voltage of the stage. In External mode (`MOD_VOLT_EXT`), the control position instead serves as channel select A–D (four zones of 2.5V each). Depending on the state, the tooltip shows volts, a note name (with Quantize), or a channel name (with External), see `StageVoltageQuantity`. Right-click numeric entry additionally accepts note names (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, accidental `#` or lowercase `b`, octave number mandatory, reference 0V = C4) instead of plain volt numbers. This works independently of the stage's Quantize state; on invalid input, evaluation falls back to normal number parsing.
+Programmed output voltage of the stage. In External mode (`MOD_VOLT_EXT`), the control position instead serves as channel select A–D (four zones of 2.5V each). Depending on the state, the tooltip shows volts, a note name (with Quantize), or a channel name (with External), see `StageVoltageQuantity`. Right-click numeric entry additionally accepts note names (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, accidental `#` or lowercase `b`, octave number mandatory, reference 0V = C4) instead of plain volt numbers. This works independently of the stage's Quantize state; on invalid input, evaluation falls back to normal number parsing. In the ranges L0–L8, grip, tooltip and entry work in semitones, note names or volts instead (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
 
 **Time** (`STAGE_TIME_PARAM`) *(vertical slider, normalized 0–1)*<br>
 Programmed stage time as a position within the selected Time Range (TR1–4). The tooltip shows the classic dial value (0–10, leading) with the exactly resolved number of seconds after it in parentheses, e.g. `4.0 (0.132 s)`, see `StageTimeQuantity`. Right-click numeric entry still accepts the 0–10 dial value. In External mode (`MOD_TIME_EXT`), the position serves as channel select A–D.
 
 **Grip value display** *(both sliders, directly in the grip)*<br>
-In addition to the tooltip, the slider grip shows the current value rounded to an integer (0–10) directly on the panel – for Voltage the voltage in volts, for Time the same classic dial value as in the tooltip (the leading number before the parentheses), since `pq->getDisplayValue()` returns the same 0–10 scale for both parameters. Font ShareTechMono, golden outline (RGB 235,170,60) with black fill, centered in the grip. In the special Quantize/External modes, the digit still shows the raw control value (0–10) instead of the resolved meaning (note name or channel select A–D); the tooltip is responsible for that, since an abbreviation in the 8×6mm grip would not be reliably legible.
+In addition to the tooltip, the slider grip shows the current value rounded to an integer (0–10) directly on the panel – for Voltage the voltage in volts, for Time the same classic dial value as in the tooltip (the leading number before the parentheses), since `pq->getDisplayValue()` returns the same 0–10 scale for both parameters. Font ShareTechMono, golden outline (RGB 235,170,60) with black fill, centered in the grip. In the special Quantize/External modes, the digit still shows the raw control value (0–10) instead of the resolved meaning (note name or channel select A–D); the tooltip is responsible for that, since an abbreviation in the 8×6mm grip would not be reliably legible. Exception: if a stage's voltage slider is in L0–L8 (and not External), the grip shows relative semitones, a note name or volts, depending on the context menu setting; longer texts are drawn smaller (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
 
 **Two stage LEDs** (`STAGE_LIGHT_A/B`) *(light)*<br>
 Indicate whether Section A or B is currently addressing this stage (green/red, side by side).
@@ -214,7 +215,7 @@ Curve strength of the Exp/Log ramp. Center (0.5) corresponds to the reference cu
 Selects TR1 (0.002–0.03s) through TR4 (2–30s); the current digit 1–4 is shown directly on the button. TR3 (0.2–3s) is the default (no bit set). A right-click opens a context menu for direct selection.
 
 **Range** (`STAGE_RANGE_PARAM`, `RangeKnob`) *(large rotary control with text display, 7 detent positions)*<br>
-Full (0–10V unchanged) → Half (0–5V compressed) → Limited +0/+2/+4/+6/+8V (2V span, equivalent to two octaves at 1V/oct, shifted by the selected offset). The control shows the abbreviation ("F"/"H"/"L0"…"L8") directly, plus a colored pointer. A right-click opens a checklist context menu (more reliable than text entry for this snap control).
+Full (0–10V unchanged) → Half (0–5V compressed) → Limited +0/+2/+4/+6/+8V (2V span, equivalent to two octaves at 1V/oct, shifted by the selected offset). The control shows the abbreviation ("F"/"H"/"L0"…"L8") directly, plus a colored pointer. A right-click opens a checklist context menu (more reliable than text entry for this snap control). In the Limited positions the voltage slider shows semitones, note names or volts instead of 0–10 (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
 
 **Stage Number Broadcast** *(right-click context menu, "Stage Number Broadcast" session)*<br>
 On nine of the toggle buttons (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope) as well as on all four continuous controls (Voltage, Time, Range, Curve), a right-click opens dedicated broadcast entries in addition to the respective standard menu. On the toggle buttons there are two: "Set … on all stages" switches the bit on for all 16 stages, "Clear … on all stages" switches it off everywhere – regardless of which stage and which LED state is clicked. On the controls, "Apply … to all stages" transfers the value of the clicked stage to all 16 stages. Both can be completely undone in a single step with Ctrl+Z. For details on scope, triggers, and the undo mechanism see [4.14](#sec4-14).
@@ -601,6 +602,53 @@ The right-click context menu of a modifier button offers "Set … on all stages"
 
 ---
 
+<a id="sec4-15"></a>
+
+### 4.15 Slider Display in the Limited Ranges
+*[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
+
+In the ranges L0, L+2, L+4, L+6 and L+8 a voltage slider covers a 2V window, i.e. two octaves. A 0–10 number on the grip says little about the pitch there, because the voltage steps do not match the octaves. In these ranges the grip, tooltip and right-click entry therefore work in a musical unit. Full and Half as well as Voltage External (`MOD_VOLT_EXT`) stay as before. The output is unchanged – this only affects the display.
+
+The unit is chosen in the context menu, by right-clicking a voltage slider or in the module menu (section "Slider display in limited ranges (L0-L8)"). It applies to the whole module (Sofonisba or Lucia) and is saved with the patch.
+
+**Semitones around range center (−12 to +12)** *(default)*<br>
+Semitones from the middle of the window (bottom + 1V). With L+2, 0 = 3V, −7 is a fifth below, +7 a fifth above.
+
+**Semitones above range bottom (0 to 24)**<br>
+Semitones from the bottom of the window. With L+2, 0 = 2V, 24 = 4V.
+
+**Note name**<br>
+Absolute pitch, 0V = C4. L+2 spans C6 to C8.
+
+**Volt**<br>
+The actual output voltage.
+
+Window positions:
+
+| Range | Window | Center | Notes |
+|---|---|---|---|
+| L0 | 0–2V | 1V | C4 … C5 … C6 |
+| L+2 | 2–4V | 3V | C6 … C7 … C8 |
+| L+4 | 4–6V | 5V | C8 … C9 … C10 |
+| L+6 | 6–8V | 7V | C10 … C11 … C12 |
+| L+8 | 8–10V | 9V | C12 … C13 … C14 |
+
+The same grip number means the same distance from the window center in every window; the range position sets the octave.
+
+**Grip display**<br>
+With Quantize on, the grip shows the pitch actually output after scale and key, in whole semitones. Without Quantize one decimal place is shown; in center mode the grip drops it from ±10 on (otherwise "−12.0" would not fit the 8mm grip), the tooltip shows the exact value. Longer texts are drawn proportionally smaller on the grip (at least 9px); two-digit dial values stay at 15px.
+
+**Tooltip**<br>
+Next to the main value in the chosen unit, the other two representations are shown in parentheses, e.g. `+7.0 st (3.583 V, G7)`.
+
+**Right-click entry** *(L0–L8 only)*<br>
+A note name (`G7`, `C#6`, `Db6`) sets the absolute pitch. A number with `v` (`3.4v`) sets volts, a number with `st` (`-7st`) semitones – from the center in center mode, otherwise from the bottom. A plain number counts as semitones in both semitone modes and as volts in the note name and volt modes. Everything is converted back to the 0–10 slider position via `limitedVoltsToRaw()`; values outside the window end up at the limit. Both comma and point are accepted as decimal separator.
+
+**Implementation**<br>
+The mode lives in `Marf248::limitedDisplayMode` (`LimitedDisplayMode` in `Sofonisba.hpp`: 0 = bottom, 1 = note name, 2 = volt, 3 = center; new modes are only appended). It is deliberately not a param but pure GUI state like `pendingStage` – read and written only on the GUI thread, the engine does not know it. Whether the display applies is decided by `StageVoltageQuantity::limitedActive()` from `stageModifier[]` (i.e. including the range CV override from the trigger expander). To keep the grip from flickering, `Marf248::process()` now assembles a stage's range bits locally and writes them back in one step instead of briefly clearing and re-setting them.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Function Reference (C++)
@@ -625,6 +673,12 @@ Applies the Full/Half/Limited Range scaling including octave offset.
 
 **`voltageToNoteName(v)`**<br>
 Converts a 1V/oct voltage into a note name (Eurorack convention, 0V = C4).
+
+**`limitedRangeOffset(mod)`**<br>
+New: bottom of the Limited window in volts (0/2/4/6/8V) from the 3-bit octave offset, see [4.15](#sec4-15).
+
+**`limitedVoltsToRaw(volts, mod)`**<br>
+New: inverse of `applyRange()` in the Limited branch – converts an output voltage back to the 0–10 slider position, clamped to the slider travel. Basis of the right-click entry in L0–L8, see [4.15](#sec4-15).
 
 **`noteNameToVoltage(raw, outVoltage)`**<br>
 Inverse function of `voltageToNoteName()`: parses a note name entered via right-click (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, `#` or lowercase `b` as accidental, octave number mandatory) into a 1V/oct voltage. On success, the function returns `true` and writes the result to `outVoltage`; on invalid input it returns `false`, so that the caller can fall back to normal number parsing.
@@ -680,10 +734,16 @@ Main processing of a section per sample: Start/Stop, Run Gate, Advance, Sustain/
 ### `Sofonisba.cpp`
 
 **`StageVoltageQuantity::getDisplayValueString()`**<br>
-Tooltip text of the Voltage control: channel name for External, note name for Quantize, otherwise volt number.
+Tooltip text of the Voltage control: channel name for External, in L0–L8 the value in the chosen unit (`limitedText()`), otherwise note name for Quantize or volt number.
+
+**`StageVoltageQuantity::limitedActive()` / `limitedText(grip)` / `limitedInput(s)`**<br>
+New (see [4.15](#sec4-15)): `limitedActive()` checks whether the stage is in L0–L8 and not External. `limitedText()` returns the value in the chosen unit (range and, if active, quantize to scale/key as in `Afg::process()`); `grip = true` gives the short version for the slider grip. `limitedInput()` evaluates the right-click entry (note name, `v`, `st`, plain number depending on the mode).
+
+**`StageVoltageQuantity::getUnit()` / `getString()`**<br>
+New: in L0–L8 `getUnit()` returns " st", " V" or nothing depending on the mode; `getString()` appends the other two representations in parentheses to the tooltip.
 
 **`StageVoltageQuantity::setDisplayValueString()`**<br>
-Right-click numeric entry: first tries to interpret the input as a note name via `noteNameToVoltage()` (always active, independent of the stage's Quantize state); if that fails, the previous number parsing including the comma fix (`normalizeDecimalComma()`) takes over. Fixes a bug where note names could not be entered despite correct display in `getDisplayValueString()`.
+Right-click numeric entry: in L0–L8 `limitedInput()` first (see [4.15](#sec4-15)), otherwise as before. First tries to interpret the input as a note name via `noteNameToVoltage()` (always active, independent of the stage's Quantize state); if that fails, the previous number parsing including the comma fix (`normalizeDecimalComma()`) takes over. Fixes a bug where note names could not be entered despite correct display in `getDisplayValueString()`.
 
 **`StageTimeQuantity::getDisplayValue()` / `setDisplayValue()`**<br>
 New: converts the internal 0–1 raw value for display and right-click entry to the classic dial convention (0–10). The internal parameter value remains 0–1 unchanged – no breaking change for existing presets.
@@ -749,7 +809,13 @@ New: transfers the current value of a continuous control (Voltage/Time/Range/Cur
 New: replaces the previously bare `LEDButton` for the nine broadcastable bit modifier families (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope). Looks up its own `paramId` in `BROADCAST_BIT_TABLE` and adds the menu entries "Set … on all stages" and "Clear … on all stages".
 
 **`StageSlider::appendContextMenu()`**<br>
-New: distinguishes between the Voltage and Time families based on the `paramId` range (both share the `StageSlider` class) and offers the respective broadcast menu entry.
+New: distinguishes between the Voltage and Time families based on the `paramId` range (both share the `StageSlider` class) and offers the respective broadcast menu entry. Voltage sliders additionally get the Limited range display selection (`appendLimitedDisplayMenu()`).
+
+**`StageSlider::draw()`**<br>
+Draws housing, groove, fill level and grip with value display. In L0–L8 the text comes from `StageVoltageQuantity::limitedText(true)`; if it is wider than the grip, the font is scaled down proportionally (`nvgTextBounds()`, at least 9px), see [4.15](#sec4-15).
+
+**`appendLimitedDisplayMenu(menu, m)`**<br>
+New: context menu block "Slider display in limited ranges (L0-L8)" with four checklist entries for `Marf248::limitedDisplayMode`. Called from the voltage slider as well as from `Marf248Widget::appendContextMenu()` and `Marf248CompactWidget::appendContextMenu()` (module menu of Sofonisba and Lucia).
 
 **`RangeKnob::appendContextMenu()`**<br>
 Extended: in addition to the existing Full/Half/Limited checklist, now also a broadcast menu entry for Range.
@@ -951,6 +1017,8 @@ In addition to the params automatically saved by VCV Rack, `Marf248::dataToJson(
 - `reverseA/B`, `pendulumOnA/B`, `addrExtA/B`, `addrContOnA/B`
 - `currentKey`, `currentScale`
 - `beatsFactorAutoA/B` (BEATS_FACTOR Auto mode, see [4.12](#sec4-12))
+- `pendingStage`, `displayedStage` (Lucia's stage selection, see [3.6](#sec3-6))
+- New: `limitedDisplayMode` (voltage slider display in L0–L8, 0–3, see [4.15](#sec4-15)); if the entry is missing (old patches), the default "center" (3) applies
 - all 12 preset slots (`used` flag plus Voltage/Time/Range/Curve arrays and modifier array per slot)
 - New: the address memory – per section a JSON array of 16 `{used, stage}` objects (`addrMemA`/`addrMemB`), always written in full (no sparse skip as with presets, the data volume is trivial)
 
@@ -1158,6 +1226,7 @@ Each Strobe jumps to the addressed stage. The stage outputs its voltage (with a 
 - **Partita: CV attenuates, knob = maximum level**: LEVEL CV exponential with 6 dB per volt, 10 V = knob value, unpatched = 10 V, 0 V = muted. Knobs with audio taper (centre −20 dB), individual outputs before knob and CV as in the original, plus ODD/EVEN (SUM = ODD + EVEN). Polyphonic following the Minerva pattern with three Apply entries (channels, bands, both).
 - **Campi as a separate expander**: envelope follower per band with shared ATTACK/RELEASE and a logarithmic output on the same curve as LEVEL CV – Partita → Campi → Partita is a vocoder without conversion. Like Bianca without DSP of its own; Partita only computes the followers while a Campi output is patched. Docking rule: right before left, a Partita serves at most one Campi, so that "Partita 1 | Campi | Partita 2" is unambiguous. Names after Sofonisba's painting "The Chess Game" and after Bernardino Campi, her first teacher.
 - **Partita: bandwidth on Campi**: Q of bandpasses B–I as a factor on the original calibration (knob ¼×–8×, centre = original; CV bipolar, 1 V = factor 2, per channel; overall ⅛×–16×, no self-oscillation). One knob per band, global; Campi widened to 16 HP for it. Peak +3 dB per doubled Q by default, constant or +6 dB in the context menu. Implemented as a trapezoidal SVF, identical to the previous biquad at the original Q. Details: `Partita-Documentation_EN.md`, sections 6.4 and 11.
+- **Slider display in the limited ranges** (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]): In L0–L8 I had to convert every slider value into pitches, because the voltage steps do not match the octaves – especially when I turn a window such as 2–4V into a bipolar −1…+1V externally. The grip now shows semitones, note names or volts there (context menu, module-wide, JSON only, no param). The default is semitones around the window center (−12 … +12), because I usually think in intervals around a root and an external offset puts the center exactly at 0V; "above range bottom (0 … 24)" remains available. Full and Half keep the 0–10 scale. I also tried out a per-stage bipolar output (subtracting 3V, selectable in the range knob's context menu) and dropped it: too confusing for live playing, because bipolar and unipolar stages would then differ by 3V.
 
 ---
 
