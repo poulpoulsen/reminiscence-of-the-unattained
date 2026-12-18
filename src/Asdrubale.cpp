@@ -1,5 +1,4 @@
 #include "plugin.hpp"
-#include "PanelLabel.hpp"
 #include "FreqShiftCore.hpp"
 #include <history.hpp>
 
@@ -11,7 +10,10 @@
 // alle Regler und den INT/EXT-Schalter (96 echte Rack-Params). Die GUI zeigt
 // nur den gewaehlten Kanal (pendingCh/displayedCh, kein Param, JSON).
 //
-// Panel 20 HP nach Plugin-Konvention (Schritt 3, 2026-12-04).
+// Panel 20 HP nach Plugin-Konvention (Schritt 3, 2026-12-04). Seit 2026-12-18
+// als SVG (res/Asdrubale.svg, erzeugt von make_panel_asdrubale.py): Grundflaeche,
+// Rahmen, Ausgangsplatten und Beschriftung kommen aus dem SVG, der Code setzt
+// nur noch die Bauteile. Positionen hier und im Skript identisch halten.
 //
 // SIMD (2026-12-05): Die Engine rechnet vier Kanaele gleichzeitig
 // (AsdrubaleVoiceT<float_4>), das Modul hat daher 4 Voice-Gruppen statt
@@ -417,39 +419,6 @@ std::string RefSrcQuantity::getDescription() {
 // Widgets (lokale Kopien der Minerva-Widgets mit eigenem Namen)
 // ---------------------------------------------------------------------
 
-struct AsdrubalePanelBackground : Widget {
-	NVGcolor color = nvgRGB(228, 228, 226);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, color);
-		nvgFill(args.vg);
-	}
-};
-
-struct AsdrubaleSectionFrame : TransparentWidget {
-	NVGcolor color = nvgRGB(120, 120, 120);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgStrokeColor(args.vg, color);
-		nvgStrokeWidth(args.vg, 1.f);
-		nvgStroke(args.vg);
-	}
-};
-
-// Dunkle Platte hinter den Ausgaengen (wie bei Europa)
-struct AsdrubaleOutPlate : TransparentWidget {
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 2.f);
-		nvgFillColor(args.vg, nvgRGB(60, 60, 64));
-		nvgFill(args.vg);
-	}
-};
-
 // Kanal-Auswahlknob mit Zentrumsziffer (1-16), kein Param.
 struct AsdrubaleSelectKnob : OpaqueWidget {
 	Asdrubale* module = nullptr;
@@ -652,7 +621,7 @@ struct AsdrubaleToggle : app::Switch {
 		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 1.5f);
 		NVGcolor fill = on ? colorOn : nvgRGB(205, 205, 200);
 		if (isGated)
-			fill = nvgLerpRGBA(fill, nvgRGB(228, 228, 226), 0.55f);   // blass zur Panelfarbe hin
+			fill = nvgLerpRGBA(fill, nvgRGB(228, 225, 216), 0.55f);   // blass zur Panelfarbe hin (SVG #e4e1d8)
 		nvgFillColor(args.vg, fill);
 		nvgFill(args.vg);
 		nvgStrokeColor(args.vg, nvgRGBA(90, 90, 100, isGated ? 110 : 220));
@@ -681,61 +650,32 @@ struct AsdrubaleWidget : ModuleWidget {
 	// alle bis auf den angezeigten Kanal aus.
 	ParamWidget* ctl[NUM_PT][NUM_CH] = {};
 
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color) {
-		addChild(new PanelLabel(posMM, text, color));
-	}
-
 	template <class TKnob>
-	void addKnobSet(int type, Vec posMM, const std::string& label, NVGcolor col, float labelDy) {
+	void addKnobSet(int type, Vec posMM) {
 		for (int c = 0; c < NUM_CH; c++) {
 			TKnob* k = createParamCentered<TKnob>(mm2px(posMM), mod, paramIndex(type, c));
 			k->baseParamId = paramIndex(type, 0);
 			ctl[type][c] = k;
 			addParam(k);
 		}
-		addLabel(Vec(posMM.x, posMM.y + labelDy), label, col);
-	}
-
-	void addOutPlate(Vec posMM, Vec sizeMM) {
-		AsdrubaleOutPlate* p = new AsdrubaleOutPlate;
-		p->box.pos = mm2px(posMM);
-		p->box.size = mm2px(sizeMM);
-		addChild(p);
 	}
 
 	AsdrubaleWidget(Asdrubale* module) {
 		setModule(module);
 		mod = module;
 
-		const float HP = 20.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+		// Panel-SVG (20 HP) setzt auch box.size; Rahmen der Panelkante zeichnet SvgPanel selbst.
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Asdrubale.svg")));
 		const float W_MM = 101.6f; // 20 HP
-		const float CX = W_MM / 2.f;
-		const NVGcolor COL_OUT_TEXT = nvgRGB(235, 235, 235);
-
-		AsdrubalePanelBackground* panelBg = new AsdrubalePanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Modulname nach Panel-Konvention: zentriert oben, Groesse 13, y = 3,5 mm,
-		// darunter die Funktionszeile (Groesse 6, y = 9,2 mm) wie bei Minerva.
-		// Beschriftung grau (COLOR_SYSTEM): Blau ist bereits Sektion A.
-		addChild(new PanelLabel(Vec(CX, 3.5f), "ASDRUBALE", COLOR_SYSTEM, 13.f));
-		addChild(new PanelLabel(Vec(CX, 9.2f), "FREQUENCY SHIFTER / BALANCED MODULATOR", COLOR_SYSTEM, 6.f));
-
 		// Kanalwahl (gemeinsam fuer beide Sektionen) links und rechts neben
-		// Name und Funktionszeile (Muster Elena) statt in eigener Reihe darunter
-		// wie bei Minerva: spart ca. 6 mm Hoehe fuer die beiden Sektionen.
-		// Funktionszeile reicht etwa von x 29 bis 74 mm, Knob endet bei 24 mm.
+		// Name, Pluginname und Untertitel (Muster Elena) statt in eigener Reihe
+		// darunter wie bei Minerva: spart ca. 6 mm Hoehe fuer die beiden Sektionen.
 		const float selX = 17.f, actX = W_MM - 17.f, selY = 11.f;
 		AsdrubaleSelectKnob* sel = new AsdrubaleSelectKnob;
 		sel->module = module;
@@ -745,33 +685,17 @@ struct AsdrubaleWidget : ModuleWidget {
 		act->module = module;
 		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
 		addChild(act);
-		addLabel(Vec(selX, 19.f), "CHANNEL", COLOR_SYSTEM);
-		addLabel(Vec(actX, 19.f), "ACTIVATE", COLOR_SYSTEM);
 
-		// Vertikales Raster beider Sektionen (relativ zur Rahmenoberkante f):
-		//   f + 2      Sektionstitel
-		//   f + 12     Reglerreihe, Beschriftung darunter (+6,2 klein / +7,5 gross)
+		// Vertikales Raster beider Sektionen (relativ zur Rahmenoberkante f),
+		// Rahmen, Titel und Beschriftungen im SVG:
+		//   f + 12     Reglerreihe
 		//   f + 28     Buchsenreihe Frequenzschieber, f + 29 Balanced Modulator
-		//              (dort Luft zwischen ZERO - RING und Ausgangsplatte)
-		//   Buchsenbeschriftung +4,8 unter der Buchsenmitte: dicht an der
-		//   eigenen Buchse, klar getrennt von der Ausgangsplatte darunter
-		//   (Kinovice-Test: lag vorher zu nah an den Ausgaengen).
+		//   f + 44     Ausgaenge Frequenzschieber (dunkle Platte f + 39 .. 52,5)
 		const float KNOB_Y = 12.f;
-		const float LBL_SMALL = 6.2f, LBL_BIG = 7.5f;
-		const float JACK_LBL = 4.8f;
 
 		// ---------------- Frequenzschieber: Rahmen y 25..79,5 ----------------
 		{
 			const float f = 25.f;
-			const NVGcolor col = COLOR_SECTION_A;
-			AsdrubaleSectionFrame* frame = new AsdrubaleSectionFrame;
-			NVGcolor frameCol = col;
-			frameCol.a = 0.65f;
-			frame->color = frameCol;
-			frame->box.pos = mm2px(Vec(3.f, f));
-			frame->box.size = mm2px(Vec(W_MM - 6.f, 54.5f));
-			addChild(frame);
-			addChild(new PanelLabel(Vec(6.5f, f + 2.f), "FREQUENCY SHIFTER", col, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 
 			// Reglerreihe: vier Spalten, jede Buchse steht unter ihrem Regler
 			const float ky = f + KNOB_Y;
@@ -780,78 +704,54 @@ struct AsdrubaleWidget : ModuleWidget {
 			// REF SOURCE mittig darueber (statt REF direkt unter dem Schalter).
 			const float GATE_X = 78.f, REF_X = 91.f;
 			const float REF_SRC_X = 0.5f * (GATE_X + REF_X);
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_CTRL_ATT, Vec(colX[0], ky), "CTRL", col, LBL_SMALL);
-			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_FS_FREQ, Vec(colX[1], ky), "REFERENCE", col, LBL_BIG);
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_FM, Vec(colX[2], ky), "FM", col, LBL_SMALL);
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_CTRL_ATT, Vec(colX[0], ky));
+			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_FS_FREQ, Vec(colX[1], ky));
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_FM, Vec(colX[2], ky));
 			for (int c = 0; c < NUM_CH; c++) {
 				AsdrubaleToggle* t = createParamCentered<AsdrubaleToggle>(mm2px(Vec(REF_SRC_X, ky)), module, paramIndex(PT_FS_REF_SRC, c));
 				t->baseParamId = paramIndex(PT_FS_REF_SRC, 0);
 				ctl[PT_FS_REF_SRC][c] = t;
 				addParam(t);
 			}
-			addLabel(Vec(REF_SRC_X, ky + LBL_SMALL), "REF SOURCE", col);
 
 			// Eingaenge, Reihenfolge nach Zugehoerigkeit:
 			// CTRL unter CTRL, SIG unter REFERENCE, MOD unter FM,
 			// GATE und REF unter REF SOURCE (GATE links, REF rechts).
 			const float iy = f + 28.f;
 			const float ix[5] = {colX[0], colX[1], colX[2], GATE_X, REF_X};
-			const char* il[5] = {"CTRL", "SIG", "MOD", "GATE", "REF"};
 			const int iid[5] = {Asdrubale::FS_CTRL_INPUT, Asdrubale::FS_SIG_INPUT, Asdrubale::FS_MOD_INPUT,
 			                    Asdrubale::FS_REF_GATE_INPUT, Asdrubale::FS_REF_INPUT};
-			for (int j = 0; j < 5; j++) {
+			for (int j = 0; j < 5; j++)
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(ix[j], iy)), module, iid[j]));
-				addLabel(Vec(ix[j], iy + JACK_LBL), il[j], col);
-			}
 
-			// Ausgaenge auf dunkler Platte (Oberkante 6 mm unter der
-			// Buchsenbeschriftung)
+			// Ausgaenge DIFF, SUM, REF OUT (dunkle Platte im SVG)
 			const float oy = f + 44.f;
-			addOutPlate(Vec(5.f, oy - 5.f), Vec(W_MM - 10.f, 13.5f));
 			const float ox[3] = {20.f, 44.f, 82.f};
-			const char* ol[3] = {"DIFF", "SUM", "REF OUT"};
 			const int oid[3] = {Asdrubale::DIFF_OUTPUT, Asdrubale::SUM_OUTPUT, Asdrubale::REF_OUTPUT};
-			for (int j = 0; j < 3; j++) {
+			for (int j = 0; j < 3; j++)
 				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(ox[j], oy)), module, oid[j]));
-				addLabel(Vec(ox[j], oy + JACK_LBL), ol[j], COL_OUT_TEXT);
-			}
 		}
 
 		// ---------------- Balanced Modulator: Rahmen y 82..121,5 ----------------
 		{
 			const float f = 82.f;
-			const NVGcolor col = COLOR_SECTION_B;
-			AsdrubaleSectionFrame* frame = new AsdrubaleSectionFrame;
-			NVGcolor frameCol = col;
-			frameCol.a = 0.65f;
-			frame->color = frameCol;
-			frame->box.pos = mm2px(Vec(3.f, f));
-			frame->box.size = mm2px(Vec(W_MM - 6.f, 39.5f));
-			addChild(frame);
-			addChild(new PanelLabel(Vec(6.5f, f + 2.f), "BALANCED MODULATOR", col, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 
 			// MODULATION steht ueber seiner CTRL-Buchse
 			const float ky = f + KNOB_Y;
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_BM_CTRL_ATT, Vec(16.f, ky), "MODULATION", col, LBL_SMALL);
-			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_BM_AMOUNT, Vec(62.f, ky), "ZERO - RING", col, LBL_BIG);
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_BM_CTRL_ATT, Vec(16.f, ky));
+			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_BM_AMOUNT, Vec(62.f, ky));
 
 			const float jy = f + 29.f;
 			const float ix[3] = {16.f, 32.f, 48.f};
-			const char* il[3] = {"CTRL", "SIG", "REF"};
 			const int iid[3] = {Asdrubale::BM_CTRL_INPUT, Asdrubale::BM_SIG_INPUT, Asdrubale::BM_REF_INPUT};
-			for (int j = 0; j < 3; j++) {
+			for (int j = 0; j < 3; j++)
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(ix[j], jy)), module, iid[j]));
-				addLabel(Vec(ix[j], jy + JACK_LBL), il[j], col);
-			}
 
-			addOutPlate(Vec(58.f, jy - 5.f), Vec(W_MM - 63.f, 13.5f));
+			// Ausgaenge RING, VAR (dunkle Platte im SVG)
 			const float ox[2] = {68.f, 86.f};
-			const char* ol[2] = {"RING", "VAR"};
 			const int oid[2] = {Asdrubale::RING_OUTPUT, Asdrubale::VAR_OUTPUT};
-			for (int j = 0; j < 2; j++) {
+			for (int j = 0; j < 2; j++)
 				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(ox[j], jy)), module, oid[j]));
-				addLabel(Vec(ox[j], jy + JACK_LBL), ol[j], COL_OUT_TEXT);
-			}
 		}
 	}
 

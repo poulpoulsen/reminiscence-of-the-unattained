@@ -33,6 +33,8 @@ COL = {
     "legend":    "#d5e3df",   # Legenden-Hintergrund
     "plate":     "#2d2d31",   # dunkle Ausgangsplatte
     "plate_ink": "#f0ede4",   # Schrift auf der Ausgangsplatte
+    "plate_a":   "#78aff0",   # Section A aufgehellt, Schrift auf der Platte (ODD)
+    "plate_b":   "#f5aa5a",   # Section B aufgehellt, Schrift auf der Platte (EVEN)
 }
 
 FRAME_STROKE = 0.3   # mm
