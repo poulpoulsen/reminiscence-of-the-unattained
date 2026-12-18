@@ -40,6 +40,19 @@ static std::string normalizeDecimalComma(std::string s) {
 struct StageVoltageQuantity : ParamQuantity {
 	int stageIndex = 0;
 	std::string getDisplayValueString() override;
+	// Limited-Range-Anzeige (Session "Noten statt Volt", siehe
+	// LimitedDisplayMode in Sofonisba.hpp). Alle drei erst nach der
+	// Definition von Marf248 implementiert (Zugriff auf Member).
+	//   limitedActive(): true, wenn die Stage auf L0..L8 steht und nicht
+	//                    auf Voltage External - nur dann greift die neue Anzeige.
+	//   limitedText():   Text im gewaehlten Modus; grip=true liefert die kurze
+	//                    Fassung fuer den Slider-Griff.
+	//   limitedInput():  Rechtsklick-Eingabe im L-Fenster, false = nicht erkannt.
+	bool limitedActive();
+	std::string limitedText(bool grip);
+	bool limitedInput(const std::string& s);
+	std::string getUnit() override;
+	std::string getString() override;
 	// Notennamen-Eingabe (Kinovice-Bugreport "Slider nehmen keine
 	// Notenbezeichnungen an") wird IMMER akzeptiert, unabhaengig vom
 	// Quantize-Zustand der Stage (MOD_QUANT_OCT beeinflusst nur die
@@ -47,6 +60,10 @@ struct StageVoltageQuantity : ParamQuantity {
 	// darf). Notenname hat Vorrang: erst versuchen, bei Fehlschlag auf das
 	// bisherige Zahlen-Parsing (inkl. Komma-Fix) zurueckfallen.
 	void setDisplayValueString(std::string s) override {
+		// Limited-Range: Eingabe in der gewaehlten Einheit (siehe limitedInput()).
+		if (limitedActive() && limitedInput(s)) {
+			return;
+		}
 		float noteVoltage = 0.f;
 		if (noteNameToVoltage(s, noteVoltage)) {
 			setValue(rack::clamp(noteVoltage, getMinValue(), getMaxValue()));
@@ -741,6 +758,13 @@ struct Marf248 : Module, Marf248Host {
 	int pendingStage = 0;
 	int displayedStage = 0;
 
+	// Anzeige-Einheit der Voltage-Slider bei Limited-Ranges (L0..L8), siehe
+	// LimitedDisplayMode in Sofonisba.hpp. Reiner GUI-Zustand wie
+	// pendingStage: kein Param, nur JSON, wird nur im GUI-Thread gelesen
+	// und geschrieben (Engine kennt ihn nicht). Neue Module und alte Patches
+	// ohne Eintrag starten mit "Halbtoene um die Fenstermitte" (-12..+12).
+	int limitedDisplayMode = LIMDISP_CENTER;
+
 	Marf248() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
@@ -1307,7 +1331,11 @@ struct Marf248 : Module, Marf248Host {
 			// Anders als bei den Toggle-Buttons oben braucht es hier keinen
 			// SchmittTrigger, da der Reglerwert selbst schon der Zustand ist.
 			{
-				stageModifier[i] &= ~(MOD_RANGE_HALF | MOD_RANGE_LIMITED | RANGE_OFFSET_MASK);
+				// Erst lokal zusammensetzen, dann einmal zurueckschreiben: die
+				// GUI liest stageModifier[] fuer die Slider-Anzeige (Limited-
+				// Range-Anzeige, Session "Noten statt Volt") - ein kurzzeitig
+				// geloeschtes Range-Feld liesse den Griff sonst flackern.
+				int rangeMod = stageModifier[i] & ~(MOD_RANGE_HALF | MOD_RANGE_LIMITED | RANGE_OFFSET_MASK);
 				// Pickup: solange ein per Preset geladener Range-Zielwert noch
 				// nicht vom physischen Regler "eingeholt" wurde, zaehlt der
 				// Zielwert statt der aktuellen Reglerposition (siehe
@@ -1327,12 +1355,13 @@ struct Marf248 : Module, Marf248Host {
 					rangePos = resolveRangeZone(rangeCv);
 				}
 				if (rangePos == 1) {
-					stageModifier[i] |= MOD_RANGE_HALF;
+					rangeMod |= MOD_RANGE_HALF;
 				}
 				else if (rangePos >= 2) {
-					stageModifier[i] |= MOD_RANGE_LIMITED;
-					stageModifier[i] = setRangeOffsetIndex(stageModifier[i], rangePos - 2);
+					rangeMod |= MOD_RANGE_LIMITED;
+					rangeMod = setRangeOffsetIndex(rangeMod, rangePos - 2);
 				}
+				stageModifier[i] = rangeMod;
 			}
 			if (stageVoltExtTrigger[i].process(params[STAGE_VOLTEXT_PARAM + i].getValue())) {
 				stageModifier[i] ^= MOD_VOLT_EXT;
@@ -2546,6 +2575,7 @@ struct Marf248 : Module, Marf248Host {
 		// Member-Deklaration oben) - reiner GUI-Zustand, kein Param.
 		json_object_set_new(rootJ, "pendingStage", json_integer(pendingStage));
 		json_object_set_new(rootJ, "displayedStage", json_integer(displayedStage));
+		json_object_set_new(rootJ, "limitedDisplayMode", json_integer(limitedDisplayMode));
 
 		// Preset-Slots: nur belegte Slots werden mit vollem Inhalt
 		// gespeichert, leere Slots nur mit used=false (keine Notwendigkeit,
@@ -2671,6 +2701,10 @@ struct Marf248 : Module, Marf248Host {
 		if (displayedStageJ) {
 			displayedStage = rack::clamp((int) json_integer_value(displayedStageJ), 0, NUM_STAGES - 1);
 		}
+		json_t* limitedDisplayModeJ = json_object_get(rootJ, "limitedDisplayMode");
+		if (limitedDisplayModeJ) {
+			limitedDisplayMode = rack::clamp((int) json_integer_value(limitedDisplayModeJ), 0, LIMDISP_COUNT - 1);
+		}
 
 		json_t* presetsJ = json_object_get(rootJ, "presets");
 		if (presetsJ) {
@@ -2755,10 +2789,179 @@ std::string StageVoltageQuantity::getDisplayValueString() {
 		int ch = (int) rack::clamp(getValue() / 2.5f, 0.f, 3.f);
 		return channels[ch];
 	}
+	if (limitedActive()) {
+		return limitedText(false);
+	}
 	if (m && (m->stageModifier[stageIndex] & MOD_QUANT_OCT)) {
 		return voltageToNoteName(getValue());
 	}
 	return ParamQuantity::getDisplayValueString();
+}
+
+// --- Limited-Range-Anzeige (Session "Noten statt Volt") ---------------------
+
+bool StageVoltageQuantity::limitedActive() {
+	Marf248* m = dynamic_cast<Marf248*>(module);
+	if (!m) {
+		return false;
+	}
+	int mod = m->stageModifier[stageIndex];
+	return (mod & MOD_RANGE_LIMITED) && !(mod & MOD_VOLT_EXT);
+}
+
+std::string StageVoltageQuantity::limitedText(bool grip) {
+	Marf248* m = dynamic_cast<Marf248*>(module);
+	if (!m) {
+		return ParamQuantity::getDisplayValueString();
+	}
+	int mod = m->stageModifier[stageIndex];
+	bool quant = mod & MOD_QUANT_OCT;
+	// Tatsaechliche Zielspannung wie in Afg::process(): erst Range, dann ggf.
+	// Quantize auf das globale Scale/Key-Raster.
+	float volts = applyRange(getValue(), mod);
+	if (quant) {
+		volts = quantizeToScale(volts, m->currentKey, m->currentScale);
+	}
+	float semis = (volts - limitedRangeOffset(mod)) * 12.f;
+
+	switch (m->limitedDisplayMode) {
+		case LIMDISP_NOTE:
+			// Ohne Quantize: naechstgelegener Halbton (voltageToNoteName rundet).
+			return voltageToNoteName(volts);
+		case LIMDISP_VOLT:
+			return grip ? string::f("%.1f", volts) : string::f("%.3f", volts);
+		case LIMDISP_CENTER: {
+			// Halbtoene um die Fenstermitte (+1 V ueber der Untergrenze), mit
+			// Vorzeichen. Mit Quantize ganze Halbtoene, sonst eine
+			// Nachkommastelle - im Griff ab |10| ohne Nachkommastelle, sonst
+			// waere "-12.0" (5 Zeichen) im 8-mm-Griff nicht mehr lesbar.
+			float c = semis - 12.f;
+			if (std::fabs(c) < 0.05f) {
+				return quant ? "0" : "0.0";
+			}
+			if (quant || (grip && std::fabs(c) >= 9.95f)) {
+				return string::f("%+d", (int) std::round(c));
+			}
+			return string::f("%+.1f", c);
+		}
+		case LIMDISP_RELATIVE:
+		default:
+			// Ohne Vorzeichen: im L-Fenster ist der Wert immer 0..24.
+			// Mit Quantize ganze Halbtoene, sonst eine Nachkommastelle.
+			if (quant) {
+				return string::f("%d", (int) std::round(semis));
+			}
+			return string::f("%.1f", std::fabs(semis) < 0.05f ? 0.f : semis);
+	}
+}
+
+// Rechtsklick-Eingabe im L-Fenster. Akzeptiert:
+//   - Notenname ("G6", "C#7", "Db7")             -> absolute Tonhoehe
+//   - Zahl mit "v"/"V" ("3,4v", "3.4 V")          -> Volt
+//   - Zahl mit "st" ("7st", "-7 st")              -> Halbtoene relativ (im Modus
+//     "Mitte" ab Fenstermitte, sonst ab Untergrenze)
+//   - nackte Zahl: in den Modi "relativ"/"Mitte" Halbtoene ("7" = Quinte ueber
+//     Untergrenze bzw. Mitte, "-7" = Quinte unter der Mitte), in den Modi
+//     "Notenname" und "Volt" Volt.
+// Alles wird ueber limitedVoltsToRaw() auf den Sliderweg 0-10 zurueckgerechnet
+// und dort geklemmt (Werte ausserhalb des Fensters landen am Anschlag).
+bool StageVoltageQuantity::limitedInput(const std::string& raw) {
+	Marf248* m = dynamic_cast<Marf248*>(module);
+	if (!m) {
+		return false;
+	}
+	int mod = m->stageModifier[stageIndex];
+	float offset = limitedRangeOffset(mod);
+
+	float noteVoltage = 0.f;
+	if (noteNameToVoltage(raw, noteVoltage)) {
+		setValue(limitedVoltsToRaw(noteVoltage, mod));
+		return true;
+	}
+
+	std::string s = normalizeDecimalComma(raw);
+	// Leerzeichen entfernen und Einheit erkennen.
+	std::string t;
+	for (char c : s) {
+		if (c != ' ' && c != '\t') {
+			t += (char) std::tolower((unsigned char) c);
+		}
+	}
+	enum { UNIT_DEFAULT, UNIT_VOLT, UNIT_SEMI } unit = UNIT_DEFAULT;
+	if (t.size() >= 2 && t.compare(t.size() - 2, 2, "st") == 0) {
+		unit = UNIT_SEMI;
+		t.erase(t.size() - 2);
+	}
+	else if (!t.empty() && t.back() == 'v') {
+		unit = UNIT_VOLT;
+		t.pop_back();
+	}
+	if (t.empty()) {
+		return false;
+	}
+	float number = 0.f;
+	size_t parsed = 0;
+	try {
+		number = std::stof(t, &parsed);
+	}
+	catch (...) {
+		return false;
+	}
+	if (parsed != t.size()) {
+		return false;
+	}
+	bool centerMode = (m->limitedDisplayMode == LIMDISP_CENTER);
+	if (unit == UNIT_DEFAULT) {
+		bool semiMode = (m->limitedDisplayMode == LIMDISP_RELATIVE) || centerMode;
+		unit = semiMode ? UNIT_SEMI : UNIT_VOLT;
+	}
+	// Bezugspunkt der Halbtoene: Fenstermitte (Untergrenze + 1 V) oder Untergrenze.
+	float base = centerMode ? offset + 1.f : offset;
+	float volts = (unit == UNIT_SEMI) ? base + number / 12.f : number;
+	setValue(limitedVoltsToRaw(volts, mod));
+	return true;
+}
+
+std::string StageVoltageQuantity::getUnit() {
+	if (limitedActive()) {
+		Marf248* m = dynamic_cast<Marf248*>(module);
+		if (m && (m->limitedDisplayMode == LIMDISP_RELATIVE || m->limitedDisplayMode == LIMDISP_CENTER)) {
+			return " st";
+		}
+		if (m && m->limitedDisplayMode == LIMDISP_VOLT) {
+			return " V";
+		}
+		return "";
+	}
+	return ParamQuantity::getUnit();
+}
+
+// Tooltip: im L-Fenster zusaetzlich die beiden anderen Darstellungen in
+// Klammern, damit Volt und Notenname immer sichtbar bleiben.
+std::string StageVoltageQuantity::getString() {
+	std::string s = ParamQuantity::getString();
+	if (!limitedActive()) {
+		return s;
+	}
+	Marf248* m = dynamic_cast<Marf248*>(module);
+	if (!m) {
+		return s;
+	}
+	int mod = m->stageModifier[stageIndex];
+	float volts = applyRange(getValue(), mod);
+	if (mod & MOD_QUANT_OCT) {
+		volts = quantizeToScale(volts, m->currentKey, m->currentScale);
+	}
+	float semis = (volts - limitedRangeOffset(mod)) * 12.f;
+	std::string vStr = string::f("%.3f V", volts);
+	std::string nStr = voltageToNoteName(volts);
+	std::string rStr = string::f("%.1f st", semis);
+	switch (m->limitedDisplayMode) {
+		case LIMDISP_NOTE:   return s + "  (" + vStr + ", " + rStr + ")";
+		case LIMDISP_CENTER: return s + "  (" + vStr + ", " + nStr + ")";
+		case LIMDISP_VOLT: return s + "  (" + nStr + ", " + rStr + ")";
+		default:           return s + "  (" + vStr + ", " + nStr + ")";
+	}
 }
 
 // Loest die normalisierte 0..1-Position des Time-Reglers gegen den aktuell
@@ -3301,6 +3504,33 @@ struct RangeKnob : RoundBlackKnob {
 };
 
 
+// Kontextmenue-Block "Limited range display" (Session "Noten statt Volt"):
+// modulweite Einstellung, erscheint im Modul-Menue von Sofonisba/Lucia und
+// im Rechtsklick-Menue jedes Voltage-Sliders. Explizite Checklisten-Eintraege
+// (Faustregel fuer kleine diskrete Zustaende).
+static void appendLimitedDisplayMenu(ui::Menu* menu, Marf248* m) {
+	menu->addChild(new ui::MenuSeparator);
+	menu->addChild(createMenuLabel("Slider display in limited ranges (L0-L8)"));
+	// Reihenfolge im Menue = Lesereihenfolge; der Index ist der gespeicherte
+	// LimitedDisplayMode (Mitte = 3, weil hinten angehaengt).
+	static const char* labels[LIMDISP_COUNT] = {
+		"Semitones above range bottom (0 to 24)",
+		"Note name",
+		"Volt",
+		"Semitones around range center (-12 to +12)",
+	};
+	static const int order[LIMDISP_COUNT] = {
+		LIMDISP_RELATIVE, LIMDISP_CENTER, LIMDISP_NOTE, LIMDISP_VOLT,
+	};
+	for (int k = 0; k < LIMDISP_COUNT; k++) {
+		int i = order[k];
+		menu->addChild(createCheckMenuItem(labels[i], "",
+			[=]() { return m->limitedDisplayMode == i; },
+			[=]() { m->limitedDisplayMode = i; }
+		));
+	}
+}
+
 // Vertikaler Schieberegler fuer Voltage/Time (Session "Hauptmodul-Relayout",
 // ersetzt die bisherigen RoundBlackKnob-Drehregler). Komplett per NVG
 // gezeichnet, kein SVG-Asset (siehe PanelBackground/RangeKnob/TrangeButton).
@@ -3418,9 +3648,24 @@ struct StageSlider : ParamWidget {
 			std::shared_ptr<Font> font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
 			if (font && font->handle >= 0) {
 				std::string label = string::f("%.0f", pqDisplay->getDisplayValue());
+				// Limited-Range (L0..L8, Session "Noten statt Volt"): Griff
+				// zeigt relative Halbtoene, Notenname oder Volt, siehe
+				// LimitedDisplayMode. Full/Half/Ext bleiben beim 0-10-Dial.
+				StageVoltageQuantity* vq = dynamic_cast<StageVoltageQuantity*>(pqDisplay);
+				if (vq && vq->limitedActive()) {
+					label = vq->limitedText(true);
+				}
 				nvgFontFaceId(args.vg, font->handle);
 				nvgFontSize(args.vg, 15.f);
 				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				// Laengere Texte ("24.0", "C#13") passen bei 15px nicht in den
+				// 8-mm-Griff: Schrift dann proportional verkleinern (min. 9px).
+				// Zweistellige Dial-Werte bleiben unveraendert bei 15px.
+				float maxTextW = w - 3.f;
+				float textW = nvgTextBounds(args.vg, 0.f, 0.f, label.c_str(), NULL, NULL);
+				if (textW > maxTextW && textW > 0.f) {
+					nvgFontSize(args.vg, std::max(9.f, 15.f * maxTextW / textW));
+				}
 
 				nvgFillColor(args.vg, nvgRGB(235, 170, 60));
 				nvgText(args.vg, railX - 0.75f, handleY, label.c_str(), NULL);
@@ -3511,6 +3756,9 @@ struct StageSlider : ParamWidget {
 					string::f("apply Stage %d %s to all stages", stageIndex + 1, label));
 			}
 		));
+		if (baseParamId == Marf248::STAGE_VOLTAGE_PARAM) {
+			appendLimitedDisplayMenu(menu, m);
+		}
 	}
 };
 
@@ -3791,18 +4039,19 @@ struct Marf248Widget : ModuleWidget {
 		// Rahmenkante, naeher an den uebrigen, knapp bemessenen Luecken
 		// dieses Panels.
 		// 146 -> 155: Stage-Legende (STAGE_LEGEND_WIDTH_MM = 42mm) links von Stage 1.
-		const float HP = 155.f;
+		// 155 -> 158: Bedienspalten (Tempo/Run/Mode/Address) 14 -> 20mm breit,
+		// damit die Beschriftung im Panel-SVG lesbar gross bleibt (Library-Review).
+		const float HP = 158.f;
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
 
-		// Panel-Hintergrund + klare Aussenkante (sonst bleibt das Modul
-		// transparent und "verschwimmt" mit der Rack-Oberflaeche dahinter).
-		PanelBackground* panelBg = new PanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
+		// Panel-Grafik (Hintergrund, Rahmen, Ausgangsplatten, Trennlinien,
+		// Legende, alle Beschriftungen) kommt seit der Library-Review-
+		// Ueberarbeitung aus res/Sofonisba.svg, erzeugt mit
+		// make_panel_sofonisba.py. Ersetzt PanelBackground/PanelBorder/
+		// StageFrame/HDivider/PanelLabel/addStageLegend in diesem Widget.
+		// setPanel() setzt box.size aus dem SVG (158 HP) - die Zeile oben
+		// bleibt trotzdem stehen, weil die Spaltenrechnung HP braucht.
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Sofonisba.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -3814,7 +4063,7 @@ struct Marf248Widget : ModuleWidget {
 		// Auto-Fill-Tastern in der Panelmitte).
 		// Modulname zentriert wie bei den anderen Modulen (Mitte = halbe Panelbreite in mm).
 		const float titleCenterMM = HP * 5.08f / 2.f;
-		addChild(new PanelLabel(Vec(titleCenterMM, 3.5f), "SOFONISBA", COLOR_SYSTEM, 13.f));
+		// Modulname steht im Panel-SVG.
 
 		// Geometrie-Konstanten fuer die Stage-Spalte.
 		// Session "Hauptmodul-Relayout", zweiter Anlauf (Kinovice-Feedback
@@ -3827,10 +4076,8 @@ struct Marf248Widget : ModuleWidget {
 		// Stage-Breite zu gehen), was der Slider-Spalte die komplette
 		// Rahmenhoehe frei macht.
 		const float xStep = 36.f;
-		const float frameWidthMM = 32.f;
-		const float frameTopMM = 12.f;
-		const float frameBottomMM = 126.f;
-		const float gapControlsToJacks = 19.f;
+		// 19 -> 22: breitere Bedienspalte (siehe HP-Kommentar oben).
+		const float gapControlsToJacks = 22.f;
 		const float gapJacksToOutputs = 18.f;
 		// 22 -> 26: beim ersten Entwurf ragte die VOUT/TOUT-Ausgangsspalte
 		// in die (damals auf 46mm verbreiterte) Stage-Spalte hinein
@@ -3845,14 +4092,18 @@ struct Marf248Widget : ModuleWidget {
 		// Rahmenbreite der neuen VOUT/TOUT-Ausgangsspalte: nur zwei PJ301M-
 		// Buchsen (Voltage/Time Ramp Out), daher schmaler als die grosse
 		// Jacks-Spalte (20mm) genuegt.
-		const float outputsFrameWidthMM = 12.f;
 
 		// Rahmenbreite der neuen Controls-Spalten-Umrandung (siehe unten,
 		// "Controls-Rahmen"): die Controls-Spalte enthaelt nur einspaltig
 		// zentrierte Elemente (Buttons/Trimpots), daher genuegt ein deutlich
 		// schmalerer Rahmen als bei der Jacks-Spalte (20mm, dort mit PJ301M-
 		// Buchsen).
-		const float controlsFrameWidthMM = 14.f;
+		// 14 -> 20: Platz fuer die Beschriftung neben den Bauteilen (Panel-SVG).
+		// Bauteile der Bedienspalte um 2,5mm zur unbeschrifteten Seite versetzt,
+		// damit Bauteil + Beschriftung als Gruppe mittig im Rahmen stehen
+		// (Section A: nach rechts, Section B: nach links). Muss zu
+		// CTRL_ELEM_SHIFT in make_panel_sofonisba.py passen.
+		const float ctrlElemShiftMM = 2.5f;
 
 		// Eigene Spalte ganz links fuer die vier modulweit geteilten
 		// External-CV-Eingaenge (vorher Teil von colA - das machte Section
@@ -3863,7 +4114,8 @@ struct Marf248Widget : ModuleWidget {
 		// weiterhin ueberlappungsfreien Rahmen (Ext-Rahmen 20mm, Controls-
 		// Rahmen 14mm breit) - wird unten spiegelbildlich auch fuer den
 		// Abstand Section-B-Controls -> Preset-Spalte verwendet.
-		const float colToControlsGap = 19.f;
+		// 19 -> 22: breitere Bedienspalte (siehe HP-Kommentar oben).
+		const float colToControlsGap = 22.f;
 		float colAControls = colExt + colToControlsGap;
 		float colAJacks = colAControls + gapControlsToJacks;
 		// Neue VOUT/TOUT-Ausgangsspalte zwischen Jacks-Spalte und Stage-
@@ -3879,13 +4131,6 @@ struct Marf248Widget : ModuleWidget {
 		// siehe InputId-Kommentar im Modul) - eigener Rahmen, damit sie
 		// optisch klar von Section A abgesetzt ist, statt wie zuvor Teil
 		// einer der beiden FG-Spalten zu sein (das machte A/B unsymmetrisch).
-		const float extFrameWidthMM = 20.f;
-		const float extFrameTopMM = 12.f;
-		const float extFrameBottomMM = 108.f;
-		StageFrame* extFrame = new StageFrame;
-		extFrame->box.pos = mm2px(Vec(colExt - extFrameWidthMM / 2.f, extFrameTopMM));
-		extFrame->box.size = mm2px(Vec(extFrameWidthMM, extFrameBottomMM - extFrameTopMM));
-		addChild(extFrame);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 22)), module, Marf248::EXT_A_INPUT));
 		// fontSize explizit 10pt statt der addLabelBelow()-Default (9pt,
 		// identisch zum Trigger-Expander) - im dichten 146HP-Hauptpanel
@@ -3894,13 +4139,9 @@ struct Marf248Widget : ModuleWidget {
 		// Schriftdatei/Groesse/Versatz codeseitig identisch waren
 		// (Kinovice-Feedback). 22mm Zeilenpitch der Ext-Spalte gibt genug
 		// Luft fuer den zusaetzlichen Punkt.
-		addLabelBelow(Vec(colExt, 22), 5.5f, "EXT A", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 44)), module, Marf248::EXT_B_INPUT));
-		addLabelBelow(Vec(colExt, 44), 5.5f, "EXT B", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 66)), module, Marf248::EXT_C_INPUT));
-		addLabelBelow(Vec(colExt, 66), 5.5f, "EXT C", COLOR_STAGEMOD, 10.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 88)), module, Marf248::EXT_D_INPUT));
-		addLabelBelow(Vec(colExt, 88), 5.5f, "EXT D", COLOR_STAGEMOD, 10.f);
 
 		// Eigene Jacks-Spalten pro Section (neu): buendeln alle Buchsen der
 		// jeweiligen Section (Time Multiplier CV, Start/Stop, Voltage/Time-
@@ -3908,22 +4149,12 @@ struct Marf248Widget : ModuleWidget {
 		// den reinen Bedienelementen (Controls-Spalte: Run, Mode/Pendulum,
 		// Stage-Address-Knob/Buttons). Liegt jeweils zwischen der Controls-
 		// Spalte und dem Stage-Array - spiegelbildlich fuer A/B.
-		const float jacksFrameWidthMM = 20.f;
-		const float jacksFrameTopMM = 12.f;
 		// 127 -> 118: VOUT/TOUT sind in die neue Ausgangsspalte umgezogen
 		// (Kinovice-Wunsch), dadurch wieder deutlich mehr Luft in der
 		// Jacks-Spalte - genutzt fuer die vergroesserte BPM-Anzeige, siehe
 		// deren Platzierung weiter unten.
 		// 123 -> 121: 123 war laut Kinovice-Feedback unten leicht zu lang,
 		// 118 davor zu kurz - 121 als Mittelweg.
-		const float jacksFrameBottomMM = 121.f;
-		float jacksColsFrame[2] = {colAJacks, colBJacks};
-		for (int s = 0; s < 2; s++) {
-			StageFrame* jacksFrame = new StageFrame;
-			jacksFrame->box.pos = mm2px(Vec(jacksColsFrame[s] - jacksFrameWidthMM / 2.f, jacksFrameTopMM));
-			jacksFrame->box.size = mm2px(Vec(jacksFrameWidthMM, jacksFrameBottomMM - jacksFrameTopMM));
-			addChild(jacksFrame);
-		}
 
 		// Neue VOUT/TOUT/TIME-Ausgangsspalte (Kinovice-Wunsch): eigener,
 		// kleiner Rahmen zwischen Jacks-Spalte und Stage-Array, spiegel-
@@ -3937,15 +4168,6 @@ struct Marf248Widget : ModuleWidget {
 		// Buchsenmitte, also bis ca. 58.6mm, nicht 53.5mm). Auf 61mm erweitert,
 		// das entspricht denselben ca. 2.4mm Luft zur Rahmenunterkante wie
 		// urspruenglich fuer TIME beabsichtigt.
-		const float outputsFrameTopMM = 12.f;
-		const float outputsFrameBottomMM = 61.f;
-		float outputsColsFrame[2] = {colAOutputs, colBOutputs};
-		for (int s = 0; s < 2; s++) {
-			StageFrame* outputsFrame = new StageFrame;
-			outputsFrame->box.pos = mm2px(Vec(outputsColsFrame[s] - outputsFrameWidthMM / 2.f, outputsFrameTopMM));
-			outputsFrame->box.size = mm2px(Vec(outputsFrameWidthMM, outputsFrameBottomMM - outputsFrameTopMM));
-			addChild(outputsFrame);
-		}
 
 		// --- Section A und B: identischer Aufbau (spiegelbildlich an derselben
 		// y-Position), da die External-Inputs jetzt in einer eigenen Spalte
@@ -3990,7 +4212,10 @@ struct Marf248Widget : ModuleWidget {
 		int beatsFactorCvInputs[2] = {Marf248::BEATS_FACTOR_CV_A_INPUT, Marf248::BEATS_FACTOR_CV_B_INPUT};
 
 		for (int s = 0; s < 2; s++) {
-			float ctrl = controlsCols[s];
+			// ctrlFrame = Mitte des Rahmens, ctrl = Achse der Bauteile (versetzt,
+			// siehe ctrlElemShiftMM oben).
+			float ctrlFrame = controlsCols[s];
+			float ctrl = ctrlFrame + (s == 0 ? ctrlElemShiftMM : -ctrlElemShiftMM);
 			float jack = jacksCols[s];
 			float outCol = outputsCols[s];
 
@@ -4005,16 +4230,10 @@ struct Marf248Widget : ModuleWidget {
 			// Multiplier-Knob nicht mehr oben ueber den Rahmenrand hinausragt
 			// (RoundBlackKnob ist ca. 9-10mm im Durchmesser). Die Spalte
 			// waechst dafuer entsprechend weiter nach unten.
-			const float controlsFrameTopMM = 12.f;
 			// BPM-Feature: um 4mm auf 120mm erweitert (deckt sich jetzt mit
 			// frameBottomMM des Stage-Arrays), da die neue BEATS_FACTOR-
 			// Trimpot-Reihe eingefuegt wurde - siehe Kommentar unten bei
 			// deren Platzierung.
-			const float controlsFrameBottomMM = 120.f;
-			StageFrame* controlsFrame = new StageFrame;
-			controlsFrame->box.pos = mm2px(Vec(ctrl - controlsFrameWidthMM / 2.f, controlsFrameTopMM));
-			controlsFrame->box.size = mm2px(Vec(controlsFrameWidthMM, controlsFrameBottomMM - controlsFrameTopMM));
-			addChild(controlsFrame);
 
 			// --- Controls-Spalte, von oben nach unten: Time Multiplier Knob
 			// + Attenuverter (die CV-Buchse dazu sitzt in der Jacks-Spalte),
@@ -4034,10 +4253,6 @@ struct Marf248Widget : ModuleWidget {
 			// bei so vielen verschobenen Elementen in einer Session besonders.
 			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, 38)), module, beatsFactorParams[s]));
 
-			HDivider* divTimeMultRun = new HDivider;
-			divTimeMultRun->box.pos = mm2px(Vec(ctrl - 4.f, 44.f));
-			divTimeMultRun->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divTimeMultRun);
 
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 50)), module, runParams[s]));
 			// Dreifarbige Statusanzeige (Gruen=Run/Gelb=Hold/Rot=Stop, siehe
@@ -4045,10 +4260,6 @@ struct Marf248Widget : ModuleWidget {
 			// vorherigen einfarbig-gruenen LED.
 			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, 50)), module, runLights[s]));
 
-			HDivider* divRunMode = new HDivider;
-			divRunMode->box.pos = mm2px(Vec(ctrl - 4.f, 58.f));
-			divRunMode->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divRunMode);
 
 			// Laufrichtung: zwei getrennte Klick-Buttons, jetzt untereinander
 			// statt nebeneinander. Mode kehrt die Basisrichtung um (LED an =
@@ -4059,10 +4270,6 @@ struct Marf248Widget : ModuleWidget {
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 72)), module, pendulumParams[s]));
 			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 72)), module, pendulumLights[s]));
 
-			HDivider* divModeAddr = new HDivider;
-			divModeAddr->box.pos = mm2px(Vec(ctrl - 4.f, 77.f));
-			divModeAddr->box.size = mm2px(Vec(8.f, 0.f));
-			addChild(divModeAddr);
 
 			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 83)), module, addrKnobParams[s]));
 			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 91)), module, addrModeParams[s]));
@@ -4086,10 +4293,6 @@ struct Marf248Widget : ModuleWidget {
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 20)), module, startInputs[s]));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 28)), module, stopInputs[s]));
 
-			HDivider* divStartTimeMult = new HDivider;
-			divStartTimeMult->box.pos = mm2px(Vec(jack - 9.f, 33.f));
-			divStartTimeMult->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divStartTimeMult);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 41)), module, timeMultCvInputs[s]));
 
 			// Live-BPM-Anzeige (BPM-Feature): direkt unter der Tempo-CV-
@@ -4114,10 +4317,6 @@ struct Marf248Widget : ModuleWidget {
 			// Zyklus beeinflusst die angezeigte BPM-Zahl mit).
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 63)), module, beatsFactorCvInputs[s]));
 
-			HDivider* divOutPulse = new HDivider;
-			divOutPulse->box.pos = mm2px(Vec(jack - 9.f, 68.f));
-			divOutPulse->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divOutPulse);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 76)), module, p1Outputs[s]));
 			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 76)), module, p1ActiveLights[s]));
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 84)), module, p2Outputs[s]));
@@ -4125,10 +4324,6 @@ struct Marf248Widget : ModuleWidget {
 
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 92)), module, apoutOutputs[s]));
 
-			HDivider* divApoutAddr = new HDivider;
-			divApoutAddr->box.pos = mm2px(Vec(jack - 9.f, 97.f));
-			divApoutAddr->box.size = mm2px(Vec(18.f, 0.f));
-			addChild(divApoutAddr);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 105)), module, addrExtInputs[s]));
 			// Kanalwahl-CV direkt darunter, kein Divider noetig (gehoert
 			// thematisch zur selben Buchse darueber, analog zum bisherigen
@@ -4152,7 +4347,6 @@ struct Marf248Widget : ModuleWidget {
 			// Gleiches Schriftbild wie Ext A-D (10pt, 5.5mm Versatz statt
 			// der vorherigen kompakten 6.5pt/4mm-Variante) - Kinovice-
 			// Wunsch nach einheitlicher, besser lesbarer Beschriftung.
-			addLabelBelow(Vec(outCol, 20), 5.5f, "VOUT", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 			// 14.5mm Pitch zu VOUT (statt vorher 12mm) - bei 10pt braucht
 			// das VOUT-Label ca. 9.6mm Platz (5.5mm Versatz + ca. 4.1mm
 			// Zeilenhoehe bei 10pt, siehe Kommentar am Dateianfang zur
@@ -4162,7 +4356,6 @@ struct Marf248Widget : ModuleWidget {
 			// passend - bitte in Rack gegenchecken (siehe Hinweis am
 			// Dateianfang zum PanelLabel-System).
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 34.5f)), module, toutOutputs[s]));
-			addLabelBelow(Vec(outCol, 34.5f), 5.5f, "TOUT", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 
 			// Neuer statischer Time-Output (Session "Time/Reference-Output-
 			// Trennung"): direkt unter TOUT, gleicher 14.5mm-Pitch wie
@@ -4174,7 +4367,6 @@ struct Marf248Widget : ModuleWidget {
 			// ragte ueber die alte 56mm-Grenze hinaus - daher der Kinovice-
 			// Report "Rahmen schneidet TIME ab").
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 49)), module, timeStaticOutputs[s]));
-			addLabelBelow(Vec(outCol, 49), 5.5f, "TIME", (s == 0 ? COLOR_SECTION_A : COLOR_SECTION_B), 10.f);
 		}
 
 		// --- Stage-Array (Mitte), Session "Hauptmodul-Relayout" (zweiter
@@ -4237,10 +4429,6 @@ struct Marf248Widget : ModuleWidget {
 			float sliderX = x + sliderColOffsetX;
 
 			// Dekorativer Rahmen um die gesamte Stage-Spalte.
-			StageFrame* frame = new StageFrame;
-			frame->box.pos = mm2px(Vec(x - frameWidthMM / 2.f, frameTopMM));
-			frame->box.size = mm2px(Vec(frameWidthMM, frameBottomMM - frameTopMM));
-			addChild(frame);
 
 			// --- Slider-Subspalte: Voltage oben, Time darunter. Groesse
 			// kommt jetzt fest aus StageSlider selbst (siehe Konstruktor
@@ -4371,7 +4559,7 @@ struct Marf248Widget : ModuleWidget {
 		// wie ohnehin geplant als eigene Folge-Session (zusammen mit der
 		// Beschriftung von Controls-/Jacks-/Ext-/Preset-Spalte).
 
-		addStageLegend(this, xStart);
+		// Stage-Legende steht im Panel-SVG.
 
 		// Global Clear: einzelner, geteilter Taster mittig ueber dem
 		// Stage-Array (kein Bezug zu einer einzelnen Section, siehe
@@ -4405,13 +4593,6 @@ struct Marf248Widget : ModuleWidget {
 		// separat statt in eine der bestehenden, bereits engen Spalten
 		// gequetscht (siehe Projektnotizen zur Layout-Entscheidung).
 		float colPresets = colBControls + colToControlsGap;
-		const float presetFrameWidthMM = 20.f;
-		const float presetFrameTopMM = 12.f;
-		const float presetFrameBottomMM = 127.f;
-		StageFrame* presetFrame = new StageFrame;
-		presetFrame->box.pos = mm2px(Vec(colPresets - presetFrameWidthMM / 2.f, presetFrameTopMM));
-		presetFrame->box.size = mm2px(Vec(presetFrameWidthMM, presetFrameBottomMM - presetFrameTopMM));
-		addChild(presetFrame);
 
 		// Inhalt beginnt erst bei 20mm (statt 14mm) - bei der jetzt
 		// einheitlichen Oberkante von 12mm (wie alle anderen Spalten) ragte
@@ -4428,7 +4609,6 @@ struct Marf248Widget : ModuleWidget {
 		// (Zeichenbreite ~0.55*16/2.9528 = 2.98mm/Zeichen), passt mit ca.
 		// 4.5mm Luft je Seite. Horizontal bleibt bei 6mm Versatz + halber
 		// Zeilenhoehe (~3.25mm) noch ca. 0.75mm Luft zum 10mm-Rahmenrand.
-		addLabelVertical(Vec(colPresets, (20.f + 44.f) / 2.f), 6.f, "PRESETS", COLOR_SYSTEM, 16.f);
 
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_LIGHT));
@@ -4444,10 +4624,6 @@ struct Marf248Widget : ModuleWidget {
 		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_PARAM));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_LIGHT));
 
-		HDivider* divPresets = new HDivider;
-		divPresets->box.pos = mm2px(Vec(colPresets - 9.f, 49.f));
-		divPresets->box.size = mm2px(Vec(18.f, 0.f));
-		addChild(divPresets);
 
 		const float presetStartY = 55.f;
 		const float presetStepY = 6.f;
@@ -4460,7 +4636,6 @@ struct Marf248Widget : ModuleWidget {
 		// einheitliches Erscheinungsbild mit "PRESETS") komfortabel
 		// mittig, ohne die Rahmenkanten (55-3=52 bis 121+3=124mm) auch nur
 		// annaehernd auszureizen.
-		addLabelVertical(Vec(colPresets, (presetStartY + (presetStartY + 11.f * presetStepY)) / 2.f), 6.f, "PRESET NR", COLOR_SYSTEM, 16.f);
 
 		for (int p = 0; p < 12; p++) {
 			float y = presetStartY + p * presetStepY;
@@ -4479,7 +4654,13 @@ struct Marf248Widget : ModuleWidget {
 			// Abstand (ca. 1mm Luft) und passt gleichzeitig horizontal
 			// klar in den 10mm-Rahmenhalbwert (zweistellig "12" braucht
 			// bei 13pt ca. 4.8mm, plus 4mm Versatz = 8.8mm).
-			addLabelSide(Vec(colPresets, y), 4.f, -1.f, std::to_string(p + 1), COLOR_SYSTEM, 13.f);
+		}
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Marf248* m = dynamic_cast<Marf248*>(module);
+		if (m) {
+			appendLimitedDisplayMenu(menu, m);
 		}
 	}
 };
@@ -5146,6 +5327,13 @@ struct Marf248CompactWidget : ModuleWidget {
 			}
 		}
 		ModuleWidget::step();
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Marf248* m = dynamic_cast<Marf248*>(module);
+		if (m) {
+			appendLimitedDisplayMenu(menu, m);
+		}
 	}
 };
 
