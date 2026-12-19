@@ -1,7 +1,6 @@
 #include "plugin.hpp"
 #include "EnvGen4.hpp"
 #include "PhasorCore.hpp"
-#include "PanelLabel.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -21,11 +20,10 @@
 // Nur die Widgets des angezeigten Generators sind sichtbar, alle vier
 // Generatoren laufen immer weiter. Kein Kopieren, kein Pickup/Catch.
 //
-// Stand (Schritt 5 im Konzept): Modul, Params, Verdrahtung, Umschaltung,
-// JSON (Schritt 4) plus Panel im Stil der uebrigen Module - Rahmen je
-// Stage, PanelLabel-Beschriftung, Buchsen-Block mit Eingaengen links und
-// Ausgaengen auf dunkler Platte, Zeilen-Hervorhebung des angezeigten
-// Generators.
+// Panel (2026-12-19): SVG-Hintergrund res/Europa.svg (erzeugt von
+// make_panel_europa.py) mit Rahmen, Platten und allen festen Beschriftungen.
+// Der C++-Code zeichnet nur noch Bedienelemente und alles, was sich bewegt
+// (GEN-Wahlknopf, ACTIVATE, LEDs, Zeilen-Hervorhebung, ON-Felder).
 // ============================================================================
 
 static const int EUROPA_NUM_GENS = 4;
@@ -625,44 +623,9 @@ void EnvTimeQuantity::setDisplayValueString(std::string s) {
 // ---------------------------------------------------------------------------
 // GUI (Schritt 5). Bewusst eigene Kopien der Lucia-Widgets
 // (StageSelectKnob/StageActivateButton) statt Export aus Marf248.cpp - dort
-// sind sie file-lokal, Sofonisba/Lucia bleiben unberuehrt. Beschriftung ueber
-// das zentrale PanelLabel.hpp (gleiche Schrift/Farbpalette wie die uebrigen
-// Module).
+// sind sie file-lokal, Sofonisba/Lucia bleiben unberuehrt. Feste
+// Beschriftung und Rahmen liegen im SVG-Panel (make_panel_europa.py).
 // ---------------------------------------------------------------------------
-struct EuropaPanelBackground : Widget {
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, nvgRGB(228, 228, 226));
-		nvgFill(args.vg);
-	}
-};
-
-
-// Rein dekorative Flaeche/Rahmen (TransparentWidget: faengt keine Maus-
-// Events ab, die Regler darunter/darueber bleiben normal bedienbar). Gleiche
-// Rahmenoptik wie StageFrame in Sofonisba; optional mit Fuellung fuer die
-// dunklen Flaechen (Stage-Namensband, Ausgangsplatte).
-struct EuropaFrame : TransparentWidget {
-	NVGcolor strokeColor = nvgRGBA(90, 90, 100, 170);
-	NVGcolor fillColor = nvgRGBA(0, 0, 0, 0);
-	float cornerRadius = 3.f;
-	bool drawStroke = true;
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, cornerRadius);
-		if (fillColor.a > 0.f) {
-			nvgFillColor(args.vg, fillColor);
-			nvgFill(args.vg);
-		}
-		if (drawStroke) {
-			nvgStrokeColor(args.vg, strokeColor);
-			nvgStrokeWidth(args.vg, 1.f);
-			nvgStroke(args.vg);
-		}
-	}
-};
 
 // Hebt die Buchsenzeile des ANGEZEIGTEN Generators hervor (blaues Band,
 // gleiche Farbe wie die Auswahl-LEDs). Ohne Modul (Modul-Browser) Gen 1.
@@ -687,9 +650,16 @@ struct EuropaRowHighlight : TransparentWidget {
 // Gruenes Feld hinter der "ON"-Beschriftung (oben) eines Generator-Schalters,
 // solange der Schalter des ANGEZEIGTEN Generators oben steht. Rein
 // dekorativ (TransparentWidget), liest den Param direkt vom Modul.
+// Seit dem SVG-Panel liegt die Beschriftung UNTER dem Feld (im SVG); das
+// Feld schreibt sie deshalb selbst noch einmal darueber. Text, Groesse und
+// Lage muessen zu make_panel_europa.py passen (dort FS_SMALL = 1,7 mm,
+// links ausgerichtet bei Schalter-x + 4,5 mm = Feld-x + 0,7 mm).
 struct EuropaOnIndicator : TransparentWidget {
 	Europa* module = nullptr;
 	int paramBase = 0;
+	std::string text;
+	float fontMM = 1.7f;     // Em-Hoehe in mm (= FS_SMALL im Generator)
+	float textDxMM = 0.7f;   // linker Textrand relativ zum Feld
 	// Leuchtet, solange lo < Param-Wert <= hi (Standard: Schalter oben bei
 	// zweistufigen Schaltern; fuer die dreistufige LOOP-Stellung einstellbar).
 	float lo = 0.5f;
@@ -706,6 +676,26 @@ struct EuropaOnIndicator : TransparentWidget {
 		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 1.2f);
 		nvgFillColor(args.vg, nvgRGB(90, 220, 110)); // = Activate-Button/Status-LED (aktiv)
 		nvgFill(args.vg);
+
+		if (text.empty())
+			return;
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		if (!font || font->handle < 0)
+			return;
+		// NanoVG (fontstash) nimmt die Schriftgroesse NICHT als Em-Hoehe wie
+		// das SVG, sondern als Abstand Oberlaenge-Unterlaenge (hhea). Bei
+		// Nunito ist das 1011 + 353 = 1364 Einheiten je 1000 Em - ohne diesen
+		// Faktor war die Schrift auf dem gruenen Feld zu klein (Rack-Test
+		// 2026-12-19). Falls sie noch minimal abweicht: hier nachstellen.
+		const float NVG_EM_FACTOR = 1.364f;
+		const float em = mm2px(fontMM);              // Em-Hoehe in px (wie im SVG)
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, em * NVG_EM_FACTOR);
+		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgFillColor(args.vg, nvgRGB(38, 38, 42)); // = COL["ink"] im Generator
+		// Grundlinie so, dass die Versalhoehe (Nunito: 0,705 em) mittig im
+		// Feld steht - wie im Generator (valign "middle").
+		nvgText(args.vg, mm2px(textDxMM), box.size.y / 2.f + 0.705f * em / 2.f, text.c_str(), NULL);
 	}
 };
 
@@ -1003,112 +993,40 @@ struct EuropaWidget : ModuleWidget {
 	// Alle Param-Widgets je Generator - Sichtbarkeit in step() nach displayedGen.
 	std::vector<Widget*> genWidgets[EUROPA_NUM_GENS];
 
-	// Label-Helfer (zentrales PanelLabel, wie in Marf248Widget/Lucia).
-	// Standard: mittig auf die Position ausgerichtet.
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color, float fontSize = 7.f,
-	              int align = NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE) {
-		addChild(new PanelLabel(posMM, text, color, fontSize, align));
-	}
-
-	void addFrame(Vec topLeftMM, Vec sizeMM, NVGcolor fill = nvgRGBA(0, 0, 0, 0), bool stroke = true, float radius = 3.f) {
-		EuropaFrame* f = new EuropaFrame;
-		f->box.pos = mm2px(topLeftMM);
-		f->box.size = mm2px(sizeMM);
-		f->fillColor = fill;
-		f->drawStroke = stroke;
-		f->cornerRadius = radius;
-		addChild(f);
-	}
-
 	EuropaWidget(Europa* module) {
 		setModule(module);
-		// 23 HP: das bisherige 20-HP-Layout (101.6 mm) bleibt unveraendert, rechts
-		// kommt ein Streifen fuer die OR-Ausgaenge dazu (2026-10-01, Kinovice).
+		// 23 HP. Hintergrund, Rahmen, Platten und alle festen Beschriftungen
+		// kommen aus res/Europa.svg (make_panel_europa.py). Die Positionen
+		// unten stehen identisch im Generator - dort mitziehen, wenn sich
+		// hier etwas verschiebt.
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Europa.svg")));
 		const float HP = 23.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-
-		EuropaPanelBackground* bg = new EuropaPanelBackground;
-		bg->box.size = box.size;
-		addChild(bg);
-
-		// --- Farben ---
-		// Palette: Beschriftungen kommen aus PanelLabel.hpp (COLOR_SYSTEM =
-		// Generator-/Systemebene, COLOR_STAGEMOD = Stage-Parameter). Bei
-		// Bedarf hier gegen die Expander-Palette abgleichen.
-		const NVGcolor INK = nvgRGB(40, 40, 44);           // Text auf hellem Grund
-		const NVGcolor PLATE_INK = nvgRGB(232, 232, 228);  // Text auf dunkler Flaeche
-		const NVGcolor DARK = nvgRGB(40, 40, 44);
 
 		// --- Layout in mm (Panel 116.84 x 128.5; Hauptblock 101.6 breit, rechts OR-Streifen) ---
-		const float left = 2.3f, right = 99.3f;            // Rahmen-Aussenkanten
+		const float right = 99.3f;                         // Rahmen-Aussenkante rechts
 		const float stageX[ENV_NUM_STAGES] = {13.3f, 38.3f, 63.3f, 88.3f};
-		const float stageFrameW = 22.f;
-		const float stageTop = 31.f, stageH = 52.3f;
-		const float nameY = 34.3f;
-		const float levelY = 42.5f, levelLblY = 47.6f;
-		const float timeY = 55.6f, timeLblY = 62.6f;
+		const float levelY = 42.5f;
+		const float timeY = 55.6f;
 		const float rangeY = 68.8f;
-		const float curveY = 76.3f, curveLblY = 81.4f;
-		const float headerY = 18.5f, headerLblY = 27.4f;
+		const float curveY = 76.3f;
+		const float headerY = 18.5f;
 		// Buchsen: Eingaenge links (T1/GATE, TRIG, TIME CV, LEVEL CV, HOLD CV,
 		// VCA IN), Ausgaenge rechts auf dunkler Platte (VCA OUT, ENV, EOC).
-		// 9 statt 8 Spalten (Hold-CV-Session, 2026-09-28): gleiche Herleitung
-		// wie beim vorherigen Sprung 7->8 (LEVEL-CV-Session), Abstand erneut
-		// verkleinert, Rand links/rechts bleibt in vergleichbarer Groesse.
 		const float jackX[9] = {13.f, 23.f, 33.f, 43.f, 53.f, 63.f, 73.f, 83.f, 93.f};
 		const float jackY[EUROPA_NUM_GENS] = {93.f, 102.3f, 111.6f, 120.9f};
-		const float jackLblY = 87.2f;
 
-		// --- Titel ---
-		addLabel(Vec(50.8f, 5.4f), "EUROPA", INK, 13.f);
-
-		// --- Rahmen: Header (GEN-Block | Generator-Schalter), Stages, Buchsen ---
-		addFrame(Vec(left, 10.5f), Vec(38.7f, 19.f));
-		addFrame(Vec(43.5f, 10.5f), Vec(right - 43.5f, 19.f));
-
-		for (int s = 0; s < ENV_NUM_STAGES; s++) {
-			addFrame(Vec(stageX[s] - stageFrameW / 2.f, stageTop), Vec(stageFrameW, stageH));
-			// dunkles Namensband
-			addFrame(Vec(stageX[s] - stageFrameW / 2.f + 0.7f, stageTop + 0.7f),
-				Vec(stageFrameW - 1.4f, 6.2f), DARK, false, 2.f);
-		}
-
-		addFrame(Vec(left, 84.6f), Vec(right - left, 41.7f));
-		addFrame(Vec(68.f, 85.4f), Vec(97.8f - 68.f, 40.1f), DARK, false, 2.5f);
-
-		// OR-Streifen rechts neben dem Hauptblock: eine Buchsenspalte wie die
-		// anderen (10 mm Raster, dunkle Platte 10 mm breit). Der helle Rahmen
-		// darum hat nur den schmalen Rand der Ausgangsplatte des Hauptblocks
-		// (1.5 mm seitlich, 0.8 mm oben/unten). Rechts bleibt 2.3 mm Abstand zum
-		// Panelrand (wie links am Hauptblock); der Rest liegt als Abstand zum
-		// Hauptblock.
-		const float orPlateW = 10.f;
-		const float orFramePad = 1.5f;
-		const float orStripW = orPlateW + 2.f * orFramePad;
+		// Rechter Streifen (PHASOR oben, OR unten): Mitte der Spalte
+		const float orStripW = 10.f + 2.f * 1.5f;
 		const float orStripX = HP * 5.08f - 2.3f - orStripW;
 		const float orX = orStripX + orStripW / 2.f;
-		// Zwei Bloecke je Paar (Beschriftung, OR-Buchse, Quadratur-Taster mit LED):
-		// Block 1 ab y = 85.4, Block 2 ab y = 105.4 (je 20 mm hoch).
 		const float orBlockTop[2] = {85.4f, 105.4f};
-		static const char* orNames[2] = {"OR 1+2", "OR 3+4"};
-		addFrame(Vec(orStripX, 84.6f), Vec(orStripW, 41.7f));
-		addFrame(Vec(orX - orPlateW / 2.f, 85.4f), Vec(orPlateW, 40.1f), DARK, false, 2.5f);
 		for (int k = 0; k < 2; k++) {
 			float t = orBlockTop[k];
-			addLabel(Vec(orX, t + 3.0f), orNames[k], PLATE_INK, 5.5f);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(orX, t + 9.5f)), module, Europa::OR_OUTPUT + k));
 			addParam(createParamCentered<EuropaQuadButton>(mm2px(Vec(orX, t + 17.f)), module, Europa::QUAD_PARAM + k));
 		}
 
-		// --- PHASOR-Streifen: gleiche Spalte wie der OR-Streifen, darueber (y 10.5 ..
-		// 82.6). Die Bedienelemente gehoeren zum angezeigten Generator (siehe unten).
-		addFrame(Vec(orStripX, 10.5f), Vec(orStripW, 72.1f));
-		addLabel(Vec(orX, 13.6f), "PHASOR", COLOR_SYSTEM, 6.f);
-		addLabel(Vec(orX, 28.6f), "OUT", COLOR_SYSTEM, 6.f);
-		addLabel(Vec(orX, 42.4f), "NUM", COLOR_STAGEMOD, 6.f);
-		addLabel(Vec(orX, 55.4f), "DEN", COLOR_STAGEMOD, 6.f);
-		addLabel(Vec(orX, 68.4f), "OFFSET", COLOR_STAGEMOD, 5.5f);
-
+		// Blaues Band hinter der Buchsenzeile des angezeigten Generators
 		for (int g = 0; g < EUROPA_NUM_GENS; g++) {
 			EuropaRowHighlight* hl = new EuropaRowHighlight;
 			hl->module = module;
@@ -1123,73 +1041,44 @@ struct EuropaWidget : ModuleWidget {
 		selKnob->module = module;
 		selKnob->box.pos = mm2px(Vec(14.f - 7.f, headerY - 7.f));
 		addChild(selKnob);
-		addLabel(Vec(14.f, headerLblY), "GEN", COLOR_SYSTEM, 7.f);
 
 		GenActivateButton* actBtn = new GenActivateButton;
 		actBtn->module = module;
 		actBtn->box.pos = mm2px(Vec(31.f - 4.f, headerY - 4.f));
 		addChild(actBtn);
-		addLabel(Vec(31.f, headerLblY), "ACTIVATE", COLOR_SYSTEM, 7.f);
 
-		// --- Generator-Schalter (Beschriftung) ---
-		// LOOP-Schalter ist dreistufig (Auto-Cycle) und braucht rechts mehr Platz
-		// fuer die Stellungsbeschriftung: swX[2] gegenueber vorher 89.5 nach links.
+		// --- Gruene ON-Felder hinter den Schalterstellungen ---
+		// MODE und RETRIG D: zweistufig, Feld hinter der oberen Stellung.
 		const float swX[3] = {51.5f, 72.5f, 87.f};
-		addLabel(Vec(swX[0], headerLblY), "MODE", COLOR_SYSTEM, 7.f);
-		addLabel(Vec(swX[1], headerLblY), "RETRIG D", COLOR_SYSTEM, 7.f);
-		addLabel(Vec(swX[2], headerLblY), "LOOP", COLOR_SYSTEM, 7.f);
-		// Stellungsbeschriftung neben den Schaltern: oben = Sustain/On,
-		// unten = One-Shot/Off (CKSS: Kinovice, 2026-09-28)
-		const int sideAlign = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE;
 		const float posDy = 4.f;
-		static const char* topTxt[3] = {"SUSTAIN", "ON", "ON"};
-		static const char* botTxt[3] = {"ONE-SHOT", "OFF", "OFF"};
-		static const int swParamBase[3] = {Europa::MODE_PARAM, Europa::RETRIG0_PARAM, Europa::LOOP_PARAM};
-		static const float onPillW[3] = {9.f, 4.f, 4.f};
-		// MODE und RETRIG D: zweistufig (k = 0, 1); LOOP folgt unten separat.
+		static const char* topTxt[2] = {"SUSTAIN", "ON"};
+		static const int swParamBase[2] = {Europa::MODE_PARAM, Europa::RETRIG0_PARAM};
+		static const float onPillW[2] = {9.f, 4.f};
 		for (int k = 0; k < 2; k++) {
-			// gruenes Feld hinter dem oberen Label (vor dem Label eingefuegt,
-			// damit der Text daruber liegt)
 			EuropaOnIndicator* on = new EuropaOnIndicator;
 			on->module = module;
 			on->paramBase = swParamBase[k];
+			on->text = topTxt[k];
 			on->box.size = mm2px(Vec(onPillW[k], 3.2f));
 			on->box.pos = mm2px(Vec(swX[k] + 3.8f, headerY - posDy - 1.6f));
 			addChild(on);
-			addLabel(Vec(swX[k] + 4.5f, headerY - posDy), topTxt[k], INK, 5.5f, sideAlign);
-			addLabel(Vec(swX[k] + 4.5f, headerY + posDy), botTxt[k], INK, 5.5f, sideAlign);
 		}
-
-		// LOOP: dreistufig, oben FREE (freier Zyklus ohne Gate), Mitte GATE
-		// (Loop bei gehaltenem Gate, bisheriges "ON"), unten OFF. Das gruene Feld
-		// markiert die aktive Stellung (OFF bleibt unmarkiert, wie bei den
-		// anderen Schaltern). LOOP_DY ist der Abstand der drei Beschriftungen
-		// zur Schalter-Mitte - bei Bedarf an die Hoehe des CKSSThree anpassen.
+		// LOOP: dreistufig, oben FREE (Wert 2), Mitte GATE (Wert 1), unten OFF
+		// (ohne Feld). LOOP_DY = Abstand der Stellungen zur Schalter-Mitte.
 		const float LOOP_DY = 4.5f;
-		static const char* loopTxt[3] = {"FREE", "GATE", "OFF"};
-		const float loopOffsetY[3] = {-LOOP_DY, 0.f, LOOP_DY};
+		static const char* loopTxt[2] = {"FREE", "GATE"};
+		const float loopOffsetY[2] = {-LOOP_DY, 0.f};
 		const float loopPillW = 6.f;
-		for (int k = 0; k < 3; k++) {
-			if (k < 2) {
-				EuropaOnIndicator* on = new EuropaOnIndicator;
-				on->module = module;
-				on->paramBase = Europa::LOOP_PARAM;
-				on->lo = (k == 0) ? 1.5f : 0.5f;   // FREE: Wert 2, GATE: Wert 1
-				on->hi = (k == 0) ? 1e9f : 1.5f;
-				on->box.size = mm2px(Vec(loopPillW, 3.2f));
-				on->box.pos = mm2px(Vec(swX[2] + 3.8f, headerY + loopOffsetY[k] - 1.6f));
-				addChild(on);
-			}
-			addLabel(Vec(swX[2] + 4.5f, headerY + loopOffsetY[k]), loopTxt[k], INK, 5.5f, sideAlign);
-		}
-
-		// --- Stage-Beschriftung ---
-		static const char* stageNames[ENV_NUM_STAGES] = {"DELAY", "ATTACK", "HOLD", "RELEASE"};
-		for (int s = 0; s < ENV_NUM_STAGES; s++) {
-			addLabel(Vec(stageX[s], nameY), stageNames[s], PLATE_INK, 8.f);
-			addLabel(Vec(stageX[s], levelLblY), "LEVEL", COLOR_STAGEMOD, 7.f);
-			addLabel(Vec(stageX[s], timeLblY), "TIME", COLOR_STAGEMOD, 7.f);
-			addLabel(Vec(stageX[s], curveLblY), "CURVE", COLOR_STAGEMOD, 7.f);
+		for (int k = 0; k < 2; k++) {
+			EuropaOnIndicator* on = new EuropaOnIndicator;
+			on->module = module;
+			on->paramBase = Europa::LOOP_PARAM;
+			on->text = loopTxt[k];
+			on->lo = (k == 0) ? 1.5f : 0.5f;
+			on->hi = (k == 0) ? 1e9f : 1.5f;
+			on->box.size = mm2px(Vec(loopPillW, 3.2f));
+			on->box.pos = mm2px(Vec(swX[2] + 3.8f, headerY + loopOffsetY[k] - 1.6f));
+			addChild(on);
 		}
 
 		// --- Pro Generator umschaltbare Bedienelemente ---
@@ -1237,12 +1126,7 @@ struct EuropaWidget : ModuleWidget {
 			}
 		}
 
-		// --- Buchsen-Beschriftung ---
-		static const char* jackNames[9] = {"T1/GATE", "TRIG", "TIME CV", "LEVEL CV", "HOLD CV", "VCA IN", "VCA OUT", "ENV", "EOC"};
-		for (int j = 0; j < 9; j++)
-			addLabel(Vec(jackX[j], jackLblY), jackNames[j], (j < 6) ? INK : PLATE_INK, 5.5f);
-
-		// --- Buchsen (immer sichtbar) + LEDs + Generator-Nummer ---
+		// --- Buchsen (immer sichtbar) + LEDs ---
 		for (int g = 0; g < EUROPA_NUM_GENS; g++) {
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[0], jackY[g])), module, Europa::GATE_INPUT + g));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[1], jackY[g])), module, Europa::TRIG_INPUT + g));
@@ -1258,7 +1142,6 @@ struct EuropaWidget : ModuleWidget {
 				module, Europa::RUN_LIGHT + g * 3));
 			addChild(createLightCentered<EuropaSelectLight>(mm2px(Vec(5.0f, jackY[g] + 2.2f)),
 				module, Europa::SELECT_LIGHT + g));
-			addLabel(Vec(7.6f, jackY[g]), std::to_string(g + 1), INK, 8.f);
 		}
 
 		// --- Schrauben in den vier Ecken (zuletzt eingefuegt, liegen oben) ---

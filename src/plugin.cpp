@@ -14,4 +14,7 @@ void init(Plugin* p) {
 	p->addModel(modelElena);
 	p->addModel(modelAnnaMaria);
 	p->addModel(modelMarf248LoopExpander);
+	p->addModel(modelAsdrubale);
+	p->addModel(modelPartita);
+	p->addModel(modelCampi);
 }

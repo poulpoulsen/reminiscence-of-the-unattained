@@ -1,5 +1,4 @@
 #include "plugin.hpp"
-#include "PanelLabel.hpp"
 #include "AnnaMariaLpg.hpp"
 #include <history.hpp>
 
@@ -15,7 +14,9 @@
 // ist die Rack-Huelle.
 //
 // QUAD-LPG (paramLayout 6): vier getrennte, monophone Kanaele (NUM_LPG).
-// Panel (31 HP) mit fuenf Spalten, Beschriftungen ueber den Elementen:
+// Panel (31 HP) mit fuenf Spalten, Beschriftungen ueber den Elementen. Seit
+// 2026-12-19 SVG-Hintergrund res/AnnaMaria.svg (make_panel_annamaria.py) mit
+// Rahmen, Kopfbaendern und allen festen Beschriftungen:
 //   Spalte 1 (ALL):  ALL-Ausgang, MODE (global), MODE-CV (global), DRIVE, VACTROL, WET (global), WET-CV (polyphon, 4 Kanaele)
 //   Spalte 2-5:      je Kanal zwei Unterspalten in sechs Reihen:
 //                    IN | OUT, ATT | VEL, CV | CV, THRESH | FEEDBACK, CV | CV, FB NL | V/OCT, MODE | DEEP
@@ -976,33 +977,6 @@ static void addDepthSlider(Menu* menu, AnnaMaria* m, int c, int count, const std
 // Widgets
 // ---------------------------------------------------------------------
 
-// Schlichte Panel-Flaeche wie in den uebrigen Modulen (lokale Kopie mit
-// eigenem Namen, siehe Kommentar oben zum anonymen Namespace).
-struct AnnaMariaPanelBackground : Widget {
-	NVGcolor color = nvgRGB(228, 228, 226);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, color);
-		nvgFill(args.vg);
-	}
-};
-
-// Rein dekorativer Rahmen. TransparentWidget, damit er keine Maus-Events
-// der Regler darunter abfaengt.
-struct AnnaMariaFrame : TransparentWidget {
-	NVGcolor color = nvgRGB(120, 120, 120);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgStrokeColor(args.vg, color);
-		nvgStrokeWidth(args.vg, 1.f);
-		nvgStroke(args.vg);
-	}
-};
-
 // Uebernimmt den Wert eines Reglers/Schalters fuer alle vier Kanaele derselben
 // Art, als EIN Undo-Schritt (ComplexAction), analog zu Minerva. Kein
 // Undo-Eintrag, falls sich nichts aendert.
@@ -1095,36 +1069,15 @@ struct AnnaMariaToggle : app::Switch {
 };
 
 
-// Spaltenueberschrift: dunkles Namensband wie die Stage-Baender in Europa
-// (Text kommt als PanelLabel darueber).
-struct AnnaMariaHeader : TransparentWidget {
-	NVGcolor fillColor = nvgRGB(40, 40, 44);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.f);
-		nvgFillColor(args.vg, fillColor);
-		nvgFill(args.vg);
-	}
-};
-
-
 struct AnnaMariaWidget : ModuleWidget {
 	AnnaMaria* mod = nullptr;
-
-	// Beschriftung: Oberkante bei posMM.y, mittig, ueber dem zugehoerigen Element.
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color) {
-		addChild(new PanelLabel(posMM, text, color, 7.f, NVG_ALIGN_CENTER | NVG_ALIGN_TOP));
-	}
 
 	AnnaMariaWidget(AnnaMaria* module) {
 		setModule(module);
 		mod = module;
 
-		const float HP = 31.f;
+		const float HP = 31.f;   // Breite kommt aus dem SVG (157,48 mm)
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		const float W_MM = HP * 5.08f;       // 157,48 mm
-		const float CX = W_MM / 2.f;
 		const float ALLW = 21.92f;           // Spalte ALL
 		const float CHW = 33.89f;            // je Kanalspalte (ALLW + 4 x CHW = 157,48 mm)
 		// Seitenabstand wie in der ALL-Spalte: dort sind es 2,96 mm zwischen Rahmen und Schalter
@@ -1132,13 +1085,11 @@ struct AnnaMariaWidget : ModuleWidget {
 		// Schalter 11,4 mm; die Unterspalten-Mitten liegen so, dass derselbe Abstand entsteht.
 		const float SUBX = 1.f + 2.96f + 11.4f / 2.f;   // Abstand der Unterspalten-Mitte vom Spaltenrand
 
-		AnnaMariaPanelBackground* panelBg = new AnnaMariaPanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
+		// Hintergrund, Spaltenrahmen, Kopfbaender und alle festen Beschriftungen
+		// kommen aus res/AnnaMaria.svg (make_panel_annamaria.py). Die Positionen
+		// unten stehen identisch im Generator - dort mitziehen, wenn sich hier
+		// etwas verschiebt.
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/AnnaMaria.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -1146,17 +1097,15 @@ struct AnnaMariaWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 
-		// Titel
-		addChild(new PanelLabel(Vec(CX, 5.4f), "ANNA-MARIA", nvgRGB(40, 40, 44), 13.f,
-			NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE));
-
 		// Reihen in mm: Beschriftung (Oberkante) steht ueber dem Element, Element (Mitte) darunter.
 		// Sieben Reihen je Kanal; Knopf/CV-Paare sind eng gruppiert, zwischen den Gruppen mehr Luft.
 		// Untergrenze: Buchsenunterkante ca. 122,3 mm, darunter liegen die Schrauben (ab 123,4 mm).
-		const float lR1 = 20.5f,  yR1 = 28.f;     // IN | OUT (Buchsen); ALL: ALL OUT
+		// Die Beschriftungs-Werte lR1, lR3, lR4 werden nur noch im Generator gebraucht
+		// (dort LR[1], LR[3], LR[4] = 20,5 / 51 / 68 mm).
+		const float yR1 = 28.f;                   // IN | OUT (Buchsen); ALL: ALL OUT
 		const float lR2 = 37.f,   yR2 = 45.f;     // ATT | VEL (Knoepfe); ALL: MODE (Schalter)
-		const float lR3 = 51.f,   yR3 = 58.3f;    // CV | CV (Buchsen);   ALL: MODE CV
-		const float lR4 = 68.f,   yR4 = 76.f;     // THRESH | FEEDBACK (Knoepfe); ALL: DRIVE
+		const float yR3 = 58.3f;                  // CV | CV (Buchsen);   ALL: MODE CV
+		const float yR4 = 76.f;                   // THRESH | FEEDBACK (Knoepfe); ALL: DRIVE
 		const float lR5 = 82.f,   yR5 = 89.3f;    // CV | CV (Buchsen);   ALL: VACTROL (Knopf, y = lR5 + 8)
 		const float lR6 = 95.5f;                  // FB NL (Schalter, Mitte der Kanalspalte)
 		const float lR7 = 108.f;                 // MODE | DEEP (Schalter); ALL: DEEP
@@ -1174,48 +1123,20 @@ struct AnnaMariaWidget : ModuleWidget {
 			addParam(t);
 		};
 
-		// Spaltenrahmen und Kopfband (wie Stage-Rahmen/Namensband in Europa):
-		// Spalte 0 = ALL, Spalten 1-4 = Kanal 1-4
-		for (int i = 0; i < 5; i++) {
-			float left = (i == 0) ? 0.f : ALLW + (i - 1) * CHW;
-			float w = (i == 0) ? ALLW : CHW;
-			float xc = left + w / 2.f;
-			AnnaMariaFrame* frame = new AnnaMariaFrame;
-			frame->color = nvgRGBA(90, 90, 100, 170);
-			frame->box.pos = mm2px(Vec(left + 1.f, 10.5f));
-			frame->box.size = mm2px(Vec(w - 2.f, 112.5f));
-			addChild(frame);
-
-			AnnaMariaHeader* head = new AnnaMariaHeader;
-			head->box.pos = mm2px(Vec(left + 1.7f, 11.2f));
-			head->box.size = mm2px(Vec(w - 3.4f, 6.2f));
-			addChild(head);
-			addChild(new PanelLabel(Vec(xc, 14.3f), (i == 0) ? std::string("ALL") : string::f("LPG %d", i),
-				nvgRGB(232, 232, 228), 8.f, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE));
-		}
-
 		// ---- Spalte 1: ALL-Ausgang, MODE (global), MODE-CV, DRIVE, VACTROL, WET, WET-CV ----
 		{
 			const float x = ALLW * 0.5f;
-			addLabel(Vec(x, lR1), "ALL OUT", COLOR_STAGEMOD);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, yR1)), module, AnnaMaria::ALL_OUTPUT));
 
-			addLabel(Vec(x, lR2), "MODE", COLOR_STAGEMOD);
 			addToggle(Vec(x, lR2 + togDy), AnnaMaria::MODE_ALL_PARAM, 14.f, -1, {"LOWPASS", "BOTH", "VCA"}, 99);
 
-			addLabel(Vec(x, lR3), "MODE CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, yR3)), module, AnnaMaria::MODE_CV_INPUT));
 
-			addLabel(Vec(x, lR4), "DRIVE", COLOR_STAGEMOD);
 			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, yR4)), module, AnnaMaria::DRIVE_PARAM));
-			addLabel(Vec(x, lR5), "VACTROL", COLOR_STAGEMOD);
 			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, lR5 + 8.f)), module, AnnaMaria::VACTROL_PARAM));
 
-			addLabel(Vec(x - 4.8f, lR6), "DRY", COLOR_STAGEMOD);
 			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x - 4.8f, lR6 + 7.5f)), module, AnnaMaria::DRY_PARAM));
-			addLabel(Vec(x + 4.8f, lR6), "WET", COLOR_STAGEMOD);
 			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x + 4.8f, lR6 + 7.5f)), module, AnnaMaria::WET_PARAM));
-			addLabel(Vec(x, lR7), "WET CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, lR7 + togDy)), module, AnnaMaria::WET_CV_INPUT));
 		}
 
@@ -1226,59 +1147,45 @@ struct AnnaMariaWidget : ModuleWidget {
 			const float xr = left + CHW - SUBX;
 
 			// Reihe 1: IN | OUT
-			addLabel(Vec(xl, lR1), "IN", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR1)), module, AnnaMaria::audioIn(c)));
-			addLabel(Vec(xr, lR1), "OUT", COLOR_STAGEMOD);
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xr, yR1)), module, AnnaMaria::outId(c)));
 
 			// Reihe 2: ATT | VEL
-			addLabel(Vec(xl, lR2), "ATT", COLOR_STAGEMOD);
 			AnnaMariaParamKnob* att = createParamCentered<AnnaMariaParamKnob>(
 				mm2px(Vec(xl, yR2)), module, paramIndex(PT_CVATT, c));
 			att->baseParamId = paramIndex(PT_CVATT, 0);
 			addParam(att);
-			addLabel(Vec(xr, lR2), "VEL", COLOR_STAGEMOD);
 			AnnaMariaParamKnob* vel = createParamCentered<AnnaMariaParamKnob>(
 				mm2px(Vec(xr, yR2)), module, AnnaMaria::CVBIAS_PARAM + c);
 			vel->baseParamId = AnnaMaria::CVBIAS_PARAM;
 			addParam(vel);
 
 			// Reihe 3: zugehoerige CV-Eingaenge
-			addLabel(Vec(xl, lR3), "CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR3)), module, AnnaMaria::cvIn(c)));
-			addLabel(Vec(xr, lR3), "CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, yR3)), module, AnnaMaria::velCvIn(c)));
 
 			// Reihe 4: THRESH | FEEDBACK
-			addLabel(Vec(xl, lR4), "THRESH", COLOR_STAGEMOD);
 			AnnaMariaParamKnob* thr = createParamCentered<AnnaMariaParamKnob>(
 				mm2px(Vec(xl, yR4)), module, paramIndex(PT_THRESHOLD, c));
 			thr->baseParamId = paramIndex(PT_THRESHOLD, 0);
 			addParam(thr);
-			addLabel(Vec(xr, lR4), "FEEDBACK", COLOR_STAGEMOD);
 			AnnaMariaParamKnob* fb = createParamCentered<AnnaMariaParamKnob>(
 				mm2px(Vec(xr, yR4)), module, paramIndex(PT_FEEDBACK, c));
 			fb->baseParamId = paramIndex(PT_FEEDBACK, 0);
 			addParam(fb);
 
 			// Reihe 5: CV-Eingaenge fuer THRESH und FEEDBACK
-			addLabel(Vec(xl, lR5), "CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR5)), module, AnnaMaria::thrCvIn(c)));
-			addLabel(Vec(xr, lR5), "CV", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, yR5)), module, AnnaMaria::fbCvIn(c)));
 
 			// Reihe 6: FB NL (links) | V/OCT (rechts, Buchse in Hoehe des Schalters)
-			addLabel(Vec(xl, lR6), "FB NL", COLOR_STAGEMOD);
 			addToggle(Vec(xl, lR6 + togDy), paramIndex(PT_NL, c), 11.4f, paramIndex(PT_NL, 0),
 			          {"OFF", "ON"}, 1);
-			addLabel(Vec(xr, lR6), "V/OCT", COLOR_STAGEMOD);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, lR6 + togDy)), module, AnnaMaria::pitchIn(c)));
 
 			// Reihe 7: MODE | DEEP
-			addLabel(Vec(xl, lR7), "MODE", COLOR_STAGEMOD);
 			addToggle(Vec(xl, lR7 + togDy), paramIndex(PT_MODE, c), 11.4f, paramIndex(PT_MODE, 0),
 			          {"LOWPASS", "BOTH", "VCA"}, 99);
-			addLabel(Vec(xr, lR7), "DEEP", COLOR_STAGEMOD);
 			addToggle(Vec(xr, lR7 + togDy), AnnaMaria::DEEP_PARAM + c, 11.4f, AnnaMaria::DEEP_PARAM,
 			          {"OFF", "ON"}, 1);
 		}

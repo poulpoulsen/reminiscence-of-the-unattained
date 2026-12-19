@@ -610,6 +610,38 @@ inline float applyRange(float raw, int mod) {
 	return raw;
 }
 
+// Anzeige der Voltage-Slider bei Limited-Ranges (L0..L8, Session "Noten
+// statt Volt"): Ein L-Fenster ist 2 V = 2 Oktaven breit; der rohe Sliderwert
+// 0-10 sagt dort nichts ueber den gespielten Ton. Modulweit waehlbar
+// (Kontextmenue, nur JSON, kein Param), wirkt NUR auf Stages mit
+// MOD_RANGE_LIMITED - Full/Half und Voltage External bleiben unveraendert.
+//   RELATIVE: Halbtoene ab Fensteruntergrenze (0 .. 24)
+//   NOTE:     absoluter Notenname (0 V = C4), z.B. L+2 -> C6 .. C8
+//   VOLT:     tatsaechliche Ausgangsspannung (z.B. 2,00 .. 4,00 V)
+//   CENTER:   Halbtoene um die Fenstermitte (-12 .. +12), Default, z.B. L+2 -> 0 = 3 V;
+//             passt zu einem externen Offset, der die Mitte auf 0 V legt
+// Werte sind im Patch gespeichert: neue Modi nur hinten anhaengen.
+enum LimitedDisplayMode {
+	LIMDISP_RELATIVE = 0,
+	LIMDISP_NOTE     = 1,
+	LIMDISP_VOLT     = 2,
+	LIMDISP_CENTER   = 3,
+};
+static const int LIMDISP_COUNT = 4;
+
+// Untergrenze des Limited-Fensters in Volt (nur sinnvoll bei MOD_RANGE_LIMITED).
+inline float limitedRangeOffset(int mod) {
+	int idx = rack::clamp(getRangeOffsetIndex(mod), 0, 4);
+	return RANGE_OFFSET_VOLTS[idx];
+}
+
+// Kehrfunktion zu applyRange() im Limited-Zweig: Ausgangsspannung -> roher
+// Sliderwert 0-10 (fuer die Rechtsklick-Eingabe). Geklemmt auf den Sliderweg.
+inline float limitedVoltsToRaw(float volts, int mod) {
+	float raw = (volts - limitedRangeOffset(mod)) / 2.f * 10.f;
+	return rack::clamp(raw, 0.f, 10.f);
+}
+
 // Wandelt eine 1V/Oct-Spannung in einen Notennamen um (Eurorack-Konvention:
 // 0V = C4). Wird fuer die Anzeige des Voltage-Reglers benutzt, wenn Quantize
 // fuer die jeweilige Stage aktiv ist.

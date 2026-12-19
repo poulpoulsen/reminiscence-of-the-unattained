@@ -1,5 +1,4 @@
 #include "plugin.hpp"
-#include "PanelLabel.hpp"
 #include "VoltageProc.hpp"
 #include "DcBlock.hpp"
 #include <history.hpp>
@@ -262,33 +261,6 @@ struct Minerva : Module {
 // Widgets
 // ---------------------------------------------------------------------
 
-// Schlichte Panel-Flaeche wie in den uebrigen Modulen (lokale Kopie mit
-// eigenem Namen, siehe Kommentar oben zum anonymen Namespace).
-struct MinervaPanelBackground : Widget {
-	NVGcolor color = nvgRGB(228, 228, 226);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, color);
-		nvgFill(args.vg);
-	}
-};
-
-// Rein dekorativer Rahmen je Sektion. TransparentWidget, damit er keine
-// Maus-Events der Regler darunter abfaengt.
-struct MinervaSectionFrame : TransparentWidget {
-	NVGcolor color = nvgRGB(120, 120, 120);
-
-	void draw(const DrawArgs& args) override {
-		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgStrokeColor(args.vg, color);
-		nvgStrokeWidth(args.vg, 1.f);
-		nvgStroke(args.vg);
-	}
-};
-
 // Kanal-Auswahlknob mit Zentrumsziffer (1-16). Wie StageSelectKnob in
 // Marf248.cpp: KEIN Param, schreibt direkt auf module->pendingCh. Ziffer
 // gruen, sobald angewaehlter == angezeigter Kanal, sonst amber.
@@ -493,39 +465,25 @@ struct MinervaWidget : ModuleWidget {
 	// "+.5"-Schalter je Sektion und Kanal, ebenfalls uebereinander
 	MinervaToggle* plus5Widgets[2][NUM_CH] = {};
 
-	void addLabel(Vec posMM, const std::string& text, NVGcolor color) {
-		addChild(new PanelLabel(posMM, text, color));
-	}
-
 	MinervaWidget(Minerva* module) {
 		setModule(module);
 		mod = module;
-
-		const float HP = 14.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		const float W_MM = 71.12f; // 14 HP
-		const float CX = W_MM / 2.f;
-
-		MinervaPanelBackground* panelBg = new MinervaPanelBackground;
-		panelBg->box.size = box.size;
-		addChild(panelBg);
-
-		PanelBorder* panelBorder = new PanelBorder;
-		panelBorder->box.size = box.size;
-		addChild(panelBorder);
+		// Panel-Hintergrund: res/Minerva.svg, erzeugt mit make_panel_minerva.py
+		// (Rahmen, Ausgangsplatten, alle Beschriftungen). setPanel setzt auch
+		// box.size (14 HP). Alle Positionen unten stehen identisch im Skript -
+		// aendert sich hier eine, dort mitziehen (und umgekehrt).
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Minerva.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Titel. Selector-Beschriftung bewusst grau (COLOR_SYSTEM): Blau ist
-		// in PanelLabel.hpp bereits Section A.
-		addChild(new PanelLabel(Vec(CX, 3.5f), "MINERVA", COLOR_SYSTEM, 13.f));
-		addChild(new PanelLabel(Vec(CX, 9.2f), "DUAL VOLTAGE PROCESSOR", COLOR_SYSTEM, 6.f));
+		const float W_MM = 71.12f; // 14 HP
+		const float CX = W_MM / 2.f;
 
-		// Kanalwahl (gemeinsam fuer beide Sektionen), Mitte y = 19 mm.
-		const float selX = 22.f, actX = 49.f, selY = 19.f;
+		// Kanalwahl (gemeinsam fuer beide Sektionen): SEL_X, ACT_X, SEL_Y
+		const float selX = 22.f, actX = 49.f, selY = 20.f;
 		MinervaSelectKnob* sel = new MinervaSelectKnob;
 		sel->module = module;
 		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
@@ -534,38 +492,20 @@ struct MinervaWidget : ModuleWidget {
 		act->module = module;
 		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
 		addChild(act);
-		addLabel(Vec(selX, 27.f), "CHANNEL", COLOR_SYSTEM);
-		addLabel(Vec(actX, 27.f), "ACTIVATE", COLOR_SYSTEM);
 
-		// Zwei Sektionen, je 42 mm hoch: A ab y=33, B ab y=79 (Ende 121 mm,
-		// unterhalb davon liegen die Befestigungsschrauben bei ca. 123 mm).
-		const float frameTop[2] = {33.f, 79.f};
-		const float frameH = 42.f;
-		const NVGcolor secColor[2] = {COLOR_SECTION_A, COLOR_SECTION_B};
-		const char* secTitle[2] = {"SECTION A", "SECTION B"};
-
+		// Zwei Sektionen, je 42 mm hoch: A ab y = 33, B ab y = 78 (SEC_TOP).
+		// Elemente relativ zur Rahmenoberkante: HEAD_DY, KNOB_DY, JACK_DY.
+		const float frameTop[2] = {33.f, 78.f};
+		const float headDy = 5.f, knobDy = 14.5f, jackDy = 31.f;
 		const float knobX[3] = {15.f, CX, W_MM - 15.f};
-		const char* knobLabel[3] = {"K", "M", "OSET"};
+		const float plus5X = knobX[2]; // PLUS5_X: ueber der rechten Reglerspalte
 		const float jackX[5] = {9.5f, 22.5f, CX, W_MM - 22.5f, W_MM - 9.5f};
-		const char* jackLabel[5] = {"Va", "Vb", "M CV", "Vc", "OUT"};
 
 		for (int s = 0; s < 2; s++) {
 			float f = frameTop[s];
-			NVGcolor col = secColor[s];
-
-			MinervaSectionFrame* frame = new MinervaSectionFrame;
-			NVGcolor frameCol = col;
-			frameCol.a = 0.65f;
-			frame->color = frameCol;
-			frame->box.pos = mm2px(Vec(3.f, f));
-			frame->box.size = mm2px(Vec(W_MM - 6.f, frameH));
-			addChild(frame);
-
-			addChild(new PanelLabel(Vec(6.5f, f + 2.f), secTitle[s], col, 8.f, NVG_ALIGN_LEFT | NVG_ALIGN_TOP));
 
 			// Reglerreihe: K, M, Oset - je 16 uebereinanderliegende Knobs.
-			// (1,5 mm tiefer als zuvor, damit oben Platz fuer den +.5-Schalter bleibt)
-			float knobY = f + 13.5f;
+			float knobY = f + knobDy;
 			for (int t = 0; t < NUM_PT; t++) {
 				for (int c = 0; c < NUM_CH; c++) {
 					MinervaParamKnob* k = createParamCentered<MinervaParamKnob>(
@@ -574,14 +514,12 @@ struct MinervaWidget : ModuleWidget {
 					knobs[s][t][c] = k;
 					addParam(k);
 				}
-				addLabel(Vec(knobX[t], knobY + 6.2f), knobLabel[t], col);
 			}
 
-			// "+.5"-Schalter (5 V auf Vb) in der Kopfzeile rechts neben dem
-			// Sektionstitel - je Kanal ein eigener Param, sichtbar ist nur der
-			// des angezeigten Kanals.
+			// "+.5"-Schalter (5 V auf Vb) in der Kopfzeile der Sektion - je Kanal
+			// ein eigener Param, sichtbar ist nur der des angezeigten Kanals.
 			for (int c = 0; c < NUM_CH; c++) {
-				MinervaToggle* t = createParamCentered<MinervaToggle>(mm2px(Vec(46.f, f + 4.6f)), module, plus5Param(s, c));
+				MinervaToggle* t = createParamCentered<MinervaToggle>(mm2px(Vec(plus5X, f + headDy)), module, plus5Param(s, c));
 				t->baseParamId = plus5Param(s, 0);
 				t->textOff = "+5 Vb";
 				t->textOn = "+5 Vb";
@@ -589,16 +527,15 @@ struct MinervaWidget : ModuleWidget {
 				addParam(t);
 			}
 
-			// Buchsenreihe in Reihenfolge des Originals: Va, Vb, M CV, Vc, Vout.
-			float jackY = f + 29.5f;
+			// Buchsenreihe in Reihenfolge des Originals: Va, Vb, M CV, Vc, Vout
+			// (Vout auf der dunklen Ausgangsplatte).
+			float jackY = f + jackDy;
 			for (int j = 0; j < 4; j++) {
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[j], jackY)), module,
 				                                         Minerva::VA_A_INPUT + s * 4 + j));
-				addLabel(Vec(jackX[j], jackY + 5.5f), jackLabel[j], col);
 			}
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jackX[4], jackY)), module,
 			                                           Minerva::OUT_A_OUTPUT + s));
-			addLabel(Vec(jackX[4], jackY + 5.5f), jackLabel[4], col);
 		}
 	}
 

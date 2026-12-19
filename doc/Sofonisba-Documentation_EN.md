@@ -2,7 +2,7 @@
 
 This is the technical documentation of the VCV Rack C++ implementation of a multiple arbitrary function generator, heavily inspired by the wonderful Buchla world of modules. It describes the main module **Sofonisba**, its compact variant **Lucia**, and the two expansion modules **Amilcare** (trigger expander, 42HP) and **Bianca** (CV expander, 12HP): every control, every input and output, the internal signal processing, the most important C++ functions, and the known pitfalls in how the features interact.
 
-The plugin comprises nine modules in total. The five others each have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), and the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`).
+The plugin comprises twelve modules in total. The eight others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Sources: publicly available user documentation and community resources on the hardware that inspired this module family.
 
@@ -42,6 +42,7 @@ Status: All features described in this documentation were tested and confirmed l
    - [Tempo/BPM Control (V/Oct, BEATS_FACTOR)](#sec4-12) · [[#4.12 Tempo/BPM Control (V/Oct, BEATS_FACTOR)|Obsidian]]
    - [Ratcheting](#sec4-13) · [[#4.13 Ratcheting|Obsidian]]
    - [Stage Number Broadcast](#sec4-14) · [[#4.14 Stage Number Broadcast|Obsidian]]
+   - [Slider Display in the Limited Ranges](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]
 5. [Sofonisba – Function Reference (C++)](#sec5) · [[#5. Sofonisba – Function Reference (C++)|Obsidian]]
 6. [Amilcare – Trigger Expander](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]
 7. [Bianca – CV Expander](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]
@@ -59,13 +60,13 @@ Status: All features described in this documentation were tested and confirmed l
 ## 1. Architecture Overview
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The plugin consists of nine VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the five others (Europa, Minerva, Elena, Anna-Maria, Ritornello) each have their own documentation.
+The plugin consists of twelve VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the eight others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
-The main module (146HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
+The main module (158HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
 
 **Lucia** *(`Sofonisba.cpp`, `modelMarf248Compact`)*<br>
-The compact variant (about 40HP) uses the same `struct Marf248` and thus the same DSP engine, but has its own panel with only one visible stage slot (see [3.6](#sec3-6)). It can sit next to Sofonisba in the same patch without any problem.
+The compact variant (53HP) uses the same `struct Marf248` and thus the same DSP engine, but has its own panel with only one visible stage slot (see [3.6](#sec3-6)). It can sit next to Sofonisba in the same patch without any problem.
 
 **Amilcare** *(`SofonisbaTriggerExpander.hpp/.cpp`)*<br>
 Optional 42HP expander with additional trigger and gate inputs and outputs: Clear, Presets, Scale/Key, Start/End of Cycle, Run Gates, Advance, Address Memory, Stage Modifier CV including VOLT_EXT/TIME_EXT channel selection, and SEXT.
@@ -92,7 +93,16 @@ Eighth module: quad low-pass gate (31HP) with VCA mode, vactrol-like behavior, a
 **Ritornello** *(`SofonisbaLoopExpander.hpp/.cpp`, `modelMarf248LoopExpander`)*<br>
 Ninth module: loop expander (12HP) for Sofonisba and Lucia. Via polyphonic gate inputs it marks the start and end of loops over arbitrary stages (nesting included), counts the passes via a polyphonic CV, and outputs an exit pulse, an "overall loop done" pulse (outermost loop only), a remainder CV, and a digit display for each section. Like Amilcare and Bianca, it is a pure jack carrier; the loop logic resides in `Afg` (see `Ritornello-Documentation_EN.md` and [Section 8](#sec8)). The name deliberately departs from the naming scheme of the Anguissola family.
 
-All nine modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`).
+**Asdrubale** *(`Asdrubale.cpp`, `FreqShiftCore.hpp`, `modelAsdrubale`)*<br>
+Tenth module: frequency shifter and balanced modulator (20HP), polyphonic with individual knob values per channel. Own engine, technically independent of Sofonisba (see `Asdrubale-Documentation_EN.md`).
+
+**Partita** *(`Partita.cpp`, `PartitaCore.hpp`, `modelPartita`)*<br>
+Eleventh module: fixed 10-band filter bank (22HP) with lowpass, eight bandpasses and highpass, level knob and LEVEL CV per band, individual outputs and ODD/EVEN/SUM; polyphonic with individual knob values per channel. Own engine, technically independent of Sofonisba (see `Partita-Documentation_EN.md`).
+
+**Campi** *(`Campi.hpp`, `Campi.cpp`, `modelCampi`)*<br>
+Twelfth module: expander (16HP) for Partita with one envelope follower per band (logarithmic output, shared ATTACK/RELEASE) plus Q knob and Q CV for bandpasses B–I. Like Bianca it only carries jacks and knobs; followers and bandwidth are computed by Partita. Detection via the marker interface `PartitaHost` (see `Partita-Documentation_EN.md`, section 6).
+
+All twelve modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`).
 
 ---
 
@@ -141,10 +151,10 @@ Two further storage structures, independent of the modifier bit array, complemen
 ### 3.1 Panel Layout
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The panel is 146HP wide (previously 120HP, then 126HP for the new output column, then wider again through the slider/button relayout) and divided into several vertical columns, from left to right:
+The panel is 158HP wide (previously 120HP, then 126HP for the new output column, 146HP after the slider/button relayout, 155HP for the stage legend and 158HP for the control columns widened to 20mm with the SVG panels) and divided into several vertical columns, from left to right:
 
 ```
-[External CV A–D] [Section-A Controls] [Section-A Jacks] [Section-A Outputs] [Stage Array (16×)] [Section-B Outputs] [Section-B Jacks] [Section-B Controls] [Preset Column]
+[External CV A–D] [Section-A Controls] [Section-A Jacks] [Section-A Outputs] [Stage Legend] [Stage Array (16×)] [Section-B Outputs] [Section-B Jacks] [Section-B Controls] [Preset Column]
 ```
 
 *[See [Figure 1](#fig1) for a schematic overview of this column structure · [[#Figure 1 – Sofonisba Panel Column Layout (Schematic Overview)|Obsidian]]]*
@@ -153,11 +163,12 @@ The panel is 146HP wide (previously 120HP, then 126HP for the new output column,
 - **Section A/B controls column**: tempo knob/attenuverter, BEATS_FACTOR trimmer, Run button, Mode/Pendulum button, stage address controls.
 - **Section A/B jacks column** (12–121mm): Start/Stop, tempo CV, live BPM display, BEATS_FACTOR CV, P1OUT/P2OUT, APOUT, stage address CV, stage address channel select CV.
 - **Section A/B output column** (12mm wide, 12–56mm; the frame was extended in the "Time/Reference output separation" session): VOUT (voltage output), Reference (`TOUT_A/B`, ramp), and Time (`TIMESTATIC_A/B`, new, static CV). This narrow column sits between the jacks column and the stage array, mirrored for A and B. It was moved out of the jacks column to make room there for the enlarged BPM display.
+- **Stage legend** (left of stage 1): names the controls of the stage columns once for all 16, with both button names per row.
 - **Stage array** (center, 16 identically built columns): the actual programming of the 16 stages.
 - **Preset column** (far right): Load/Save, Scale/Key, 12 preset slots.
-- Above the stage array, centered: **Global Clear**, **Reset Values**, and **Auto-Fill**.
+- In the header, to the right of the centered module name: **Global Clear**, **Reset Values**, and **Auto-Fill**.
 
-For visual structure, each column is surrounded by a thin frame (`StageFrame` widget); functionally related jack groups are additionally set apart by thin horizontal divider lines (`HDivider`).
+Since the rework for the VCV Library, the background, column frames, dark output plates, divider lines, the stage legend and all labels come from the SVG panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`). The Python script `make_panel_sofonisba.py` (or `make_panel_lucia.py`) generates it from the same positions as the widget; the part shared by all panels (colours, font sizes, text as paths) is in `panel_common.py`. The former NanoVG widgets `StageFrame`, `HDivider` and `PanelLabel` are gone. Anyone who moves a position in the widget has to update the script and regenerate the SVG. The controls of the control column sit 2.5mm and the jacks of the jacks column 1.5mm towards the unlabelled side, so that component and label form a centred group within the frame.
 
 <a id="sec3-2"></a>
 
@@ -169,13 +180,16 @@ For visual structure, each column is surrounded by a thin frame (`StageFrame` wi
 Each of the 16 stage columns contains, from top to bottom:
 
 **Voltage** (`STAGE_VOLTAGE_PARAM`) *(vertical slider, 0–10V)*<br>
-Programmed output voltage of the stage. In External mode (`MOD_VOLT_EXT`), the control position instead serves as channel select A–D (four zones of 2.5V each). Depending on the state, the tooltip shows volts, a note name (with Quantize), or a channel name (with External), see `StageVoltageQuantity`. Right-click numeric entry additionally accepts note names (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, accidental `#` or lowercase `b`, octave number mandatory, reference 0V = C4) instead of plain volt numbers. This works independently of the stage's Quantize state; on invalid input, evaluation falls back to normal number parsing.
+Programmed output voltage of the stage. In External mode (`MOD_VOLT_EXT`), the control position instead serves as channel select A–D (four zones of 2.5V each). Depending on the state, the tooltip shows volts, a note name (with Quantize), or a channel name (with External), see `StageVoltageQuantity`. Right-click numeric entry additionally accepts note names (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, accidental `#` or lowercase `b`, octave number mandatory, reference 0V = C4) instead of plain volt numbers. This works independently of the stage's Quantize state; on invalid input, evaluation falls back to normal number parsing. In the ranges L0–L8, grip, tooltip and entry work in semitones, note names or volts instead (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
+
+**Display with VOLT EXT CH CV** *(Amilcare)*<br>
+If a cable is plugged into `STAGE_VOLTEXT_CH_POLY_INPUT`, the CV, not the slider position, determines the source and channel of the stage. The slider shows this: the housing background fills semi-transparent blue from the bottom up to the level of the incoming CV (0–10V on the same travel as the grip), and the tooltip reads "Ext A (CV)" … "Ext D (CV)", or "Int (CV)" in the internal zone followed by the normal value (volts, note name with Quantize, the limited display in L0–L8). The grip itself stays put, because the engine does not write param values. Without a cable everything is as before.
 
 **Time** (`STAGE_TIME_PARAM`) *(vertical slider, normalized 0–1)*<br>
 Programmed stage time as a position within the selected Time Range (TR1–4). The tooltip shows the classic dial value (0–10, leading) with the exactly resolved number of seconds after it in parentheses, e.g. `4.0 (0.132 s)`, see `StageTimeQuantity`. Right-click numeric entry still accepts the 0–10 dial value. In External mode (`MOD_TIME_EXT`), the position serves as channel select A–D.
 
 **Grip value display** *(both sliders, directly in the grip)*<br>
-In addition to the tooltip, the slider grip shows the current value rounded to an integer (0–10) directly on the panel – for Voltage the voltage in volts, for Time the same classic dial value as in the tooltip (the leading number before the parentheses), since `pq->getDisplayValue()` returns the same 0–10 scale for both parameters. Font ShareTechMono, golden outline (RGB 235,170,60) with black fill, centered in the grip. In the special Quantize/External modes, the digit still shows the raw control value (0–10) instead of the resolved meaning (note name or channel select A–D); the tooltip is responsible for that, since an abbreviation in the 8×6mm grip would not be reliably legible.
+In addition to the tooltip, the slider grip shows the current value rounded to an integer (0–10) directly on the panel – for Voltage the voltage in volts, for Time the same classic dial value as in the tooltip (the leading number before the parentheses), since `pq->getDisplayValue()` returns the same 0–10 scale for both parameters. Font ShareTechMono, golden outline (RGB 235,170,60) with black fill, centered in the grip. In the special Quantize/External modes, the digit still shows the raw control value (0–10) instead of the resolved meaning (note name or channel select A–D); the tooltip is responsible for that, since an abbreviation in the 8×6mm grip would not be reliably legible. Exception: if a stage's voltage slider is in L0–L8 (and not External), the grip shows relative semitones, a note name or volts, depending on the context menu setting; longer texts are drawn smaller (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
 
 **Two stage LEDs** (`STAGE_LIGHT_A/B`) *(light)*<br>
 Indicate whether Section A or B is currently addressing this stage (green/red, side by side).
@@ -205,7 +219,7 @@ Curve strength of the Exp/Log ramp. Center (0.5) corresponds to the reference cu
 Selects TR1 (0.002–0.03s) through TR4 (2–30s); the current digit 1–4 is shown directly on the button. TR3 (0.2–3s) is the default (no bit set). A right-click opens a context menu for direct selection.
 
 **Range** (`STAGE_RANGE_PARAM`, `RangeKnob`) *(large rotary control with text display, 7 detent positions)*<br>
-Full (0–10V unchanged) → Half (0–5V compressed) → Limited +0/+2/+4/+6/+8V (2V span, equivalent to two octaves at 1V/oct, shifted by the selected offset). The control shows the abbreviation ("F"/"H"/"L0"…"L8") directly, plus a colored pointer. A right-click opens a checklist context menu (more reliable than text entry for this snap control).
+Full (0–10V unchanged) → Half (0–5V compressed) → Limited +0/+2/+4/+6/+8V (2V span, equivalent to two octaves at 1V/oct, shifted by the selected offset). The control shows the abbreviation ("F"/"H"/"L0"…"L8") directly, plus a colored pointer. A right-click opens a checklist context menu (more reliable than text entry for this snap control). In the Limited positions the voltage slider shows semitones, note names or volts instead of 0–10 (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]).
 
 **Stage Number Broadcast** *(right-click context menu, "Stage Number Broadcast" session)*<br>
 On nine of the toggle buttons (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope) as well as on all four continuous controls (Voltage, Time, Range, Curve), a right-click opens dedicated broadcast entries in addition to the respective standard menu. On the toggle buttons there are two: "Set … on all stages" switches the bit on for all 16 stages, "Clear … on all stages" switches it off everywhere – regardless of which stage and which LED state is clicked. On the controls, "Apply … to all stages" transfers the value of the clicked stage to all 16 stages. Both can be completely undone in a single step with Ctrl+Z. For details on scope, triggers, and the undo mechanism see [4.14](#sec4-14).
@@ -271,7 +285,7 @@ Section A and B are built identically, just mirrored:
 ### 3.6 Lucia – Compact Version
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is about 40HP wide (derived from the column spacings in the widget) instead of 146HP. Both versions can sit in the same patch at the same time.
+**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is 53HP wide (computed from the column spacings in the widget; `make_panel_lucia.py` computes the same) instead of 158HP. Both versions can sit in the same patch at the same time.
 
 **Panel layout**<br>
 From left to right: External CV column (EXT A–D), Section A controls, Section A jacks, Section A outputs (with STAGE selection), the single stage slot, Section B outputs, Section B jacks, Section B controls, and the preset column. All elements except the stage slot correspond to the full version.
@@ -597,6 +611,53 @@ The right-click context menu of a modifier button offers "Set … on all stages"
 
 ---
 
+<a id="sec4-15"></a>
+
+### 4.15 Slider Display in the Limited Ranges
+*[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
+
+In the ranges L0, L+2, L+4, L+6 and L+8 a voltage slider covers a 2V window, i.e. two octaves. A 0–10 number on the grip says little about the pitch there, because the voltage steps do not match the octaves. In these ranges the grip, tooltip and right-click entry therefore work in a musical unit. Full and Half as well as Voltage External (`MOD_VOLT_EXT`) stay as before. The output is unchanged – this only affects the display.
+
+The unit is chosen in the context menu, by right-clicking a voltage slider or in the module menu (section "Slider display in limited ranges (L0-L8)"). It applies to the whole module (Sofonisba or Lucia) and is saved with the patch.
+
+**Semitones around range center (−12 to +12)** *(default)*<br>
+Semitones from the middle of the window (bottom + 1V). With L+2, 0 = 3V, −7 is a fifth below, +7 a fifth above.
+
+**Semitones above range bottom (0 to 24)**<br>
+Semitones from the bottom of the window. With L+2, 0 = 2V, 24 = 4V.
+
+**Note name**<br>
+Absolute pitch, 0V = C4. L+2 spans C6 to C8.
+
+**Volt**<br>
+The actual output voltage.
+
+Window positions:
+
+| Range | Window | Center | Notes |
+|---|---|---|---|
+| L0 | 0–2V | 1V | C4 … C5 … C6 |
+| L+2 | 2–4V | 3V | C6 … C7 … C8 |
+| L+4 | 4–6V | 5V | C8 … C9 … C10 |
+| L+6 | 6–8V | 7V | C10 … C11 … C12 |
+| L+8 | 8–10V | 9V | C12 … C13 … C14 |
+
+The same grip number means the same distance from the window center in every window; the range position sets the octave.
+
+**Grip display**<br>
+With Quantize on, the grip shows the pitch actually output after scale and key, in whole semitones. Without Quantize one decimal place is shown; in center mode the grip drops it from ±10 on (otherwise "−12.0" would not fit the 8mm grip), the tooltip shows the exact value. Longer texts are drawn proportionally smaller on the grip (at least 9px); two-digit dial values stay at 15px.
+
+**Tooltip**<br>
+Next to the main value in the chosen unit, the other two representations are shown in parentheses, e.g. `+7.0 st (3.583 V, G7)`.
+
+**Right-click entry** *(L0–L8 only)*<br>
+A note name (`G7`, `C#6`, `Db6`) sets the absolute pitch. A number with `v` (`3.4v`) sets volts, a number with `st` (`-7st`) semitones – from the center in center mode, otherwise from the bottom. A plain number counts as semitones in both semitone modes and as volts in the note name and volt modes. Everything is converted back to the 0–10 slider position via `limitedVoltsToRaw()`; values outside the window end up at the limit. Both comma and point are accepted as decimal separator.
+
+**Implementation**<br>
+The mode lives in `Marf248::limitedDisplayMode` (`LimitedDisplayMode` in `Sofonisba.hpp`: 0 = bottom, 1 = note name, 2 = volt, 3 = center; new modes are only appended). It is deliberately not a param but pure GUI state like `pendingStage` – read and written only on the GUI thread, the engine does not know it. Whether the display applies is decided by `StageVoltageQuantity::limitedActive()` from `stageModifier[]` (i.e. including the range CV override from the trigger expander). To keep the grip from flickering, `Marf248::process()` now assembles a stage's range bits locally and writes them back in one step instead of briefly clearing and re-setting them.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Function Reference (C++)
@@ -621,6 +682,12 @@ Applies the Full/Half/Limited Range scaling including octave offset.
 
 **`voltageToNoteName(v)`**<br>
 Converts a 1V/oct voltage into a note name (Eurorack convention, 0V = C4).
+
+**`limitedRangeOffset(mod)`**<br>
+New: bottom of the Limited window in volts (0/2/4/6/8V) from the 3-bit octave offset, see [4.15](#sec4-15).
+
+**`limitedVoltsToRaw(volts, mod)`**<br>
+New: inverse of `applyRange()` in the Limited branch – converts an output voltage back to the 0–10 slider position, clamped to the slider travel. Basis of the right-click entry in L0–L8, see [4.15](#sec4-15).
 
 **`noteNameToVoltage(raw, outVoltage)`**<br>
 Inverse function of `voltageToNoteName()`: parses a note name entered via right-click (e.g. "C4", "C#4", "Db4" – note letter case-insensitive, `#` or lowercase `b` as accidental, octave number mandatory) into a 1V/oct voltage. On success, the function returns `true` and writes the result to `outVoltage`; on invalid input it returns `false`, so that the caller can fall back to normal number parsing.
@@ -676,10 +743,19 @@ Main processing of a section per sample: Start/Stop, Run Gate, Advance, Sustain/
 ### `Sofonisba.cpp`
 
 **`StageVoltageQuantity::getDisplayValueString()`**<br>
-Tooltip text of the Voltage control: channel name for External, note name for Quantize, otherwise volt number.
+Tooltip text of the Voltage control: channel name for External, in L0–L8 the value in the chosen unit (`limitedText()`), otherwise note name for Quantize or volt number. With a patched VOLT EXT CH CV, first "Ext A (CV)" … "Ext D (CV)" or "Int (CV)" plus the normal value (see [3.2](#sec3-2)).
+
+**`StageVoltageQuantity::getExtCvLevel()`**<br>
+New: returns the incoming VOLT EXT CH CV (0–10V) for the slider background, or −1 if no cable is plugged in. It is based on the display members `Marf248::voltExtCvZone[]` (−1 = no cable, 0 = internal, 1–4 = Ext A–D) and `voltExtCvLevel[]`, written only on the engine thread; `voltExtChannelOverride[]` alone is not enough, because −1 there means both "no cable" and "internal zone".
+
+**`StageVoltageQuantity::limitedActive()` / `limitedText(grip)` / `limitedInput(s)`**<br>
+New (see [4.15](#sec4-15)): `limitedActive()` checks whether the stage is in L0–L8 and not External. `limitedText()` returns the value in the chosen unit (range and, if active, quantize to scale/key as in `Afg::process()`); `grip = true` gives the short version for the slider grip. `limitedInput()` evaluates the right-click entry (note name, `v`, `st`, plain number depending on the mode).
+
+**`StageVoltageQuantity::getUnit()` / `getString()`**<br>
+New: in L0–L8 `getUnit()` returns " st", " V" or nothing depending on the mode; `getString()` appends the other two representations in parentheses to the tooltip. With External (also via CV) and with Quantize, `getUnit()` appends no unit, so that the tooltip does not read "Ext A V" or "C#4 V".
 
 **`StageVoltageQuantity::setDisplayValueString()`**<br>
-Right-click numeric entry: first tries to interpret the input as a note name via `noteNameToVoltage()` (always active, independent of the stage's Quantize state); if that fails, the previous number parsing including the comma fix (`normalizeDecimalComma()`) takes over. Fixes a bug where note names could not be entered despite correct display in `getDisplayValueString()`.
+Right-click numeric entry: in L0–L8 `limitedInput()` first (see [4.15](#sec4-15)), otherwise as before. First tries to interpret the input as a note name via `noteNameToVoltage()` (always active, independent of the stage's Quantize state); if that fails, the previous number parsing including the comma fix (`normalizeDecimalComma()`) takes over. Fixes a bug where note names could not be entered despite correct display in `getDisplayValueString()`.
 
 **`StageTimeQuantity::getDisplayValue()` / `setDisplayValue()`**<br>
 New: converts the internal 0–1 raw value for display and right-click entry to the classic dial convention (0–10). The internal parameter value remains 0–1 unchanged – no breaking change for existing presets.
@@ -745,7 +821,13 @@ New: transfers the current value of a continuous control (Voltage/Time/Range/Cur
 New: replaces the previously bare `LEDButton` for the nine broadcastable bit modifier families (Pulse1/2, Skip, First/Last, Stop/Sustain/Enable, Slope). Looks up its own `paramId` in `BROADCAST_BIT_TABLE` and adds the menu entries "Set … on all stages" and "Clear … on all stages".
 
 **`StageSlider::appendContextMenu()`**<br>
-New: distinguishes between the Voltage and Time families based on the `paramId` range (both share the `StageSlider` class) and offers the respective broadcast menu entry.
+New: distinguishes between the Voltage and Time families based on the `paramId` range (both share the `StageSlider` class) and offers the respective broadcast menu entry. Voltage sliders additionally get the Limited range display selection (`appendLimitedDisplayMenu()`).
+
+**`StageSlider::draw()`**<br>
+Draws housing, groove, fill level and grip with value display. In L0–L8 the text comes from `StageVoltageQuantity::limitedText(true)`; if it is wider than the grip, the font is scaled down proportionally (`nvgTextBounds()`, at least 9px), see [4.15](#sec4-15). With a patched VOLT EXT CH CV, the housing background is filled semi-transparent blue up to the CV level (`getExtCvLevel()`).
+
+**`appendLimitedDisplayMenu(menu, m)`**<br>
+New: context menu block "Slider display in limited ranges (L0-L8)" with four checklist entries for `Marf248::limitedDisplayMode`. Called from the voltage slider as well as from `Marf248Widget::appendContextMenu()` and `Marf248CompactWidget::appendContextMenu()` (module menu of Sofonisba and Lucia).
 
 **`RangeKnob::appendContextMenu()`**<br>
 Extended: in addition to the existing Full/Half/Limited checklist, now also a broadcast menu entry for Range.
@@ -754,7 +836,7 @@ Extended: in addition to the existing Full/Half/Limited checklist, now also a br
 New: thin `Trimpot` wrapper only for `STAGE_CURVE_PARAM` (previously a bare `Trimpot` without its own widget class), hooks into Rack's standard context menu and adds the Curve broadcast entry.
 
 **`Marf248Widget::Marf248Widget(module)`**<br>
-Builds the complete 146HP panel: frames, column geometry (including the VOUT/Reference/Time output column per section with the output frame extended to 12–56mm), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
+Builds the complete 158HP panel: loads the SVG panel `res/Sofonisba.svg` (background, frames, legend, labels) and places, following the column geometry (including the VOUT/Reference/Time output column per section), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
 
 ---
 
@@ -800,7 +882,7 @@ Level override (threshold `GATE_THRESHOLD = 2V`) for the respective modifier bit
 The same level override principle, sets `MOD_MUTE` instead of one of the above bits (see [4.7](#sec4-7)). Sits in row 7, column B. Complements the panel button/light on the main module (`STAGE_MUTE_PARAM`/`STAGE_MUTE_LIGHT`, see [3.2](#sec3-2)) with a CV override option; with a patched cable, the CV takes precedence over the manual click.
 
 **`STAGE_VOLTEXT_CH_POLY_INPUT` / `STAGE_TIMEEXT_CH_POLY_INPUT`** *(new, poly CV, 16 channels = stages 1–16)*<br>
-Channel select via CV for `MOD_VOLT_EXT`/`MOD_TIME_EXT` (see [4.5](#sec4-5) and the bit table in [2.](#sec2)). Extends the bit override principle of the other stage modifier poly inputs with a simultaneous channel select (A–D), instead of just an on/off gate. Five zones of 2V each in the 0–10V range: 0–2V = Internal (bit is cleared), 2–4V = channel A, 4–6V = B, 6–8V = C, 8–10V = D (bit set and channel forced). Only effective as long as the jack is patched – the CV then takes precedence over the panel button and over the previous slider channel select (otherwise the control position determines the channel). Without a cable, the existing behavior (button click + slider position as channel select) remains unchanged. Unaddressed poly channels automatically deliver 0V = Internal zone. The inputs are deliberately separate rather than shared, because Voltage and Time channel selection can be independent. Also deliberately not housed on the CV expander, even though these are CV signals: They are state or bit overrides analogous to Skip/First/Last etc., not additive or attenuated modulation values like Stage Time CV/Curve CV – that is why they consistently sit on the trigger expander, where all other stage modifier poly overrides already are. `VOLT EXT CH` sits in row 4, column E, `TIME EXT CH` in row 7, column E (both previously empty spots, no panel widening needed).
+Channel select via CV for `MOD_VOLT_EXT`/`MOD_TIME_EXT` (see [4.5](#sec4-5) and the bit table in [2.](#sec2)). Extends the bit override principle of the other stage modifier poly inputs with a simultaneous channel select (A–D), instead of just an on/off gate. Five zones of 2V each in the 0–10V range: 0–2V = Internal (bit is cleared), 2–4V = channel A, 4–6V = B, 6–8V = C, 8–10V = D (bit set and channel forced). Only effective as long as the jack is patched – the CV then takes precedence over the panel button and over the previous slider channel select (otherwise the control position determines the channel). Without a cable, the existing behavior (button click + slider position as channel select) remains unchanged. Unaddressed poly channels automatically deliver 0V = Internal zone. The inputs are deliberately separate rather than shared, because Voltage and Time channel selection can be independent. Also deliberately not housed on the CV expander, even though these are CV signals: They are state or bit overrides analogous to Skip/First/Last etc., not additive or attenuated modulation values like Stage Time CV/Curve CV – that is why they consistently sit on the trigger expander, where all other stage modifier poly overrides already are. `VOLT EXT CH` sits in row 4, column E, `TIME EXT CH` in row 7, column E (both previously empty spots, no panel widening needed). For the display on the voltage slider (blue fill up to the CV level, tooltip "Ext A (CV)" or "Int (CV)") see [3.2](#sec3-2).
 
 **`ADDR_STORE_A_POLY_INPUT` / `ADDR_STORE_B_POLY_INPUT`** *(poly trigger, 16 channels = slots 1–16)*<br>
 Address Memory Store, see [4.9](#sec4-9). Sits in row 7, column C/D.
@@ -846,19 +928,19 @@ Analogous for `MOD_LAST`.
 **`EOS_A_OUTPUT` / `EOS_B_OUTPUT`** *(new, "End of Stage")*<br>
 Fires a 1ms trigger on every stage entry of the respective section – triggered at the same places as APOUT (`advanceStage()` and `jumpToStage()`). The complete behavior (simultaneity with APOUT, independence from `MOD_MUTE`) is described in [4.7](#sec4-7). Sits in row 3 (A) or row 4 (B), column G – directly next to Start/End of Cycle or the stage address Continuous/Freeze gate.
 
-### Panel Layout (42HP, 7 columns at 27mm pitch, 14mm row grid)
+### Panel Layout (42HP, 7 columns at 27mm pitch, 7 rows)
 
-Since the panel labeling session (pure code/NanoVG labels instead of SVG artwork, see [1.](#sec1)), the panel has gained a 5th column and a more generous row grid: The larger, more legible type (9pt instead of the initially too small 6pt) needed more space, which I took as an occasion to regroup some jacks more sensibly at the same time. The Ratcheting session added the 6th column (`colF`), because the 5-column version was already fully occupied at that point and no room was left for the three new ratchet inputs. The "End of Stage Output" session added the 7th column (`colG`) for the same reason: The 36HP panel (7 rows × 6 columns) was already completely occupied. The panel thus has 7 columns (`colA`=16mm … `colG`=178mm) and 7 rows (`y`=20mm to 104mm in 14mm steps):
+Since the panel labeling session (NanoVG labels in code at the time; since the rework for the VCV Library, frames, output plates and labels come from the SVG panel `res/Amilcare.svg`, generated with `make_panel_amilcare.py`), the panel has gained a 5th column and a more generous row grid: The larger, more legible type (9pt instead of the initially too small 6pt) needed more space, which I took as an occasion to regroup some jacks more sensibly at the same time. The Ratcheting session added the 6th column (`colF`), because the 5-column version was already fully occupied at that point and no room was left for the three new ratchet inputs. The "End of Stage Output" session added the 7th column (`colG`) for the same reason: The 36HP panel (7 rows × 6 columns) was already completely occupied. The panel thus has 7 columns at 27mm pitch, symmetric around the panel centre (`colA`=25.68mm … `colG`=187.68mm), and 7 rows (`y`=20, 35, 51.5, 68, 83, 98 and 113mm; output rows 3 and 4 are 16.5mm apart so that the section band of the dark output plates fits above the jacks):
 
 - **Row 1** (y=20): Clear (A) / Reset Values (B) / Preset Load, poly (C) / Run Gate A (D) / Run Gate B (E) / Stage Address CV (F). Run Gate has sat here since this session instead of in a row of its own, because it thematically fits the other global housekeeping controls.
-- **Row 2** (y=34): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage Range channel select CV (E) / Stage Address Int/Ext gate (F).
-- **Row 3** (y=48): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage Quantized Glide gate (E) / Stage Address Continuous gate (F) / **EOS A (G, new)**.
-- **Row 4** (y=62): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage External channel select CV (E) / Stage Address Freeze gate (F) / **EOS B (G, new)**. Recall A/B has sat here since the panel labeling session instead of in a row of its own.
-- **Row 5** (y=76): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet Phase Offset (F).
-- **Row 6** (y=90): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
-- **Row 7** (y=104): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time External channel select CV (E) / Ratchet Count (F).
+- **Row 2** (y=35): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage Range channel select CV (E) / Stage Address Int/Ext gate (F).
+- **Row 3** (y=51.5): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage Quantized Glide gate (E) / Stage Address Continuous gate (F) / **EOS A (G, new)**.
+- **Row 4** (y=68): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage External channel select CV (E) / Stage Address Freeze gate (F) / **EOS B (G, new)**. Recall A/B has sat here since the panel labeling session instead of in a row of its own.
+- **Row 5** (y=83): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet Phase Offset (F).
+- **Row 6** (y=98): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
+- **Row 7** (y=113): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time External channel select CV (E) / Ratchet Count (F).
 
-The two channel select CV inputs (`STAGE_VOLTEXT_CH_POLY_INPUT` in row 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in row 7) have occupied, since the panel labeling session, the only two column E spots in the 30HP panel that had been empty until then. The three ratchet inputs occupy column F, newly created in the Ratcheting session, in rows 5–7. The four stage address poly overrides (CV/Int-Ext/Continuous from an earlier session not recorded here previously, plus the Freeze gate) fill column F in rows 1–4 – column F is thus occupied in all 7 rows. The new column G is so far only occupied in rows 3/4 (EOS A/B); rows 1/2/5–7 currently still leave column G free. Color coding by function: System (gray) / Musical (violet) / Section A (blue) / Section B (orange) / Stage modifier (turquoise), consistently across all rows. Still open: the visual collision check of the labels directly in Rack – the positioning was checked numerically but not yet confirmed on screen.
+The two channel select CV inputs (`STAGE_VOLTEXT_CH_POLY_INPUT` in row 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in row 7) have occupied, since the panel labeling session, the only two column E spots in the 30HP panel that had been empty until then. The three ratchet inputs occupy column F, newly created in the Ratcheting session, in rows 5–7. The four stage address poly overrides (CV/Int-Ext/Continuous from an earlier session not recorded here previously, plus the Freeze gate) fill column F in rows 1–4 – column F is thus occupied in all 7 rows. The new column G is so far only occupied in rows 3/4 (EOS A/B); rows 1/2/5–7 currently still leave column G free. Colours and labels follow the scheme shared by all panels (`panel_common.py`); the outputs in rows 3 and 4 sit on dark plates. The labels have been checked in Rack since the SVG panels.
 
 ### Important Implementation Note: Continuous Instead of One-Time Edge Detection
 
@@ -915,9 +997,9 @@ Channel i is high (10V) as soon as Section A/B is currently addressing stage i �
 
 Right-click on the panel: "Retrigger gap on stage re-entry (~5ms)" (checkbox, `regateGapEnabled`, persisted via JSON).
 
-### Panel Layout (Addendum, Ratcheting Session)
+### Panel Layout
 
-The Warp Blend row (`WARP_CV_INPUT` left, `WARP_CV_ATTEN_PARAM` right) as well as `WARP_GLOBAL_PARAM` below it (right column) were inserted below the existing Time/Curve rows instead of as a third column – with only 12HP there was no horizontal room for it, but there was the vertical buffer already noted by the original author. `GATE_A_OUTPUT`/`GATE_B_OUTPUT` thereby move down two rows (28mm). Checked numerically (the label of the last row ends just before the lower mounting screws), but, as always in the sandbox without the Rack SDK, not visually confirmed on screen.
+Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in two columns TIME and CURVE, symmetric around the panel centre (±15mm): at the top the CV input, below it the attenuverter and finally the offset (TIME) or the global curve bias (CURVE, deliberately a larger knob). Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter in the middle and the global blend under CURVE. At the bottom, GATE A and GATE B sit side by side on dark output fields. The LINK light sits below the module name. The layout has been checked in Rack.
 
 ---
 
@@ -947,6 +1029,8 @@ In addition to the params automatically saved by VCV Rack, `Marf248::dataToJson(
 - `reverseA/B`, `pendulumOnA/B`, `addrExtA/B`, `addrContOnA/B`
 - `currentKey`, `currentScale`
 - `beatsFactorAutoA/B` (BEATS_FACTOR Auto mode, see [4.12](#sec4-12))
+- `pendingStage`, `displayedStage` (Lucia's stage selection, see [3.6](#sec3-6))
+- New: `limitedDisplayMode` (voltage slider display in L0–L8, 0–3, see [4.15](#sec4-15)); if the entry is missing (old patches), the default "center" (3) applies
 - all 12 preset slots (`used` flag plus Voltage/Time/Range/Curve arrays and modifier array per slot)
 - New: the address memory – per section a JSON array of 16 `{used, stage}` objects (`addrMemA`/`addrMemB`), always written in full (no sparse skip as with presets, the data volume is trivial)
 
@@ -1161,6 +1245,12 @@ Without Slope nothing changes, and in free running, Advance, and Continuous oper
 - **Ritornello: Begin/End independent of First/Last, nestable**: own markers instead of the First/Last segments, pairing by bracketing (each End closes the most recently opened Begin), one counter per End stage, configuration on the channel of the End stage, shared for Section A and B with separate counter states. Reverse swaps the roles of Begin and End (confirmed in Rack, left as is); Strobe jumps into a loop, Recall out of it (state rule: counter only active as long as the stage lies in [Begin..End]); Pendulum is excluded in version 1.
 - **Ritornello: Count = repetitions**: 1V per repetition (0V endless, 1V = 2 passes, 9V = 10 passes). REST CV and display show remaining passes of the innermost loop, including the running one. Endless loops read the Count voltage continuously, counted ones only on loading. EXIT fires on every regular exit, also with inner loops. The separate DONE output ("overall loop done") fires only on a regular exit from the outermost loop; endless loops never trigger it (1 ms, independent of MOD_MUTE). Details and a continuous example: `Ritornello-Documentation_EN.md`, Sections 5 and 6.
 - **Separate ramp clock for Slope** ("Strobe + Slope" session, 2026-12-02, see [4.4](#sec4-4), [4.6](#sec4-6), and [10.18](#sec10)): The slope ramp depended on `elapsed`, which pauses while the section is stopped and on Stop/Sustain/Enable. A Strobe on a stopped section therefore left the output at the old value instead of gliding – the same bug that the community firmware of the inspiring hardware fixed for "slope when strobing"; the "String Patch" (two sections with different tempos gliding to the same pitch) could not be played this way. The general variant was chosen: the ramp clock `slopeElapsed` always runs, capped at the stage time, also on hold stages; `elapsed` stays responsible for stage advance, TOUT, and Ratcheting. Rejected: letting the ramp run freely only after a Strobe (two rules for the same modifier). The clock is advanced before all branches that can call `advanceStage()`; as a result, the output is bit-identical to the previous state wherever `elapsed` runs unhindered (standalone comparison over 480,000 samples with Strobe, Reset, Continuous, and Advance). Changed file: `Sofonisba.hpp`.
+- **Partita as a simplified model with independent bands**: All filters are computed from the component values of the original (3rd-order bandpasses, 3rd-order Sallen-Key lowpass/highpass), the bus taps are ideal. The complete circuit with mutual loading would be three to four times as expensive; the deviation at SUM is 0.6 dB on average. The basis is the original schematic with input divider, not a later rebuild without divider. Polarity as in the original, even though it changes the waveform; no phase compensation. Details: `Partita-Documentation_EN.md`, sections 4 and 11.
+- **Partita: CV attenuates, knob = maximum level**: LEVEL CV exponential with 6 dB per volt, 10 V = knob value, unpatched = 10 V, 0 V = muted. Knobs with audio taper (centre −20 dB), individual outputs before knob and CV as in the original, plus ODD/EVEN (SUM = ODD + EVEN). Polyphonic following the Minerva pattern with three Apply entries (channels, bands, both).
+- **Campi as a separate expander**: envelope follower per band with shared ATTACK/RELEASE and a logarithmic output on the same curve as LEVEL CV – Partita → Campi → Partita is a vocoder without conversion. Like Bianca without DSP of its own; Partita only computes the followers while a Campi output is patched. Docking rule: right before left, a Partita serves at most one Campi, so that "Partita 1 | Campi | Partita 2" is unambiguous. Names after Sofonisba's painting "The Chess Game" and after Bernardino Campi, her first teacher.
+- **Partita: bandwidth on Campi**: Q of bandpasses B–I as a factor on the original calibration (knob ¼×–8×, centre = original; CV bipolar, 1 V = factor 2, per channel; overall ⅛×–16×, no self-oscillation). One knob per band, global; Campi widened to 16 HP for it. Peak +3 dB per doubled Q by default, constant or +6 dB in the context menu. Implemented as a trapezoidal SVF, identical to the previous biquad at the original Q. Details: `Partita-Documentation_EN.md`, sections 6.4 and 11.
+- **Slider display in the limited ranges** (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]): In L0–L8 I had to convert every slider value into pitches, because the voltage steps do not match the octaves – especially when I turn a window such as 2–4V into a bipolar −1…+1V externally. The grip now shows semitones, note names or volts there (context menu, module-wide, JSON only, no param). The default is semitones around the window center (−12 … +12), because I usually think in intervals around a root and an external offset puts the center exactly at 0V; "above range bottom (0 … 24)" remains available. Full and Half keep the 0–10 scale. I also tried out a per-stage bipolar output (subtracting 3V, selectable in the range knob's context menu) and dropped it: too confusing for live playing, because bipolar and unipolar stages would then differ by 3V.
+- **VOLT EXT CH CV visible on the slider** (see [3.2](#sec3-2)): With the channel select CV patched on Amilcare, the panel did not show which source a stage was actually using – the slider stayed at its position. A blue fill up to the CV level (blue = channel/state selection according to the colour scheme) and the tooltip with "(CV)" make this visible. The grip itself does not move along, because that would require writing param values from the engine.
 
 ---
 
@@ -1218,6 +1308,8 @@ This is usually `~/.Rack2/plugins-linux-x64/`. Remove any old version of the plu
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
 The following figures are schematic panel diagrams (not a photorealistic Rack export), generated from the same coordinate constants that are also found in the `ModuleWidget` constructors – positions and colors therefore correspond to the actual panel. The coloring follows the panel's five-part color scheme: System (gray), Musical (violet), Section A (blue), Section B (orange), Stage modifier (turquoise) – see [1.](#sec1). The files are available as SVG (vector graphics, losslessly scalable) in the `docs/figures/` folder next to this file.
+
+Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 158HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
 
 <a id="fig1"></a>
 
