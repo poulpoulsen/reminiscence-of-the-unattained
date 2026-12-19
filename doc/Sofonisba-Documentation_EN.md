@@ -63,10 +63,10 @@ Status: All features described in this documentation were tested and confirmed l
 The plugin consists of twelve VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the eight others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
-The main module (146HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
+The main module (158HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
 
 **Lucia** *(`Sofonisba.cpp`, `modelMarf248Compact`)*<br>
-The compact variant (about 40HP) uses the same `struct Marf248` and thus the same DSP engine, but has its own panel with only one visible stage slot (see [3.6](#sec3-6)). It can sit next to Sofonisba in the same patch without any problem.
+The compact variant (53HP) uses the same `struct Marf248` and thus the same DSP engine, but has its own panel with only one visible stage slot (see [3.6](#sec3-6)). It can sit next to Sofonisba in the same patch without any problem.
 
 **Amilcare** *(`SofonisbaTriggerExpander.hpp/.cpp`)*<br>
 Optional 42HP expander with additional trigger and gate inputs and outputs: Clear, Presets, Scale/Key, Start/End of Cycle, Run Gates, Advance, Address Memory, Stage Modifier CV including VOLT_EXT/TIME_EXT channel selection, and SEXT.
@@ -151,10 +151,10 @@ Two further storage structures, independent of the modifier bit array, complemen
 ### 3.1 Panel Layout
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The panel is 146HP wide (previously 120HP, then 126HP for the new output column, then wider again through the slider/button relayout) and divided into several vertical columns, from left to right:
+The panel is 158HP wide (previously 120HP, then 126HP for the new output column, 146HP after the slider/button relayout, 155HP for the stage legend and 158HP for the control columns widened to 20mm with the SVG panels) and divided into several vertical columns, from left to right:
 
 ```
-[External CV A–D] [Section-A Controls] [Section-A Jacks] [Section-A Outputs] [Stage Array (16×)] [Section-B Outputs] [Section-B Jacks] [Section-B Controls] [Preset Column]
+[External CV A–D] [Section-A Controls] [Section-A Jacks] [Section-A Outputs] [Stage Legend] [Stage Array (16×)] [Section-B Outputs] [Section-B Jacks] [Section-B Controls] [Preset Column]
 ```
 
 *[See [Figure 1](#fig1) for a schematic overview of this column structure · [[#Figure 1 – Sofonisba Panel Column Layout (Schematic Overview)|Obsidian]]]*
@@ -163,11 +163,12 @@ The panel is 146HP wide (previously 120HP, then 126HP for the new output column,
 - **Section A/B controls column**: tempo knob/attenuverter, BEATS_FACTOR trimmer, Run button, Mode/Pendulum button, stage address controls.
 - **Section A/B jacks column** (12–121mm): Start/Stop, tempo CV, live BPM display, BEATS_FACTOR CV, P1OUT/P2OUT, APOUT, stage address CV, stage address channel select CV.
 - **Section A/B output column** (12mm wide, 12–56mm; the frame was extended in the "Time/Reference output separation" session): VOUT (voltage output), Reference (`TOUT_A/B`, ramp), and Time (`TIMESTATIC_A/B`, new, static CV). This narrow column sits between the jacks column and the stage array, mirrored for A and B. It was moved out of the jacks column to make room there for the enlarged BPM display.
+- **Stage legend** (left of stage 1): names the controls of the stage columns once for all 16, with both button names per row.
 - **Stage array** (center, 16 identically built columns): the actual programming of the 16 stages.
 - **Preset column** (far right): Load/Save, Scale/Key, 12 preset slots.
-- Above the stage array, centered: **Global Clear**, **Reset Values**, and **Auto-Fill**.
+- In the header, to the right of the centered module name: **Global Clear**, **Reset Values**, and **Auto-Fill**.
 
-For visual structure, each column is surrounded by a thin frame (`StageFrame` widget); functionally related jack groups are additionally set apart by thin horizontal divider lines (`HDivider`).
+Since the rework for the VCV Library, the background, column frames, dark output plates, divider lines, the stage legend and all labels come from the SVG panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`). The Python script `make_panel_sofonisba.py` (or `make_panel_lucia.py`) generates it from the same positions as the widget; the part shared by all panels (colours, font sizes, text as paths) is in `panel_common.py`. The former NanoVG widgets `StageFrame`, `HDivider` and `PanelLabel` are gone. Anyone who moves a position in the widget has to update the script and regenerate the SVG. The controls of the control column sit 2.5mm and the jacks of the jacks column 1.5mm towards the unlabelled side, so that component and label form a centred group within the frame.
 
 <a id="sec3-2"></a>
 
@@ -281,7 +282,7 @@ Section A and B are built identically, just mirrored:
 ### 3.6 Lucia – Compact Version
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is about 40HP wide (derived from the column spacings in the widget) instead of 146HP. Both versions can sit in the same patch at the same time.
+**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is 53HP wide (computed from the column spacings in the widget; `make_panel_lucia.py` computes the same) instead of 158HP. Both versions can sit in the same patch at the same time.
 
 **Panel layout**<br>
 From left to right: External CV column (EXT A–D), Section A controls, Section A jacks, Section A outputs (with STAGE selection), the single stage slot, Section B outputs, Section B jacks, Section B controls, and the preset column. All elements except the stage slot correspond to the full version.
@@ -824,7 +825,7 @@ Extended: in addition to the existing Full/Half/Limited checklist, now also a br
 New: thin `Trimpot` wrapper only for `STAGE_CURVE_PARAM` (previously a bare `Trimpot` without its own widget class), hooks into Rack's standard context menu and adds the Curve broadcast entry.
 
 **`Marf248Widget::Marf248Widget(module)`**<br>
-Builds the complete 146HP panel: frames, column geometry (including the VOUT/Reference/Time output column per section with the output frame extended to 12–56mm), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
+Builds the complete 158HP panel: loads the SVG panel `res/Sofonisba.svg` (background, frames, legend, labels) and places, following the column geometry (including the VOUT/Reference/Time output column per section), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
 
 ---
 
@@ -916,19 +917,19 @@ Analogous for `MOD_LAST`.
 **`EOS_A_OUTPUT` / `EOS_B_OUTPUT`** *(new, "End of Stage")*<br>
 Fires a 1ms trigger on every stage entry of the respective section – triggered at the same places as APOUT (`advanceStage()` and `jumpToStage()`). The complete behavior (simultaneity with APOUT, independence from `MOD_MUTE`) is described in [4.7](#sec4-7). Sits in row 3 (A) or row 4 (B), column G – directly next to Start/End of Cycle or the stage address Continuous/Freeze gate.
 
-### Panel Layout (42HP, 7 columns at 27mm pitch, 14mm row grid)
+### Panel Layout (42HP, 7 columns at 27mm pitch, 7 rows)
 
-Since the panel labeling session (pure code/NanoVG labels instead of SVG artwork, see [1.](#sec1)), the panel has gained a 5th column and a more generous row grid: The larger, more legible type (9pt instead of the initially too small 6pt) needed more space, which I took as an occasion to regroup some jacks more sensibly at the same time. The Ratcheting session added the 6th column (`colF`), because the 5-column version was already fully occupied at that point and no room was left for the three new ratchet inputs. The "End of Stage Output" session added the 7th column (`colG`) for the same reason: The 36HP panel (7 rows × 6 columns) was already completely occupied. The panel thus has 7 columns (`colA`=16mm … `colG`=178mm) and 7 rows (`y`=20mm to 104mm in 14mm steps):
+Since the panel labeling session (NanoVG labels in code at the time; since the rework for the VCV Library, frames, output plates and labels come from the SVG panel `res/Amilcare.svg`, generated with `make_panel_amilcare.py`), the panel has gained a 5th column and a more generous row grid: The larger, more legible type (9pt instead of the initially too small 6pt) needed more space, which I took as an occasion to regroup some jacks more sensibly at the same time. The Ratcheting session added the 6th column (`colF`), because the 5-column version was already fully occupied at that point and no room was left for the three new ratchet inputs. The "End of Stage Output" session added the 7th column (`colG`) for the same reason: The 36HP panel (7 rows × 6 columns) was already completely occupied. The panel thus has 7 columns at 27mm pitch, symmetric around the panel centre (`colA`=25.68mm … `colG`=187.68mm), and 7 rows (`y`=20, 35, 51.5, 68, 83, 98 and 113mm; output rows 3 and 4 are 16.5mm apart so that the section band of the dark output plates fits above the jacks):
 
 - **Row 1** (y=20): Clear (A) / Reset Values (B) / Preset Load, poly (C) / Run Gate A (D) / Run Gate B (E) / Stage Address CV (F). Run Gate has sat here since this session instead of in a row of its own, because it thematically fits the other global housekeeping controls.
-- **Row 2** (y=34): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage Range channel select CV (E) / Stage Address Int/Ext gate (F).
-- **Row 3** (y=48): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage Quantized Glide gate (E) / Stage Address Continuous gate (F) / **EOS A (G, new)**.
-- **Row 4** (y=62): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage External channel select CV (E) / Stage Address Freeze gate (F) / **EOS B (G, new)**. Recall A/B has sat here since the panel labeling session instead of in a row of its own.
-- **Row 5** (y=76): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet Phase Offset (F).
-- **Row 6** (y=90): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
-- **Row 7** (y=104): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time External channel select CV (E) / Ratchet Count (F).
+- **Row 2** (y=35): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage Range channel select CV (E) / Stage Address Int/Ext gate (F).
+- **Row 3** (y=51.5): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage Quantized Glide gate (E) / Stage Address Continuous gate (F) / **EOS A (G, new)**.
+- **Row 4** (y=68): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage External channel select CV (E) / Stage Address Freeze gate (F) / **EOS B (G, new)**. Recall A/B has sat here since the panel labeling session instead of in a row of its own.
+- **Row 5** (y=83): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet Phase Offset (F).
+- **Row 6** (y=98): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
+- **Row 7** (y=113): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time External channel select CV (E) / Ratchet Count (F).
 
-The two channel select CV inputs (`STAGE_VOLTEXT_CH_POLY_INPUT` in row 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in row 7) have occupied, since the panel labeling session, the only two column E spots in the 30HP panel that had been empty until then. The three ratchet inputs occupy column F, newly created in the Ratcheting session, in rows 5–7. The four stage address poly overrides (CV/Int-Ext/Continuous from an earlier session not recorded here previously, plus the Freeze gate) fill column F in rows 1–4 – column F is thus occupied in all 7 rows. The new column G is so far only occupied in rows 3/4 (EOS A/B); rows 1/2/5–7 currently still leave column G free. Color coding by function: System (gray) / Musical (violet) / Section A (blue) / Section B (orange) / Stage modifier (turquoise), consistently across all rows. Still open: the visual collision check of the labels directly in Rack – the positioning was checked numerically but not yet confirmed on screen.
+The two channel select CV inputs (`STAGE_VOLTEXT_CH_POLY_INPUT` in row 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in row 7) have occupied, since the panel labeling session, the only two column E spots in the 30HP panel that had been empty until then. The three ratchet inputs occupy column F, newly created in the Ratcheting session, in rows 5–7. The four stage address poly overrides (CV/Int-Ext/Continuous from an earlier session not recorded here previously, plus the Freeze gate) fill column F in rows 1–4 – column F is thus occupied in all 7 rows. The new column G is so far only occupied in rows 3/4 (EOS A/B); rows 1/2/5–7 currently still leave column G free. Colours and labels follow the scheme shared by all panels (`panel_common.py`); the outputs in rows 3 and 4 sit on dark plates. The labels have been checked in Rack since the SVG panels.
 
 ### Important Implementation Note: Continuous Instead of One-Time Edge Detection
 
@@ -985,9 +986,9 @@ Channel i is high (10V) as soon as Section A/B is currently addressing stage i �
 
 Right-click on the panel: "Retrigger gap on stage re-entry (~5ms)" (checkbox, `regateGapEnabled`, persisted via JSON).
 
-### Panel Layout (Addendum, Ratcheting Session)
+### Panel Layout
 
-The Warp Blend row (`WARP_CV_INPUT` left, `WARP_CV_ATTEN_PARAM` right) as well as `WARP_GLOBAL_PARAM` below it (right column) were inserted below the existing Time/Curve rows instead of as a third column – with only 12HP there was no horizontal room for it, but there was the vertical buffer already noted by the original author. `GATE_A_OUTPUT`/`GATE_B_OUTPUT` thereby move down two rows (28mm). Checked numerically (the label of the last row ends just before the lower mounting screws), but, as always in the sandbox without the Rack SDK, not visually confirmed on screen.
+Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in two columns TIME and CURVE, symmetric around the panel centre (±15mm): at the top the CV input, below it the attenuverter and finally the offset (TIME) or the global curve bias (CURVE, deliberately a larger knob). Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter in the middle and the global blend under CURVE. At the bottom, GATE A and GATE B sit side by side on dark output fields. The LINK light sits below the module name. The layout has been checked in Rack.
 
 ---
 
@@ -1284,6 +1285,8 @@ This is usually `~/.Rack2/plugins-linux-x64/`. Remove any old version of the plu
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
 The following figures are schematic panel diagrams (not a photorealistic Rack export), generated from the same coordinate constants that are also found in the `ModuleWidget` constructors – positions and colors therefore correspond to the actual panel. The coloring follows the panel's five-part color scheme: System (gray), Musical (violet), Section A (blue), Section B (orange), Stage modifier (turquoise) – see [1.](#sec1). The files are available as SVG (vector graphics, losslessly scalable) in the `docs/figures/` folder next to this file.
+
+Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 158HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
 
 <a id="fig1"></a>
 

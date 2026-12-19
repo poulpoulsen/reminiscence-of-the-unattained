@@ -63,10 +63,10 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
 Das Plugin besteht aus zwölf VCV-Rack-Modulen. Vier davon gehören zur Sofonisba-Familie und werden in dieser Datei beschrieben; die acht übrigen (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) haben eine eigene Dokumentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
-Das Hauptmodul (146HP) enthält zwei unabhängige AFG-Sections (A/B), die sich 16 gemeinsame Stages teilen, sowie die gesamte DSP-Kernlogik.
+Das Hauptmodul (158HP) enthält zwei unabhängige AFG-Sections (A/B), die sich 16 gemeinsame Stages teilen, sowie die gesamte DSP-Kernlogik.
 
 **Lucia** *(`Sofonisba.cpp`, `modelMarf248Compact`)*<br>
-Die kompakte Variante (etwa 40HP) nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, besitzt aber ein eigenes Panel mit nur einem sichtbaren Stage-Slot (siehe [3.6](#sec3-6)). Sie kann problemlos neben Sofonisba im selben Patch liegen.
+Die kompakte Variante (53HP) nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, besitzt aber ein eigenes Panel mit nur einem sichtbaren Stage-Slot (siehe [3.6](#sec3-6)). Sie kann problemlos neben Sofonisba im selben Patch liegen.
 
 **Amilcare** *(`SofonisbaTriggerExpander.hpp/.cpp`)*<br>
 Optionaler 42HP-Expander mit zusätzlichen Trigger- und Gate-Ein- und -Ausgängen: Clear, Presets, Scale/Key, Start/End-of-Cycle, Run-Gates, Advance, Adress-Speicher, Stage-Modifier-CV inklusive VOLT_EXT/TIME_EXT-Kanalwahl und SEXT.
@@ -151,10 +151,10 @@ Zwei weitere, vom Modifier-Bit-Array unabhängige Speicherstrukturen ergänzen d
 ### 3.1 Panel-Layout
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-Das Panel ist 146HP breit (vorher 120HP, dann 126HP für die neue Ausgangsspalte, dann durch das Slider-/Button-Relayout nochmals breiter geworden) und in mehrere senkrechte Spalten gegliedert, von links nach rechts:
+Das Panel ist 158HP breit (vorher 120HP, dann 126HP für die neue Ausgangsspalte, 146HP nach dem Slider-/Button-Relayout, 155HP für die Stage-Legende und 158HP für die auf 20mm verbreiterten Bedienspalten der SVG-Panels) und in mehrere senkrechte Spalten gegliedert, von links nach rechts:
 
 ```
-[External CV A–D] [Section-A-Controls] [Section-A-Jacks] [Section-A-Ausgänge] [Stage-Array (16×)] [Section-B-Ausgänge] [Section-B-Jacks] [Section-B-Controls] [Preset-Spalte]
+[External CV A–D] [Section-A-Controls] [Section-A-Jacks] [Section-A-Ausgänge] [Stage-Legende] [Stage-Array (16×)] [Section-B-Ausgänge] [Section-B-Jacks] [Section-B-Controls] [Preset-Spalte]
 ```
 
 *[Siehe [Abbildung 1](#fig1) für eine schematische Übersicht dieser Spaltenstruktur · [[#Abbildung 1 – Sofonisba Panel-Spaltenlayout (schematische Übersicht)|Obsidian]]]*
@@ -163,11 +163,12 @@ Das Panel ist 146HP breit (vorher 120HP, dann 126HP für die neue Ausgangsspalte
 - **Section-A/B-Controls-Spalte**: Tempo-Knob/Attenuverter, BEATS_FACTOR-Trimmer, Run-Taster, Mode-/Pendulum-Taster, Stage-Address-Bedienelemente.
 - **Section-A/B-Jacks-Spalte** (12–121mm): Start/Stop, Tempo-CV, Live-BPM-Anzeige, BEATS_FACTOR-CV, P1OUT/P2OUT, APOUT, Stage-Address-CV, Stage-Address-Kanalwahl-CV.
 - **Section-A/B-Ausgangsspalte** (12mm breit, 12–56mm; der Rahmen wurde in der Session „Time/Reference-Output-Trennung" erweitert): VOUT (Voltage-Ausgang), Reference (`TOUT_A/B`, Rampe) und Time (`TIMESTATIC_A/B`, neu, statische CV). Diese schmale Spalte liegt zwischen Jacks-Spalte und Stage-Array, spiegelbildlich für A und B. Sie wurde aus der Jacks-Spalte ausgelagert, um dort Platz für die vergrößerte BPM-Anzeige zu schaffen.
+- **Stage-Legende** (links von Stage 1): benennt die Bedienelemente der Stage-Spalten einmal für alle 16, je Reihe mit beiden Tasternamen.
 - **Stage-Array** (Mitte, 16 gleich aufgebaute Spalten): die eigentliche Programmierung der 16 Stages.
 - **Preset-Spalte** (ganz rechts): Load/Save, Scale/Key, 12 Preset-Slots.
-- Über dem Stage-Array mittig: **Global Clear**, **Reset Values** und **Auto-Fill**.
+- In der Kopfzeile rechts neben dem zentrierten Modulnamen: **Global Clear**, **Reset Values** und **Auto-Fill**.
 
-Zur optischen Gliederung ist jede Spalte von einem dünnen Rahmen (`StageFrame`-Widget) umgeben; funktional zusammengehörige Buchsengruppen werden zusätzlich durch dünne horizontale Trennlinien (`HDivider`) abgesetzt.
+Hintergrund, Spaltenrahmen, dunkle Ausgangsplatten, Trennlinien, die Stage-Legende und alle Beschriftungen kommen seit der Überarbeitung für die VCV Library aus dem SVG-Panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`). Das Python-Skript `make_panel_sofonisba.py` (bzw. `make_panel_lucia.py`) erzeugt es aus denselben Positionen, die im Widget stehen; der gemeinsame Teil aller Panels (Farben, Schriftgrößen, Text als Pfade) liegt in `panel_common.py`. Die früheren NanoVG-Widgets `StageFrame`, `HDivider` und `PanelLabel` sind dadurch entfallen. Wer im Widget eine Position verschiebt, muss das Skript mitziehen und das SVG neu erzeugen. Die Bauteile der Bedienspalte sitzen 2,5mm, die Buchsen der Jacks-Spalte 1,5mm zur unbeschrifteten Seite versetzt, damit Bauteil und Beschriftung als Gruppe mittig im Rahmen stehen.
 
 <a id="sec3-2"></a>
 
@@ -281,7 +282,7 @@ Section A und B sind identisch aufgebaut, nur spiegelbildlich:
 ### 3.6 Lucia – Kompaktversion
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-**Lucia** ist die kompakte Variante von Sofonisba, benannt nach der Anguissola-Schwester, die als begabteste Malerin der Familie gilt. Sie nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, hat aber ein eigenes Panel (`Marf248CompactWidget`, zweites Model `modelMarf248Compact`, Slug `Marf248Compact`) mit nur einem sichtbaren Stage-Slot statt 16 parallelen Stage-Spalten. Sie ist etwa 40HP breit (abgeleitet aus den Spaltenabständen im Widget) statt 146HP. Beide Versionen können gleichzeitig im selben Patch liegen.
+**Lucia** ist die kompakte Variante von Sofonisba, benannt nach der Anguissola-Schwester, die als begabteste Malerin der Familie gilt. Sie nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, hat aber ein eigenes Panel (`Marf248CompactWidget`, zweites Model `modelMarf248Compact`, Slug `Marf248Compact`) mit nur einem sichtbaren Stage-Slot statt 16 parallelen Stage-Spalten. Sie ist 53HP breit (aus den Spaltenabständen im Widget berechnet, `make_panel_lucia.py` rechnet identisch) statt 158HP. Beide Versionen können gleichzeitig im selben Patch liegen.
 
 **Panel-Aufbau**<br>
 Von links nach rechts: External-CV-Spalte (EXT A–D), Section-A-Controls, Section-A-Jacks, Section-A-Ausgänge (mit STAGE-Auswahl), der eine Stage-Slot, Section-B-Ausgänge, Section-B-Jacks, Section-B-Controls und die Preset-Spalte. Alle Elemente außer dem Stage-Slot entsprechen der Vollversion.
@@ -824,7 +825,7 @@ Erweitert: zusätzlich zur bestehenden Full/Half/Limited-Checkliste jetzt auch e
 Neu: dünner `Trimpot`-Wrapper nur für `STAGE_CURVE_PARAM` (bisher ein nackter `Trimpot` ohne eigene Widget-Klasse), hängt sich an Racks Standard-Kontextmenü und ergänzt den Curve-Broadcast-Eintrag.
 
 **`Marf248Widget::Marf248Widget(module)`**<br>
-Baut das komplette 146HP-Panel auf: Rahmen, Spalten-Geometrie (inklusive der VOUT/Reference/Time-Ausgangsspalte pro Section mit dem auf 12–56mm erweiterten Ausgangsrahmen), alle Regler, Taster, Buchsen und Lichter für External-CV, beide Sections und die 16 Stage-Spalten sowie die Preset-Spalte (siehe [3.1](#sec3-1)).
+Baut das komplette 158HP-Panel auf: lädt das SVG-Panel `res/Sofonisba.svg` (Hintergrund, Rahmen, Legende, Beschriftung) und setzt nach der Spalten-Geometrie (inklusive der VOUT/Reference/Time-Ausgangsspalte pro Section) alle Regler, Taster, Buchsen und Lichter für External-CV, beide Sections und die 16 Stage-Spalten sowie die Preset-Spalte (siehe [3.1](#sec3-1)).
 
 ---
 
@@ -916,19 +917,19 @@ Analog für `MOD_LAST`.
 **`EOS_A_OUTPUT` / `EOS_B_OUTPUT`** *(neu, „End of Stage")*<br>
 Feuert einen 1ms-Trigger bei jedem Stage-Eintritt der jeweiligen Section – ausgelöst an denselben Stellen wie APOUT (`advanceStage()` und `jumpToStage()`). Das vollständige Verhalten (Gleichzeitigkeit mit APOUT, Unabhängigkeit von `MOD_MUTE`) steht in [4.7](#sec4-7). Sitzt in Reihe 3 (A) bzw. Reihe 4 (B), Spalte G – direkt neben Start-/End-of-Cycle bzw. dem Stage-Address-Continuous/Freeze-Gate.
 
-### Panel-Layout (42HP, 7 Spalten à 27mm Abstand, 14mm-Zeilenraster)
+### Panel-Layout (42HP, 7 Spalten à 27mm Abstand, 7 Reihen)
 
-Seit der Panel-Beschriftungs-Session (reine Code-/NanoVG-Labels statt SVG-Artwork, siehe [1.](#sec1)) hat das Panel eine 5. Spalte und ein großzügigeres Zeilenraster bekommen: Die größere, besser lesbare Schrift (9pt statt der anfänglich zu kleinen 6pt) brauchte mehr Platz, was ich zum Anlass nahm, gleichzeitig einige Buchsen sinnvoller zusammenzugruppieren. Die Ratcheting-Session ergänzte die 6. Spalte (`colF`), weil die 5-Spalten-Version zu diesem Zeitpunkt bereits voll belegt war und für die drei neuen Ratchet-Eingänge kein Platz mehr übrig blieb. Die Session „End of Stage Output" ergänzte aus demselben Grund die 7. Spalte (`colG`): Das 36HP-Panel (7 Reihen × 6 Spalten) war bereits vollständig belegt. Das Panel hat damit 7 Spalten (`colA`=16mm … `colG`=178mm) und 7 Reihen (`y`=20mm bis 104mm in 14mm-Schritten):
+Seit der Panel-Beschriftungs-Session (damals NanoVG-Labels im Code; seit der Überarbeitung für die VCV Library kommen Rahmen, Ausgangsplatten und Beschriftung aus dem SVG-Panel `res/Amilcare.svg`, erzeugt mit `make_panel_amilcare.py`) hat das Panel eine 5. Spalte und ein großzügigeres Zeilenraster bekommen: Die größere, besser lesbare Schrift (9pt statt der anfänglich zu kleinen 6pt) brauchte mehr Platz, was ich zum Anlass nahm, gleichzeitig einige Buchsen sinnvoller zusammenzugruppieren. Die Ratcheting-Session ergänzte die 6. Spalte (`colF`), weil die 5-Spalten-Version zu diesem Zeitpunkt bereits voll belegt war und für die drei neuen Ratchet-Eingänge kein Platz mehr übrig blieb. Die Session „End of Stage Output" ergänzte aus demselben Grund die 7. Spalte (`colG`): Das 36HP-Panel (7 Reihen × 6 Spalten) war bereits vollständig belegt. Das Panel hat damit 7 Spalten im 27mm-Abstand, symmetrisch um die Panelmitte (`colA`=25,68mm … `colG`=187,68mm), und 7 Reihen (`y`=20, 35, 51,5, 68, 83, 98 und 113mm; die Ausgangsreihen 3 und 4 haben 16,5mm Abstand, damit über den Buchsen das Section-Band der dunklen Ausgangsplatten Platz hat):
 
 - **Reihe 1** (y=20): Clear (A) / Reset Values (B) / Preset Load, Poly (C) / Run Gate A (D) / Run Gate B (E) / Stage-Address-CV (F). Run Gate sitzt seit dieser Session hier statt in einer eigenen Reihe, weil es thematisch zu den übrigen globalen Housekeeping-Controls passt.
-- **Reihe 2** (y=34): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage-Range-Kanalwahl-CV (E) / Stage-Address Int/Ext-Gate (F).
-- **Reihe 3** (y=48): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage-Quantized-Glide-Gate (E) / Stage-Address-Continuous-Gate (F) / **EOS A (G, neu)**.
-- **Reihe 4** (y=62): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage-External-Kanalwahl-CV (E) / Stage-Address-Freeze-Gate (F) / **EOS B (G, neu)**. Recall A/B sitzt seit der Panel-Beschriftungs-Session hier statt in einer eigenen Reihe.
-- **Reihe 5** (y=76): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet-Phasen-Offset (F).
-- **Reihe 6** (y=90): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
-- **Reihe 7** (y=104): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time-External-Kanalwahl-CV (E) / Ratchet Count (F).
+- **Reihe 2** (y=35): Scale Major (A) / Scale Minor (B) / Scale Chromatic (C) / Key CV (D) / Stage-Range-Kanalwahl-CV (E) / Stage-Address Int/Ext-Gate (F).
+- **Reihe 3** (y=51,5): Start of Cycle A (A) / End of Cycle A (B) / Start of Cycle B (C) / End of Cycle B (D) / Stage-Quantized-Glide-Gate (E) / Stage-Address-Continuous-Gate (F) / **EOS A (G, neu)**.
+- **Reihe 4** (y=68): Strobe A/SEXT (A) / Strobe B/SEXT (B) / Address Memory Recall A (C) / Address Memory Recall B (D) / Voltage-External-Kanalwahl-CV (E) / Stage-Address-Freeze-Gate (F) / **EOS B (G, neu)**. Recall A/B sitzt seit der Panel-Beschriftungs-Session hier statt in einer eigenen Reihe.
+- **Reihe 5** (y=83): Advance A (A) / Advance B (B) / Stage Skip (C) / Stage First (D) / Stage Last (E) / Ratchet-Phasen-Offset (F).
+- **Reihe 6** (y=98): Stage Stop (A) / Stage Sustain (B) / Stage Enable (C) / Stage Pulse1 (D) / Stage Pulse2 (E) / Ratchet Enable (F).
+- **Reihe 7** (y=113): Stage Slope (A) / Stage Mute (B) / Address Memory Store A (C) / Address Memory Store B (D) / Time-External-Kanalwahl-CV (E) / Ratchet Count (F).
 
-Die beiden Kanalwahl-CV-Eingänge (`STAGE_VOLTEXT_CH_POLY_INPUT` in Reihe 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in Reihe 7) belegen seit der Panel-Beschriftungs-Session die einzigen beiden bis dahin leeren Spalte-E-Plätze im 30HP-Panel. Die drei Ratchet-Eingänge belegen die in der Ratcheting-Session neu geschaffene Spalte F in den Reihen 5–7. Die vier Stage-Address-Poly-Overrides (CV/Int-Ext/Continuous aus einer früheren, hier zuvor nicht erfassten Session plus dem Freeze-Gate) füllen Spalte F in den Reihen 1–4 – damit ist Spalte F in allen 7 Reihen belegt. Die neue Spalte G ist bislang nur in Reihe 3/4 belegt (EOS A/B); die Reihen 1/2/5–7 lassen Spalte G aktuell noch frei. Farbcodierung nach Funktion: System (grau) / Musical (violett) / Section A (blau) / Section B (orange) / Stage-Modifier (türkis), durchgängig über alle Reihen. Noch offen: die visuelle Kollisionsprüfung der Labels direkt in Rack – die Positionierung wurde numerisch geprüft, aber noch nicht am Bildschirm bestätigt.
+Die beiden Kanalwahl-CV-Eingänge (`STAGE_VOLTEXT_CH_POLY_INPUT` in Reihe 4, `STAGE_TIMEEXT_CH_POLY_INPUT` in Reihe 7) belegen seit der Panel-Beschriftungs-Session die einzigen beiden bis dahin leeren Spalte-E-Plätze im 30HP-Panel. Die drei Ratchet-Eingänge belegen die in der Ratcheting-Session neu geschaffene Spalte F in den Reihen 5–7. Die vier Stage-Address-Poly-Overrides (CV/Int-Ext/Continuous aus einer früheren, hier zuvor nicht erfassten Session plus dem Freeze-Gate) füllen Spalte F in den Reihen 1–4 – damit ist Spalte F in allen 7 Reihen belegt. Die neue Spalte G ist bislang nur in Reihe 3/4 belegt (EOS A/B); die Reihen 1/2/5–7 lassen Spalte G aktuell noch frei. Farben und Beschriftung folgen dem gemeinsamen Schema aller Panels (`panel_common.py`); die Ausgänge der Reihen 3 und 4 liegen auf dunklen Platten. Die Beschriftung ist seit den SVG-Panels im Rack geprüft.
 
 ### Wichtiger Implementierungshinweis: kontinuierliche statt einmalige Flankenerkennung
 
@@ -941,7 +942,7 @@ Ein früherer Bug: `triggerStagePulses()` wertete die P1/P2/First/Last-Bits nur 
 ## 7. Bianca – CV-Expander
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-12HP-Expander (ursprünglich 6HP, für die Slew-Curve-CV-Spalte erweitert; die Höhe blieb auch in der Ratcheting-Session bei 12HP – die neue Warp-Blend-Zeile wurde vertikal ergänzt statt durch eine weitere Spalte, siehe unten). Ebenfalls ein reiner Jack-Träger ohne eigene DSP-Logik.
+12HP-Expander (ursprünglich 6HP, für die Slew-Curve-CV-Spalte erweitert; die Breite blieb auch in der Ratcheting-Session bei 12HP – die neue Warp-Blend-Zeile wurde vertikal ergänzt statt durch eine weitere Spalte, siehe unten). Ebenfalls ein reiner Jack-Träger ohne eigene DSP-Logik.
 
 *[Siehe [Abbildung 4](#fig4) für das vollständige Panel mit allen beschrifteten Buchsen und Reglern · [[#Abbildung 4 – Bianca Panel (12HP)|Obsidian]]]*
 
@@ -985,9 +986,9 @@ Kanal i ist high (10V), sobald Section A/B aktuell Stage i adressiert – unabh�
 
 Rechtsklick auf das Panel: „Retrigger-Lücke bei Stage-Wiedereintritt (~5ms)" (Checkbox, `regateGapEnabled`, persistiert per JSON).
 
-### Panel-Layout (Nachtrag Ratcheting-Session)
+### Panel-Layout
 
-Die Warp-Blend-Zeile (`WARP_CV_INPUT` links, `WARP_CV_ATTEN_PARAM` rechts) sowie darunter `WARP_GLOBAL_PARAM` (rechte Spalte) wurden unterhalb der bestehenden Time-/Curve-Reihen eingefügt statt als dritte Spalte – bei nur 12HP gab es dafür keinen horizontalen Platz, sehr wohl aber den vom ursprünglichen Autor bereits vermerkten vertikalen Puffer. `GATE_A_OUTPUT`/`GATE_B_OUTPUT` rücken dadurch zwei Zeilen (28mm) nach unten. Numerisch geprüft (das Label der letzten Zeile endet knapp vor den unteren Befestigungsschrauben), aber wie immer in der Sandbox ohne Rack-SDK nicht visuell am Bildschirm bestätigt.
+Seit der Überarbeitung für die VCV Library kommen Rahmen, Ausgangsfelder und Beschriftung aus dem SVG-Panel `res/Bianca.svg` (erzeugt mit `make_panel_bianca.py`). Die Elemente stehen in zwei Spalten TIME und CURVE, symmetrisch um die Panelmitte (±15mm): oben je CV-Eingang, darunter Attenuverter und schließlich Offset (TIME) bzw. globaler Curve-Bias (CURVE, bewusst größerer Knopf). Darunter folgt die Zeile RATCHET WARP mit dem CV-Eingang unter TIME, dem Attenuverter in der Mitte und dem globalen Blend unter CURVE. Ganz unten liegen GATE A und GATE B nebeneinander auf dunklen Ausgangsfeldern. Das LINK-Licht sitzt unter dem Modulnamen. Das Layout ist im Rack geprüft.
 
 ---
 
@@ -1284,6 +1285,8 @@ In der Regel ist das `~/.Rack2/plugins-linux-x64/`. Eine alte Version des Plugin
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
 Die folgenden Abbildungen sind schematische Panel-Diagramme (kein fotorealistischer Rack-Export), erzeugt aus denselben Koordinatenkonstanten, die auch in den `ModuleWidget`-Konstruktoren stehen – Positionen und Farben entsprechen also dem tatsächlichen Panel. Die Farbgebung folgt dem fünfteiligen Farbschema des Panels: System (grau), Musical (violett), Section A (blau), Section B (orange), Stage-Modifier (türkis) – siehe [1.](#sec1). Die Dateien liegen als SVG (Vektorgrafik, verlustfrei skalierbar) im Ordner `docs/figures/` neben dieser Datei.
+
+Hinweis: Die Abbildungen stammen aus der Zeit vor den SVG-Panels. Spaltenaufbau und Bedienelemente stimmen weiterhin; Breiten (Sofonisba jetzt 158HP), einzelne Positionen (Amilcare-Raster, Bianca) und Farben haben sich seither geändert. Maßgeblich ist die Panelgrafik in `res/*.svg`.
 
 <a id="fig1"></a>
 
