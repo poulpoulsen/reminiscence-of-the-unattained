@@ -70,7 +70,10 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   broadcast is undone in one step (Ctrl+Z).
 - Expanders: the host now finds expanders through a chain of up to three
   modules per side (Amilcare, Bianca, Ritornello in any order).
-
+- Sofonisba/Lucia: in the limited ranges L0–L8 the voltage sliders show
+  semitones around the window centre (default), semitones above the window
+  bottom, note names or volts; selectable in the context menu, with matching
+  tooltip and right-click entry.
 ### Fixed
 - Broadcast changes are handed to the audio thread instead of being written
   from the GUI thread.
