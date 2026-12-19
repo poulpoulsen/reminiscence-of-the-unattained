@@ -9,4 +9,12 @@ void init(Plugin* p) {
 	p->addModel(modelMarf248Compact);
 	p->addModel(modelMarf248TriggerExpander);
 	p->addModel(modelMarf248CvExpander);
+	p->addModel(modelEuropa);
+	p->addModel(modelMinerva);
+	p->addModel(modelElena);
+	p->addModel(modelAnnaMaria);
+	p->addModel(modelMarf248LoopExpander);
+	p->addModel(modelAsdrubale);
+	p->addModel(modelPartita);
+	p->addModel(modelCampi);
 }
