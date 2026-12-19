@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## 2.1.0 – 2026-11
+## 2.1.0 – 2026-12
 
 Patch compatibility: the parameters, inputs and outputs of Sofonisba, Lucia,
 Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as before.
@@ -58,6 +58,13 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   selectable in the context menu (constant, +3 dB or +6 dB per doubled Q).
 
 ### Changed
+- All twelve modules have redesigned panels: SVG graphics with a common
+  layout, colour scheme and typeface, framed sections, dark output plates and
+  complete labelling of controls and jacks (generated from the widget
+  positions, labels converted to paths).
+- Sofonisba (now 158 HP) and Lucia (now 53 HP) are wider than before, so that
+  the labels of the control and jack columns stay readable. In existing
+  patches they may overlap their right-hand neighbour.
 - Sofonisba/Lucia: the broadcast context menu on the nine modifier buttons now
   offers separate "Set … on all stages" and "Clear … on all stages" entries; each
   broadcast is undone in one step (Ctrl+Z).
@@ -71,8 +78,11 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   a `dynamic_cast` per sample.
 
 ### Documentation
-- Separate documentation (German and English) for every module in `doc/`.
+- Documentation (German and English) for every module in `doc/`; the
+  expanders are described in the document of their host module (Amilcare and
+  Bianca with Sofonisba, Campi with Partita).
 
 ## 2.0.0 – 2026-11
 
-First release in the VCV Library: Sofonisba, Lucia, Amilcare, Bianca.
+Initial version (submitted to the VCV Library, not published): Sofonisba,
+Lucia, Amilcare, Bianca.
