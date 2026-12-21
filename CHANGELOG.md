@@ -1,7 +1,18 @@
 # Changelog
 
 All notable changes to the plugin "reminiscence of the unattained".
+## 2.2.0 - 2026-12
 
+### Changed
+- Sofonisba/Lucia: a sloped Sustain, Enable or Stop stage now glides to its
+  target during the hold and waits there (previously the output stayed at the
+  start value until the hold ended). TOUT (Reference) is unchanged.
+- Slope after Strobe also glides on a stopped section ("String Patch").
+
+### Added
+- Voltage slider shows a patched VOLT EXT CH CV (Amilcare): blue fill up to
+  the CV level, tooltip "Ext A (CV)" … "Ext D (CV)" / "Int (CV)".
+  
 ## 2.1.0 – 2026-12
 
 Patch compatibility: the parameters, inputs and outputs of Sofonisba, Lucia,
@@ -70,7 +81,10 @@ Amilcare and Bianca are unchanged. Patches saved with 2.0.0 load and play as bef
   broadcast is undone in one step (Ctrl+Z).
 - Expanders: the host now finds expanders through a chain of up to three
   modules per side (Amilcare, Bianca, Ritornello in any order).
-
+- Sofonisba/Lucia: in the limited ranges L0–L8 the voltage sliders show
+  semitones around the window centre (default), semitones above the window
+  bottom, note names or volts; selectable in the context menu, with matching
+  tooltip and right-click entry.
 ### Fixed
 - Broadcast changes are handed to the audio thread instead of being written
   from the GUI thread.
