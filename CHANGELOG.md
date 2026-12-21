@@ -1,7 +1,18 @@
 # Changelog
 
 All notable changes to the plugin "reminiscence of the unattained".
+## 2.2.0 - 2026-12
 
+### Changed
+- Sofonisba/Lucia: a sloped Sustain, Enable or Stop stage now glides to its
+  target during the hold and waits there (previously the output stayed at the
+  start value until the hold ended). TOUT (Reference) is unchanged.
+- Slope after Strobe also glides on a stopped section ("String Patch").
+
+### Added
+- Voltage slider shows a patched VOLT EXT CH CV (Amilcare): blue fill up to
+  the CV level, tooltip "Ext A (CV)" … "Ext D (CV)" / "Int (CV)".
+  
 ## 2.1.0 – 2026-12
 
 Patch compatibility: the parameters, inputs and outputs of Sofonisba, Lucia,
