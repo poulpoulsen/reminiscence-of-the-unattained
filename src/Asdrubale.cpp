@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "FreqShiftCore.hpp"
+#include "AsdrubaleLayout.hpp"
 #include <history.hpp>
 
 // ---------------------------------------------------------------------
@@ -666,7 +667,9 @@ struct AsdrubaleWidget : ModuleWidget {
 
 		// Panel-SVG (20 HP) setzt auch box.size; Rahmen der Panelkante zeichnet SvgPanel selbst.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Asdrubale.svg")));
-		const float W_MM = 101.6f; // 20 HP
+		// Alle Positionen (mm) kommen aus AsdrubaleLayout.hpp, das make_panel_asdrubale.py
+		// zusammen mit dem Panel schreibt - Aenderungen nur dort vornehmen.
+		namespace L = AsdrubaleLayout;
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -676,39 +679,34 @@ struct AsdrubaleWidget : ModuleWidget {
 		// Kanalwahl (gemeinsam fuer beide Sektionen) links und rechts neben
 		// Name, Pluginname und Untertitel (Muster Elena) statt in eigener Reihe
 		// darunter wie bei Minerva: spart ca. 6 mm Hoehe fuer die beiden Sektionen.
-		const float selX = 17.f, actX = W_MM - 17.f, selY = 11.f;
 		AsdrubaleSelectKnob* sel = new AsdrubaleSelectKnob;
 		sel->module = module;
-		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
+		sel->box.pos = mm2px(Vec(L::SEL_X, L::SEL_Y)) - sel->box.size / 2.f;
 		addChild(sel);
 		AsdrubaleActivateButton* act = new AsdrubaleActivateButton;
 		act->module = module;
-		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
+		act->box.pos = mm2px(Vec(L::ACT_X, L::SEL_Y)) - act->box.size / 2.f;
 		addChild(act);
 
 		// Vertikales Raster beider Sektionen (relativ zur Rahmenoberkante f),
 		// Rahmen, Titel und Beschriftungen im SVG:
-		//   f + 12     Reglerreihe
-		//   f + 28     Buchsenreihe Frequenzschieber, f + 29 Balanced Modulator
-		//   f + 44     Ausgaenge Frequenzschieber (dunkle Platte f + 39 .. 52,5)
-		const float KNOB_Y = 12.f;
+		//   f + KNOB_DY                  Reglerreihe
+		//   f + FS_JACK_DY / BM_JACK_DY  Buchsenreihe
+		//   f + FS_OUT_DY                Ausgaenge Frequenzschieber (dunkle Platte)
 
-		// ---------------- Frequenzschieber: Rahmen y 25..79,5 ----------------
+		// ---------------- Frequenzschieber ----------------
 		{
-			const float f = 25.f;
+			const float f = L::FS_TOP;
 
 			// Reglerreihe: vier Spalten, jede Buchse steht unter ihrem Regler
-			const float ky = f + KNOB_Y;
-			const float colX[4] = {14.f, 38.f, 62.f, 86.f};
+			const float ky = f + L::KNOB_DY;
 			// Spalte 4 (2026-12-05): GATE und REF nebeneinander, der Schalter
 			// REF SOURCE mittig darueber (statt REF direkt unter dem Schalter).
-			const float GATE_X = 78.f, REF_X = 91.f;
-			const float REF_SRC_X = 0.5f * (GATE_X + REF_X);
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_CTRL_ATT, Vec(colX[0], ky));
-			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_FS_FREQ, Vec(colX[1], ky));
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_FM, Vec(colX[2], ky));
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_CTRL_ATT, Vec(L::FS_KNOB_X[0], ky));
+			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_FS_FREQ, Vec(L::FS_KNOB_X[1], ky));
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_FS_FM, Vec(L::FS_KNOB_X[2], ky));
 			for (int c = 0; c < NUM_CH; c++) {
-				AsdrubaleToggle* t = createParamCentered<AsdrubaleToggle>(mm2px(Vec(REF_SRC_X, ky)), module, paramIndex(PT_FS_REF_SRC, c));
+				AsdrubaleToggle* t = createParamCentered<AsdrubaleToggle>(mm2px(Vec(L::REF_SRC_X, ky)), module, paramIndex(PT_FS_REF_SRC, c));
 				t->baseParamId = paramIndex(PT_FS_REF_SRC, 0);
 				ctl[PT_FS_REF_SRC][c] = t;
 				addParam(t);
@@ -717,41 +715,37 @@ struct AsdrubaleWidget : ModuleWidget {
 			// Eingaenge, Reihenfolge nach Zugehoerigkeit:
 			// CTRL unter CTRL, SIG unter REFERENCE, MOD unter FM,
 			// GATE und REF unter REF SOURCE (GATE links, REF rechts).
-			const float iy = f + 28.f;
-			const float ix[5] = {colX[0], colX[1], colX[2], GATE_X, REF_X};
+			const float iy = f + L::FS_JACK_DY;
 			const int iid[5] = {Asdrubale::FS_CTRL_INPUT, Asdrubale::FS_SIG_INPUT, Asdrubale::FS_MOD_INPUT,
 			                    Asdrubale::FS_REF_GATE_INPUT, Asdrubale::FS_REF_INPUT};
 			for (int j = 0; j < 5; j++)
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(ix[j], iy)), module, iid[j]));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::FS_JACK_X[j], iy)), module, iid[j]));
 
 			// Ausgaenge DIFF, SUM, REF OUT (dunkle Platte im SVG)
-			const float oy = f + 44.f;
-			const float ox[3] = {20.f, 44.f, 82.f};
+			const float oy = f + L::FS_OUT_DY;
 			const int oid[3] = {Asdrubale::DIFF_OUTPUT, Asdrubale::SUM_OUTPUT, Asdrubale::REF_OUTPUT};
 			for (int j = 0; j < 3; j++)
-				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(ox[j], oy)), module, oid[j]));
+				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::FS_OUT_X[j], oy)), module, oid[j]));
 		}
 
-		// ---------------- Balanced Modulator: Rahmen y 82..121,5 ----------------
+		// ---------------- Balanced Modulator ----------------
 		{
-			const float f = 82.f;
+			const float f = L::BM_TOP;
 
 			// MODULATION steht ueber seiner CTRL-Buchse
-			const float ky = f + KNOB_Y;
-			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_BM_CTRL_ATT, Vec(16.f, ky));
-			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_BM_AMOUNT, Vec(62.f, ky));
+			const float ky = f + L::KNOB_DY;
+			addKnobSet<AsdrubaleKnob<RoundSmallBlackKnob>>(PT_BM_CTRL_ATT, Vec(L::BM_KNOB_X[0], ky));
+			addKnobSet<AsdrubaleKnob<RoundBlackKnob>>(PT_BM_AMOUNT, Vec(L::BM_KNOB_X[1], ky));
 
-			const float jy = f + 29.f;
-			const float ix[3] = {16.f, 32.f, 48.f};
+			const float jy = f + L::BM_JACK_DY;
 			const int iid[3] = {Asdrubale::BM_CTRL_INPUT, Asdrubale::BM_SIG_INPUT, Asdrubale::BM_REF_INPUT};
 			for (int j = 0; j < 3; j++)
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(ix[j], jy)), module, iid[j]));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::BM_JACK_X[j], jy)), module, iid[j]));
 
 			// Ausgaenge RING, VAR (dunkle Platte im SVG)
-			const float ox[2] = {68.f, 86.f};
 			const int oid[2] = {Asdrubale::RING_OUTPUT, Asdrubale::VAR_OUTPUT};
 			for (int j = 0; j < 2; j++)
-				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(ox[j], jy)), module, oid[j]));
+				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::BM_OUT_X[j], jy)), module, oid[j]));
 		}
 	}
 
