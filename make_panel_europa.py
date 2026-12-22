@@ -15,8 +15,9 @@ selbst noch einmal darueber (sonst wuerde das Feld die SVG-Schrift
 verdecken) - Text und Position muessen deshalb hier und in
 EuropaOnIndicator uebereinstimmen.
 
-Alle Positionen stehen identisch in EuropaWidget (Europa.cpp). Aendert sich
-dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/EuropaLayout.hpp, und EuropaWidget (Europa.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Beschriftungen sind MITTIG an ihrer y-Position verankert (wie bisher
@@ -30,10 +31,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL, FS_TINY, FS_BRAND,
-                          PLUGIN_NAME, HP_MM, PANEL_H, Panel, Preview, run, panel_width)
+                          PLUGIN_NAME, HP_MM, PANEL_H, Layout, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in EuropaWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an EuropaWidget)
 # ---------------------------------------------------------------------------
 HP = 23
 W = panel_width(HP)                    # 116,84 mm
@@ -58,6 +59,9 @@ SW_X = (51.5, 72.5, 87.0)              # MODE, RETRIG D, LOOP
 SIDE_DX = 4.5                          # Stellungsbeschriftung links ausgerichtet
 POS_DY = 4.0                           # zweistufige Schalter
 LOOP_DY = 4.5                          # dreistufiger LOOP-Schalter
+ON_DX = 3.8                            # gruene ON-Felder: linke Kante neben dem Schalter
+ON_W = (9.0, 4.0, 6.0)                 # Breite bei MODE, RETRIG D, LOOP
+ON_H = 3.2
 
 # Stages
 STAGE_X = (13.3, 38.3, 63.3, 88.3)
@@ -82,6 +86,7 @@ JACK_NAMES = ("T1/GATE", "TRIG", "TIME CV", "LEVEL CV", "HOLD CV", "VCA IN",
 N_INPUT_COLS = 6
 GEN_NUM_X = 7.6
 LED_X = 5.0
+LED_RUN_DY, LED_SEL_DY = -2.4, 2.2     # Status- / Auswahl-LED zur Buchsenreihe
 
 # Rechter Streifen (PHASOR oben, OR unten)
 OR_PLATE_W = 10.0
@@ -91,9 +96,24 @@ OR_STRIP_X = W - 2.3 - OR_STRIP_W     # 101,54
 OR_X = OR_STRIP_X + OR_STRIP_W / 2.0   # 108,04
 OR_BLOCK_TOP = (85.4, 105.4)
 OR_NAMES = ("OR 1+2", "OR 3+4")
+OR_JACK_DY, OR_QUAD_DY = 9.5, 17.0     # Buchse / QUAD-Taster unter OR_BLOCK_TOP
 PH_TOP, PH_BOT = 10.5, 82.6
 PH_LABELS = ((13.6, "PHASOR", "ink"), (28.6, "OUT", "ink"),
              (42.4, "NUM", "stage"), (55.4, "DEN", "stage"), (68.4, "OFFSET", "stage"))
+
+
+PH_SW_Y, PH_OUT_Y = 21.0, 35.0         # Schalter PHASOR, Taster OUT
+PH_TRIM_Y = (48.0, 61.0, 74.0)         # Trimmer NUM, DEN, OFFSET
+PEND_DX, PEND_Y = 4.2, 52.0            # gelbe LED (Ratio-Wechsel steht an)
+SCREW_MARGIN = 1.0                     # Schrauben 1 mm vom Seitenrand
+
+# Werte, die der C++-Code braucht -> src/EuropaLayout.hpp
+LAYOUT = Layout("src/EuropaLayout.hpp", "EuropaLayout",
+                "RIGHT STAGE_X LEVEL_Y TIME_Y RANGE_Y CURVE_Y HEADER_Y GEN_X ACT_X "
+                "SW_X POS_DY LOOP_DY ON_DX ON_W ON_H JACK_X JACK_Y LED_X LED_RUN_DY "
+                "LED_SEL_DY OR_X OR_BLOCK_TOP OR_JACK_DY OR_QUAD_DY PH_SW_Y PH_OUT_Y "
+                "PH_TRIM_Y PEND_DX PEND_Y SCREW_MARGIN",
+                globals())
 
 
 def build(te):
@@ -160,8 +180,8 @@ def build(te):
 
 def preview_layer():
     v = Preview()
-    # Schrauben wie in EuropaWidget: 1 mm vom Rand
-    for sx in (1.0, W - 1.0 - HP_MM):
+    # Schrauben wie in EuropaWidget
+    for sx in (SCREW_MARGIN, W - SCREW_MARGIN - HP_MM):
         for sy in (0.0, PANEL_H - HP_MM):
             v.circ(sx + HP_MM / 2, sy + HP_MM / 2, 4.6, "#bdbdbd")
     v.knob(GEN_X, HEADER_Y, d=14.0)
@@ -170,8 +190,8 @@ def preview_layer():
         v.rect(x - 1.7, HEADER_Y - 3.6, 3.4, 7.2, "#9a9a9a", r=0.4)
     v.rect(SW_X[2] - 1.7, HEADER_Y - 4.8, 3.4, 9.6, "#9a9a9a", r=0.4)
     # ON-Felder wie bei MODE = SUSTAIN, LOOP = FREE (Lage pruefen)
-    v.rect(SW_X[0] + 3.8, HEADER_Y - POS_DY - 1.6, 9.0, 3.2, "#5adc6e88", r=0.3)
-    v.rect(SW_X[2] + 3.8, HEADER_Y - LOOP_DY - 1.6, 6.0, 3.2, "#5adc6e88", r=0.3)
+    v.rect(SW_X[0] + ON_DX, HEADER_Y - POS_DY - ON_H / 2, ON_W[0], ON_H, "#5adc6e88", r=0.3)
+    v.rect(SW_X[2] + ON_DX, HEADER_Y - LOOP_DY - ON_H / 2, ON_W[2], ON_H, "#5adc6e88", r=0.3)
     for x in STAGE_X:
         v.trim(x, LEVEL_Y)
         v.knob(x, TIME_Y, d=8.0)
@@ -180,18 +200,18 @@ def preview_layer():
     for y in JACK_Y:
         for x in JACK_X:
             v.jack(x, y)
-        v.light(LED_X, y - 2.4)
-        v.light(LED_X, y + 2.2, "#2866ff")
-    v.rect(OR_X - 1.7, 21.0 - 3.6, 3.4, 7.2, "#9a9a9a", r=0.4)
-    v.rect(OR_X - 3, 35.0 - 3, 6, 6, "#28282c", r=0.8)
-    for y in (48.0, 61.0, 74.0):
+        v.light(LED_X, y + LED_RUN_DY)
+        v.light(LED_X, y + LED_SEL_DY, "#2866ff")
+    v.rect(OR_X - 1.7, PH_SW_Y - 3.6, 3.4, 7.2, "#9a9a9a", r=0.4)
+    v.rect(OR_X - 3, PH_OUT_Y - 3, 6, 6, "#28282c", r=0.8)
+    for y in PH_TRIM_Y:
         v.trim(OR_X, y)
-    v.light(OR_X + 4.2, 52.0, "#e6c228")
+    v.light(OR_X + PEND_DX, PEND_Y, "#e6c228")
     for t in OR_BLOCK_TOP:
-        v.jack(OR_X, t + 9.5)
-        v.rect(OR_X - 3, t + 14.0, 6, 6, "#28282c", r=0.8)
+        v.jack(OR_X, t + OR_JACK_DY)
+        v.rect(OR_X - 3, t + OR_QUAD_DY - 3, 6, 6, "#28282c", r=0.8)
     return v.layer()
 
 
 if __name__ == "__main__":
-    run("Europa", "res/Europa.svg", build, preview_layer)
+    run("Europa", "res/Europa.svg", build, preview_layer, LAYOUT)
