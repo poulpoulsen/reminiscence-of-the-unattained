@@ -5333,6 +5333,54 @@ struct ScacchiStageArea : Widget {
 	}
 };
 
+// Klickflaeche ueber einer Stage-Nummer (die Ziffer selbst steht im SVG).
+// Linksklick zeigt diese Stage in Lucias Slot, wie Auswahl-Knopf plus
+// ACTIVATE. Reine GUI-Navigation, daher wie dort kein Undo-Eintrag.
+// Rechtsklick und Klicks mit Umschalt/Strg gehen weiter ans Modul (Menue,
+// Auswahl). Liegt in stageArea: clearStages() entfernt sie beim Abdocken,
+// ohne Lucia ist sie fuer die Maus nicht vorhanden.
+struct ScacchiStageNumber : Widget {
+	Marf248* module = nullptr;
+	int stage = 0;
+	bool hovered = false;
+
+	void onHover(const HoverEvent& e) override {
+		if (module) {
+			e.consume(this);
+		}
+	}
+	void onEnter(const EnterEvent& e) override {
+		hovered = true;
+	}
+	void onLeave(const LeaveEvent& e) override {
+		hovered = false;
+	}
+
+	void onButton(const ButtonEvent& e) override {
+		if (!module || e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT
+		    || (e.mods & RACK_MOD_MASK) != 0) {
+			return;
+		}
+		module->pendingStage = stage;
+		module->displayedStage = stage;
+		e.consume(this);
+	}
+
+	// Unter der Maus umrandet, damit man sieht, dass die Nummer klickbar ist.
+	void draw(const DrawArgs& args) override {
+		if (!hovered) {
+			return;
+		}
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.5f);
+		nvgFillColor(args.vg, nvgRGBA(15, 110, 100, 40));
+		nvgFill(args.vg);
+		nvgStrokeColor(args.vg, nvgRGB(15, 110, 100));
+		nvgStrokeWidth(args.vg, 1.f);
+		nvgStroke(args.vg);
+	}
+};
+
 struct ScacchiWidget : ModuleWidget, LuciaFollower {
 	// Spaltenmasse wie Sofonisba bis 2.2.0 und Lucias Stage-Slot. Muss zu
 	// HP/X_START/X_STEP in make_panel_scacchi.py passen.
@@ -5503,6 +5551,14 @@ private:
 		addControl<StageSlider>(Vec(sliderX, 98.f), m, Marf248::STAGE_TIME_PARAM + i);
 		addLight<MediumLight<GreenLight>>(Vec(sliderX - 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_A + i);
 		addLight<MediumLight<RedLight>>(Vec(sliderX + 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_B + i);
+
+		// Klickflaeche der Stage-Nummer (Ziffer im SVG bei x + 6, y = 14,6)
+		ScacchiStageNumber* number = new ScacchiStageNumber;
+		number->box.size = mm2px(Vec(9.f, 3.8f));
+		number->box.pos = mm2px(Vec(x + 6.f, 14.6f)).minus(number->box.size.div(2));
+		number->module = m;
+		number->stage = i;
+		stageArea->addChild(number);
 
 		const float c0 = x + 2.f;
 		const float c1 = x + 10.f;
