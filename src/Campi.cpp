@@ -1,4 +1,5 @@
 #include "Campi.hpp"
+#include "CampiLayout.hpp"
 #include <history.hpp>
 
 // Panel von Campi (Expander fuer Partita, Logik siehe Campi.hpp).
@@ -57,9 +58,9 @@ struct CampiWidget : ModuleWidget {
 		// 16 HP: links (8 HP) Folger wie bisher, rechts (8 HP) Bandbreite.
 		// Panel-SVG setzt auch box.size; Rahmen der Panelkante zeichnet SvgPanel selbst.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Campi.svg")));
-		const float FULL_MM = 81.28f; // 16 HP
-		const float W_MM = 40.64f;    // linke Haelfte (bisheriges 8-HP-Panel)
-		const float CX = W_MM / 2.f;
+		// Alle Positionen (mm) kommen aus CampiLayout.hpp, das make_panel_campi.py
+		// zusammen mit dem Panel schreibt - Aenderungen nur dort vornehmen.
+		namespace L = CampiLayout;
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -67,35 +68,29 @@ struct CampiWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// LINK-Licht mittig unter dem Namen (wie Bianca), Beschriftung im SVG
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(FULL_MM / 2.f - 4.f, 15.f)), module, Campi::LINK_LIGHT));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(L::LINK_LIGHT_X, L::LINK_Y)), module, Campi::LINK_LIGHT));
 
 		// Zwei Spalten: links die ODD-Baender, rechts die EVEN-Baender
 		// (Schachbrett wie bei Partita). Zeilen in Bandreihenfolge:
 		// A B / C D / E F / G H / I J.
-		const float colOdd = CX - 9.f, colEven = CX + 9.f;
 
 		// Regler: ATTACK links, RELEASE rechts
-		const float knobY = 27.f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(colOdd, knobY)), module, Campi::ATTACK_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(colEven, knobY)), module, Campi::RELEASE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_ODD, L::KNOB_Y)), module, Campi::ATTACK_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_EVEN, L::KNOB_Y)), module, Campi::RELEASE_PARAM));
 
-		// Folger-Ausgaenge, 5 Zeilen im 14,5-mm-Raster (Platte im SVG)
-		const float outY0 = 52.5f, stepY = 14.5f;
+		// Folger-Ausgaenge, 5 Zeilen (Platte im SVG)
 		for (int b = 0; b < partita::NUM_BANDS; b++) {
-			float x = partita::isOdd(b) ? colOdd : colEven;
-			float y = outY0 + (b / 2) * stepY;
+			float x = partita::isOdd(b) ? L::COL_ODD : L::COL_EVEN;
+			float y = L::OUT_Y0 + (b / 2) * L::OUT_STEP;
 			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Campi::ENV_OUTPUT + b));
 		}
 
 		// Bandbreite B-I: rechte Haelfte, eine Zeile je Band (Bandname im SVG,
-		// Q-Regler, Q-CV), Zeilen im 11,5-mm-Raster.
-		const float bx0 = W_MM + 0.5f, bw = FULL_MM - 2.5f - bx0;
-		const float knobX = bx0 + 19.f, cvX = bx0 + bw - 8.f;
-		const float rowY0 = 33.5f, rowStep = 11.5f;
+		// Q-Regler, Q-CV).
 		for (int i = 0; i < Campi::NUM_BW; i++) {
-			float y = rowY0 + i * rowStep;
-			addParam(createParamCentered<CampiBwKnob>(mm2px(Vec(knobX, y)), module, Campi::BW_PARAM + i));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cvX, y)), module, Campi::BW_CV_INPUT + i));
+			float y = L::ROW_Y0 + i * L::ROW_STEP;
+			addParam(createParamCentered<CampiBwKnob>(mm2px(Vec(L::KNOB_X, y)), module, Campi::BW_PARAM + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::CV_X, y)), module, Campi::BW_CV_INPUT + i));
 		}
 	}
 
