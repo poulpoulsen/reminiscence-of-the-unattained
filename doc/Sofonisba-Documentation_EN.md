@@ -63,7 +63,7 @@ Status: All features described in this documentation were tested and confirmed l
 The plugin consists of twelve VCV Rack modules. Four of them belong to the Sofonisba family and are described in this file; the eight others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
-The main module (158HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
+The main module (136HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
 
 **Lucia** *(`Sofonisba.cpp`, `modelMarf248Compact`)*<br>
 The compact variant (53HP) uses the same `struct Marf248` and thus the same DSP engine, but has its own panel with only one visible stage slot (see [3.6](#sec3-6)). It can sit next to Sofonisba in the same patch without any problem.
@@ -151,7 +151,7 @@ Two further storage structures, independent of the modifier bit array, complemen
 ### 3.1 Panel Layout
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The panel is 158HP wide (previously 120HP, then 126HP for the new output column, 146HP after the slider/button relayout, 155HP for the stage legend and 158HP for the control columns widened to 20mm with the SVG panels) and divided into several vertical columns, from left to right:
+The panel is 136HP wide (previously 120HP, then 126HP for the new output column, 146HP after the slider/button relayout, 155HP for the stage legend and 158HP for the control columns widened to 20mm with the SVG panels; 136HP is the upper limit so that Rack can still render the panel at 400% zoom, see [11.](#sec11)) and divided into several vertical columns, from left to right:
 
 ```
 [External CV A–D] [Section-A Controls] [Section-A Jacks] [Section-A Outputs] [Stage Legend] [Stage Array (16×)] [Section-B Outputs] [Section-B Jacks] [Section-B Controls] [Preset Column]
@@ -836,7 +836,7 @@ Extended: in addition to the existing Full/Half/Limited checklist, now also a br
 New: thin `Trimpot` wrapper only for `STAGE_CURVE_PARAM` (previously a bare `Trimpot` without its own widget class), hooks into Rack's standard context menu and adds the Curve broadcast entry.
 
 **`Marf248Widget::Marf248Widget(module)`**<br>
-Builds the complete 158HP panel: loads the SVG panel `res/Sofonisba.svg` (background, frames, legend, labels) and places, following the column geometry (including the VOUT/Reference/Time output column per section), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
+Builds the complete 136HP panel: loads the SVG panel `res/Sofonisba.svg` (background, frames, legend, labels) and places, following the column geometry (including the VOUT/Reference/Time output column per section), all controls, buttons, jacks, and lights for External CV, both sections, and the 16 stage columns, as well as the preset column (see [3.1](#sec3-1)).
 
 ---
 
@@ -1251,6 +1251,7 @@ Without Slope nothing changes, and in free running, Advance, and Continuous oper
 - **Partita: bandwidth on Campi**: Q of bandpasses B–I as a factor on the original calibration (knob ¼×–8×, centre = original; CV bipolar, 1 V = factor 2, per channel; overall ⅛×–16×, no self-oscillation). One knob per band, global; Campi widened to 16 HP for it. Peak +3 dB per doubled Q by default, constant or +6 dB in the context menu. Implemented as a trapezoidal SVF, identical to the previous biquad at the original Q. Details: `Partita-Documentation_EN.md`, sections 6.4 and 11.
 - **Slider display in the limited ranges** (see [4.15](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]): In L0–L8 I had to convert every slider value into pitches, because the voltage steps do not match the octaves – especially when I turn a window such as 2–4V into a bipolar −1…+1V externally. The grip now shows semitones, note names or volts there (context menu, module-wide, JSON only, no param). The default is semitones around the window center (−12 … +12), because I usually think in intervals around a root and an external offset puts the center exactly at 0V; "above range bottom (0 … 24)" remains available. Full and Half keep the 0–10 scale. I also tried out a per-stage bipolar output (subtracting 3V, selectable in the range knob's context menu) and dropped it: too confusing for live playing, because bipolar and unipolar stages would then differ by 3V.
 - **VOLT EXT CH CV visible on the slider** (see [3.2](#sec3-2)): With the channel select CV patched on Amilcare, the panel did not show which source a stage was actually using – the slider stayed at its position. A blue fill up to the CV level (blue = channel/state selection according to the colour scheme) and the tooltip with "(CV)" make this visible. The grip itself does not move along, because that would require writing param values from the engine.
+- **Sofonisba limited to 136 HP** (2026-12-22): At 158 HP, Rack could no longer render the panel at 400% zoom (reported to me; log: framebuffer 37922 px wide "could not be created"). There Rack needs 16 times the panel width in pixels, and the usual texture limit is 32768 px; 136 HP (2040 px) gives 32640 px and is therefore the upper limit. Only empty space was removed: stage spacing 36 → 30mm, stage frame 32 → 28mm, legend 40 → 32mm, right margin. Controls and lettering keep their size. In old patches, expanders and modules to the right of Sofonisba must be moved up against it again, because Rack detects expanders by direct adjacency.
 
 ---
 
@@ -1309,7 +1310,7 @@ This is usually `~/.Rack2/plugins-linux-x64/`. Remove any old version of the plu
 
 The following figures are schematic panel diagrams (not a photorealistic Rack export), generated from the same coordinate constants that are also found in the `ModuleWidget` constructors – positions and colors therefore correspond to the actual panel. The coloring follows the panel's five-part color scheme: System (gray), Musical (violet), Section A (blue), Section B (orange), Stage modifier (turquoise) – see [1.](#sec1). The files are available as SVG (vector graphics, losslessly scalable) in the `docs/figures/` folder next to this file.
 
-Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 158HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
+Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 136HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
 
 <a id="fig1"></a>
 
@@ -1325,7 +1326,7 @@ Referenced from [3.1](#sec3-1) · [[#3.1 Panel Layout|Obsidian]]. Shows the colu
 *[[#Figure 2 – Sofonisba Stage Column Detail|Obsidian]]*
 
 ![Sofonisba Stage Column Detail](figures/Sofonisba_StageColumnDetail.svg)<br>
-Referenced from [3.2](#sec3-2) · [[#3.2 Controls per Stage|Obsidian]]. One representative stage column (all 16 are identical, `xStep=36mm` spacing), with Voltage/Time sliders, the two stage LEDs, all 8 button rows (2 columns each, `buttonRowsY`/`buttonColOffsets` in `Sofonisba.cpp`) including the new Quantized Glide button next to Slope, as well as the Shape/Curve/Time Range/Range block.
+Referenced from [3.2](#sec3-2) · [[#3.2 Controls per Stage|Obsidian]]. One representative stage column (all 16 are identical, `xStep=30mm` spacing), with Voltage/Time sliders, the two stage LEDs, all 8 button rows (2 columns each, `buttonRowsY`/`buttonColOffsets` in `Sofonisba.cpp`) including the new Quantized Glide button next to Slope, as well as the Shape/Curve/Time Range/Range block.
 
 <a id="fig3"></a>
 

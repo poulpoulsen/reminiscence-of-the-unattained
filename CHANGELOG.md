@@ -1,6 +1,15 @@
 # Changelog
 
 All notable changes to the plugin "reminiscence of the unattained".
+## 2.2.1 - 2026-12
+
+### Fixed
+- Sofonisba is now 136 HP wide (previously 158 HP), so that Rack can render it
+  at 400% zoom. Controls and labels keep their size; only empty space was
+  removed. Parameters, inputs and outputs are unchanged. In existing patches,
+  expanders and modules to the right of Sofonisba must be moved up against
+  it again.
+
 ## 2.2.0 - 2026-12
 
 ### Changed
