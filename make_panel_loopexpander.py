@@ -9,9 +9,10 @@ Beschriftungen. Buchsen, LINK-Licht und die beiden Ziffernanzeigen zeichnet
 weiterhin der C++-Code darueber.
 
 Gleicher Stil wie alle Panels: Farben, Schriftgroessen, Text als Pfade und
-der Ablauf kommen aus panel_common.py (gleicher Ordner). Alle Positionen
-stehen identisch in Marf248LoopExpanderWidget (SofonisbaLoopExpander.cpp).
-Aendert sich dort eine Position, muss sie hier mitgezogen werden.
+der Ablauf kommen aus panel_common.py (gleicher Ordner).
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/RitornelloLayout.hpp, und Marf248LoopExpanderWidget (SofonisbaLoopExpander.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 
 Text wird direkt beim Erzeugen in Pfade umgewandelt (fontTools), die Datei
 ist damit sofort Rack-tauglich. Mit --keep-text bleibt echter Text stehen
@@ -24,10 +25,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL, FS_CTRL,
-                          FS_BRAND, LABEL_DY, PLUGIN_NAME, Panel, Preview, run)
+                          FS_BRAND, LABEL_DY, PLUGIN_NAME, Layout, Panel, Preview, run)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in Marf248LoopExpanderWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an Marf248LoopExpanderWidget)
 # ---------------------------------------------------------------------------
 HP = 12
 W = HP * 5.08          # 60,96 mm
@@ -61,6 +62,12 @@ CFG_TOP, CFG_BOTTOM = 84.0, 120.5
 Y_CFG_HEAD = 88.0
 Y_BEGIN_END = 95.0
 Y_COUNT = 110.0
+
+# Werte, die der C++-Code braucht -> src/RitornelloLayout.hpp
+LAYOUT = Layout("src/RitornelloLayout.hpp", "RitornelloLayout",
+                "CX COL_A COL_B LINK_LIGHT_X Y_LINK DISP_W DISP_H Y_DISP Y_REST "
+                "Y_EXIT Y_DONE Y_BEGIN_END Y_COUNT",
+                globals())
 
 
 # ---------------------------------------------------------------------------
@@ -116,4 +123,4 @@ def preview_layer():
 
 
 if __name__ == "__main__":
-    run("Ritornello", "res/SofonisbaLoopExpander.svg", build, preview_layer)
+    run("Ritornello", "res/SofonisbaLoopExpander.svg", build, preview_layer, LAYOUT)

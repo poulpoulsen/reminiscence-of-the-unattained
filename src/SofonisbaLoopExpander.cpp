@@ -1,4 +1,5 @@
 #include "SofonisbaLoopExpander.hpp"
+#include "RitornelloLayout.hpp"
 
 // Panel-Hintergrund: res/SofonisbaLoopExpander.svg, erzeugt mit
 // make_panel_loopexpander.py (Rahmen, Platten, alle Beschriftungen). Hier
@@ -100,33 +101,20 @@ struct Marf248LoopExpanderWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Geometrie (mm), identisch in make_panel_loopexpander.py:
-		// zwei Spalten im 27-mm-Pitch wie Amilcare, symmetrisch um die
-		// Panelmitte (cx +- 13,5 mm).
-		const float HP = 12.f;
-		const float cx = HP * 5.08f / 2.f;
-		const float colA = cx - 13.5f;
-		const float colB = cx + 13.5f;
-
-		const float yLink = 12.f;          // Y_LINK
-		const float linkLightX = cx - 3.5f; // LINK_LIGHT_X
-		const float yDisp = 28.f;          // Y_DISP
-		const float dispW = 19.f;          // DISP_W
-		const float dispH = 10.f;          // DISP_H
-		const float yRest = 44.f;          // Y_REST
-		const float yExit = 57.f;          // Y_EXIT
-		const float yDone = 70.f;          // Y_DONE
-		const float yBeginEnd = 95.f;      // Y_BEGIN_END
-		const float yCount = 110.f;        // Y_COUNT
+		// Alle Positionen (mm) kommen aus RitornelloLayout.hpp, das
+		// make_panel_loopexpander.py zusammen mit dem Panel schreibt -
+		// Aenderungen nur dort vornehmen. Zwei Spalten im 27-mm-Pitch wie
+		// Amilcare, symmetrisch um die Panelmitte.
+		namespace L = RitornelloLayout;
 
 		// LINK-Licht unter dem Modulnamen (Wort "LINK" steht im SVG rechts daneben).
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(linkLightX, yLink)), module, Marf248LoopExpander::LINK_LIGHT));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(L::LINK_LIGHT_X, L::Y_LINK)), module, Marf248LoopExpander::LINK_LIGHT));
 
 		// Ziffernanzeige je Section im hellen Section-Feld.
 		for (int s = 0; s < 2; s++) {
 			LoopRestDisplay* disp = new LoopRestDisplay;
-			disp->box.size = mm2px(Vec(dispW, dispH));
-			disp->box.pos = mm2px(Vec(s == 0 ? colA : colB, yDisp)).minus(disp->box.size.div(2));
+			disp->box.size = mm2px(Vec(L::DISP_W, L::DISP_H));
+			disp->box.pos = mm2px(Vec(s == 0 ? L::COL_A : L::COL_B, L::Y_DISP)).minus(disp->box.size.div(2));
 			disp->module = module;
 			disp->section = s;
 			addChild(disp);
@@ -134,18 +122,18 @@ struct Marf248LoopExpanderWidget : ModuleWidget {
 
 		// Dunkle Ausgangsplatte je Section: Rest-CV, Austrittsimpuls,
 		// Gesamtschleife fertig.
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colA, yRest)), module, Marf248LoopExpander::LOOP_REST_A_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colB, yRest)), module, Marf248LoopExpander::LOOP_REST_B_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colA, yExit)), module, Marf248LoopExpander::LOOP_EXIT_A_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colB, yExit)), module, Marf248LoopExpander::LOOP_EXIT_B_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colA, yDone)), module, Marf248LoopExpander::LOOP_DONE_A_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(colB, yDone)), module, Marf248LoopExpander::LOOP_DONE_B_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_A, L::Y_REST)), module, Marf248LoopExpander::LOOP_REST_A_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_B, L::Y_REST)), module, Marf248LoopExpander::LOOP_REST_B_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_A, L::Y_EXIT)), module, Marf248LoopExpander::LOOP_EXIT_A_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_B, L::Y_EXIT)), module, Marf248LoopExpander::LOOP_EXIT_B_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_A, L::Y_DONE)), module, Marf248LoopExpander::LOOP_DONE_A_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_B, L::Y_DONE)), module, Marf248LoopExpander::LOOP_DONE_B_OUTPUT));
 
 		// Konfigurationsfeld (gilt fuer beide Sections): Begin/End als Paar,
 		// Count mittig darunter.
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colA, yBeginEnd)), module, Marf248LoopExpander::LOOP_BEGIN_POLY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colB, yBeginEnd)), module, Marf248LoopExpander::LOOP_END_POLY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, yCount)), module, Marf248LoopExpander::LOOP_COUNT_POLY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_A, L::Y_BEGIN_END)), module, Marf248LoopExpander::LOOP_BEGIN_POLY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_B, L::Y_BEGIN_END)), module, Marf248LoopExpander::LOOP_END_POLY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::CX, L::Y_COUNT)), module, Marf248LoopExpander::LOOP_COUNT_POLY_INPUT));
 	}
 };
 
