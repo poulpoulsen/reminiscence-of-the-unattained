@@ -537,7 +537,9 @@ def check_svg(path):
 # ---------------------------------------------------------------------------
 class Layout:
     """Beschreibt den Header, den run() neben dem Panel schreibt.
-    names: Namen der Konstanten im Modulskript (Zahl oder Tupel), values: globals()."""
+    names: Namen der Konstanten im Modulskript, values: globals().
+    Zahl -> float, Tupel/Liste -> float[], dict {1: .., 2: ..} -> float[] mit
+    denselben Indizes wie im Skript (Luecken und Index 0 sind 0)."""
 
     def __init__(self, path, namespace, names, values):
         self.path = path
@@ -555,6 +557,8 @@ class Layout:
                "// Alle Werte in mm.",
                "#pragma once", "", f"namespace {self.namespace} {{", ""]
         for name, v in self.items:
+            if isinstance(v, dict):
+                v = [v.get(i, 0.0) for i in range(max(v) + 1)]
             if isinstance(v, (tuple, list)):
                 out.append(f"static constexpr float {name}[{len(v)}] = {{{', '.join(self._num(x) for x in v)}}};")
             else:
