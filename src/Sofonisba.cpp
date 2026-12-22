@@ -4823,7 +4823,7 @@ struct StageSelectKnob : OpaqueWidget {
 		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
-			nvgFontSize(args.vg, 15.f);
+			nvgFontSize(args.vg, 21.f); // 15 -> 21: Stage-Nummer besser lesbar
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			nvgFillColor(args.vg, textColor);
 			std::string label = string::f("%d", pending + 1);
@@ -5231,14 +5231,12 @@ struct Marf248CompactWidget : ModuleWidget {
 
 
 // ---------------------------------------------------------------------
-// Scacchi: zeigt Lucias Stages in der Rack-Reihe direkt ueber oder unter
-// Lucia. Reine Fernbedienung: Das Modul hat keine eigenen Parameter,
-// Buchsen oder DSP. Die Regler auf dem Panel sind mit LUCIAS Modul und
-// Param-IDs verbunden. Undo, Tooltips, MIDI-Zuordnung und "Apply to all
-// stages" laufen damit ueber Lucia, und es gibt nichts abzugleichen.
-//
-// PROTOTYP (Schritt 1 des Konzepts): eine Stage, im Code gezeichnetes
-// Panel. Schritt 2 erhoeht SCACCHI_STAGES auf 16 und bringt das SVG-Panel.
+// Scacchi: zeigt alle 16 Stages von Lucia gleichzeitig, in der Rack-Reihe
+// direkt ueber oder unter Lucia. Reine Fernbedienung: Das Modul hat keine
+// eigenen Parameter, Buchsen oder DSP. Die Regler auf dem Panel sind mit
+// LUCIAS Modul und Param-IDs verbunden. Undo, Tooltips, MIDI-Zuordnung und
+// "Apply to all stages" laufen damit ueber Lucia, und es gibt nichts
+// abzugleichen.
 //
 // Rack sieht fremde Module auf einem Panel nicht vor. Deshalb gilt:
 // - Kein Regler darf Lucias Modul ueberleben. Lucia meldet sich in ihrem
@@ -5248,8 +5246,6 @@ struct Marf248CompactWidget : ModuleWidget {
 // - Neu erzeugt wird nur in step(). Beim Beenden von Rack gibt es das
 //   Fenster beim Abraeumen der Module schon nicht mehr.
 // ---------------------------------------------------------------------
-static constexpr int SCACCHI_STAGES = 1;
-
 struct Scacchi : Module {
 	enum LightId {
 		LINK_LIGHT,
@@ -5313,6 +5309,12 @@ struct ScacchiStageArea : Widget {
 };
 
 struct ScacchiWidget : ModuleWidget, LuciaFollower {
+	// Spaltenmasse wie Sofonisba bis 2.2.0 und Lucias Stage-Slot. Muss zu
+	// HP/X_START/X_STEP in make_panel_scacchi.py passen.
+	static constexpr float PANEL_WIDTH_MM = 125.f * 5.08f; // 635
+	static constexpr float X_START_MM = 68.f;              // Mitte Stage 1
+	static constexpr float X_STEP_MM = 36.f;
+
 	ScacchiStageArea* stageArea = nullptr;
 	Marf248CompactWidget* lucia = nullptr; // angedockte Lucia oder nullptr
 	bool stagesBuilt = false;
@@ -5322,27 +5324,20 @@ struct ScacchiWidget : ModuleWidget, LuciaFollower {
 	ScacchiWidget(Scacchi* module) {
 		setModule(module);
 
-		const float HP = 10.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		PanelBackground* bg = new PanelBackground;
-		bg->box.size = box.size;
-		setPanel(bg);
+		// Panel-Grafik (Rahmen, Legende, Stage-Nummern, alle Beschriftungen)
+		// aus res/Scacchi.svg, erzeugt mit make_panel_scacchi.py. Alle
+		// Positionen hier und in buildStage() muessen dazu passen.
+		// setPanel() setzt box.size aus dem SVG: 125 HP. Hoechstens 136 HP,
+		// sonst zeichnet Rack das Panel bei 400% Zoom nicht (siehe Sofonisba).
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Scacchi.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		const float centerMM = HP * 5.08f / 2.f;
-		addChild(new PanelLabel(Vec(centerMM, 3.5f), "Scacchi", COLOR_SYSTEM, 13.f));
-
-		StageFrame* frame = new StageFrame;
-		frame->box.pos = mm2px(Vec(centerMM - 16.f, 12.f));
-		frame->box.size = mm2px(Vec(32.f, 109.f));
-		addChild(frame);
-
-		addChild(new PanelLabel(Vec(centerMM + 2.f, 122.f), "LINK", COLOR_SYSTEM, 9.f));
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(centerMM - 5.f, 124.f)), module, Scacchi::LINK_LIGHT));
+		// LINK-Licht unter dem Modulnamen, Beschriftung steht im SVG.
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(PANEL_WIDTH_MM / 2.f - 3.f, 10.f)), module, Scacchi::LINK_LIGHT));
 
 		stageArea = new ScacchiStageArea;
 		stageArea->box.size = box.size;
@@ -5469,8 +5464,8 @@ private:
 
 	void buildStages() {
 		Marf248* m = lucia ? dynamic_cast<Marf248*>(lucia->module) : nullptr;
-		for (int i = 0; i < SCACCHI_STAGES; i++) {
-			buildStage(m, i, 25.4f + i * 36.f);
+		for (int i = 0; i < NUM_STAGES; i++) {
+			buildStage(m, i, X_START_MM + i * X_STEP_MM);
 		}
 		stagesBuilt = true;
 	}

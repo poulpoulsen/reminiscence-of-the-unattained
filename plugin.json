@@ -90,7 +90,7 @@
     {
       "slug": "Scacchi",
       "name": "Scacchi",
-      "description": "Stage panel for Lucia: place it directly above or below Lucia to control her stages, no own parameters",
+      "description": "Shows all 16 stages of Lucia at once: place it directly above or below Lucia, all controls act on her stages",
       "tags": ["Expander", "Sequencer", "Function generator"]
     }
   ]
