@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to the plugin "reminiscence of the unattained".
+
+## Unreleased
+
+### Fixed
+- Sofonisba/Lucia: moving a Voltage or Time slider, or resetting it with a
+  double-click, can now be undone and redone.
+
 ## 2.2.1 - 2026-12
 
 ### Fixed
