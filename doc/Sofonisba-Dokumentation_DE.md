@@ -1,8 +1,8 @@
 # reminiscence of the unattained – Technische Dokumentation
 
-Dies ist die technische Dokumentation der VCV-Rack-C++-Implementierung eines Multiple Arbitrary Function Generators, stark inspiriert von der wunderbaren Buchla-Modulwelt. Beschrieben werden das Hauptmodul **Sofonisba**, seine kompakte Variante **Lucia** sowie die beiden Erweiterungsmodule **Amilcare** (Trigger-Expander, 42HP) und **Bianca** (CV-Expander, 12HP): jedes Bedienelement, jeder Ein- und Ausgang, die interne Signalverarbeitung, die wichtigsten C++-Funktionen und die bekannten Fallstricke im Zusammenspiel der Funktionen.
+Dies ist die technische Dokumentation der VCV-Rack-C++-Implementierung eines Multiple Arbitrary Function Generators, stark inspiriert von der wunderbaren Buchla-Modulwelt. Beschrieben werden das Hauptmodul **Sofonisba**, seine kompakte Variante **Lucia** mit dem Stage-Panel **Scacchi** sowie die beiden Erweiterungsmodule **Amilcare** (Trigger-Expander, 42HP) und **Bianca** (CV-Expander, 12HP): jedes Bedienelement, jeder Ein- und Ausgang, die interne Signalverarbeitung, die wichtigsten C++-Funktionen und die bekannten Fallstricke im Zusammenspiel der Funktionen.
 
-Das Plugin umfasst insgesamt zwölf Module. Die acht übrigen haben eine eigene Dokumentation: der Quad Function Generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), der polyphone Dual-Spannungsprozessor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), der CV-Prozessor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), das Quad-Lowpass-Gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), der Loop-Expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), der Frequenzschieber **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`) sowie die Filterbank **Partita** mit ihrem Expander **Campi** (gemeinsam in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
+Das Plugin umfasst insgesamt dreizehn Module. Die acht übrigen haben eine eigene Dokumentation: der Quad Function Generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), der polyphone Dual-Spannungsprozessor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), der CV-Prozessor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), das Quad-Lowpass-Gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), der Loop-Expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), der Frequenzschieber **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`) sowie die Filterbank **Partita** mit ihrem Expander **Campi** (gemeinsam in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Quellen: öffentlich verfügbare Benutzerdokumentation und Community-Ressourcen zur Hardware, die diese Modulfamilie inspiriert hat.
 
@@ -27,6 +27,7 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
    - [Modulweit geteilte Elemente](#sec3-4) · [[#3.4 Modulweit geteilte Elemente|Obsidian]]
    - [Ein-/Ausgänge im Überblick](#sec3-5) · [[#3.5 Ein-/Ausgänge im Überblick|Obsidian]]
    - [Lucia – Kompaktversion](#sec3-6) · [[#3.6 Lucia – Kompaktversion|Obsidian]]
+   - [Scacchi – alle 16 Stages für Lucia](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]]
 4. [Interne Signalverarbeitung](#sec4) · [[#4. Interne Signalverarbeitung|Obsidian]]
    - [Der Afg-Kern (Ablaufsteuerung einer Section)](#sec4-1) · [[#4.1 Der Afg-Kern (Ablaufsteuerung einer Section)|Obsidian]]
    - [Stage-Advance-Logik: Forward / Reverse / Pendulum / Skip](#sec4-2) · [[#4.2 Stage-Advance-Logik: Forward / Reverse / Pendulum / Skip|Obsidian]]
@@ -60,7 +61,7 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
 ## 1. Architektur-Überblick
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-Das Plugin besteht aus zwölf VCV-Rack-Modulen. Vier davon gehören zur Sofonisba-Familie und werden in dieser Datei beschrieben; die acht übrigen (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) haben eine eigene Dokumentation.
+Das Plugin besteht aus dreizehn VCV-Rack-Modulen. Fünf davon gehören zur Sofonisba-Familie und werden in dieser Datei beschrieben; die acht übrigen (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) haben eine eigene Dokumentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 Das Hauptmodul (136HP) enthält zwei unabhängige AFG-Sections (A/B), die sich 16 gemeinsame Stages teilen, sowie die gesamte DSP-Kernlogik.
@@ -102,7 +103,10 @@ Elftes Modul: feste 10-Band-Filterbank (22HP) mit Tiefpass, acht Bandpässen und
 **Campi** *(`Campi.hpp`, `Campi.cpp`, `modelCampi`)*<br>
 Zwölftes Modul: Expander (16HP) für Partita mit einem Hüllkurvenfolger pro Band (logarithmischer Ausgang, gemeinsame ATTACK/RELEASE) sowie Güte-Regler und Güte-CV für die Bandpässe B–I. Wie Bianca ein reiner Buchsen- und Reglerträger; Folger und Bandbreite rechnet Partita. Erkennung über das Marker-Interface `PartitaHost` (siehe `Partita-Dokumentation_DE.md`, Abschnitt 6).
 
-Alle zwölf Module werden in `plugin.cpp`/`plugin.hpp` registriert (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`).
+**Scacchi** *(`Sofonisba.cpp`, `ScacchiDock.hpp`, `modelScacchi`)*<br>
+Dreizehntes Modul: Stage-Panel (125HP) für Lucia. Es zeigt alle 16 Stages gleichzeitig und wird direkt über oder unter Lucia gesetzt. Reine Fernbedienung ohne eigene Parameter, Buchsen und DSP (siehe [3.7](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]]).
+
+Alle dreizehn Module werden in `plugin.cpp`/`plugin.hpp` registriert (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`).
 
 ---
 
@@ -168,7 +172,7 @@ Das Panel ist 136HP breit (vorher 120HP, dann 126HP für die neue Ausgangsspalte
 - **Preset-Spalte** (ganz rechts): Load/Save, Scale/Key, 12 Preset-Slots.
 - In der Kopfzeile rechts neben dem zentrierten Modulnamen: **Global Clear**, **Reset Values** und **Auto-Fill**.
 
-Hintergrund, Spaltenrahmen, dunkle Ausgangsplatten, Trennlinien, die Stage-Legende und alle Beschriftungen kommen seit der Überarbeitung für die VCV Library aus dem SVG-Panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`). Das Python-Skript `make_panel_sofonisba.py` (bzw. `make_panel_lucia.py`) erzeugt es aus denselben Positionen, die im Widget stehen; der gemeinsame Teil aller Panels (Farben, Schriftgrößen, Text als Pfade) liegt in `panel_common.py`. Die früheren NanoVG-Widgets `StageFrame`, `HDivider` und `PanelLabel` sind dadurch entfallen. Wer im Widget eine Position verschiebt, muss das Skript mitziehen und das SVG neu erzeugen. Die Bauteile der Bedienspalte sitzen 2,5mm, die Buchsen der Jacks-Spalte 1,5mm zur unbeschrifteten Seite versetzt, damit Bauteil und Beschriftung als Gruppe mittig im Rahmen stehen.
+Hintergrund, Spaltenrahmen, dunkle Ausgangsplatten, Trennlinien, die Stage-Legende und alle Beschriftungen kommen seit der Überarbeitung für die VCV Library aus dem SVG-Panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`, Scacchi: `res/Scacchi.svg`). Das Python-Skript `make_panel_sofonisba.py` (bzw. `make_panel_lucia.py`, `make_panel_scacchi.py`) erzeugt es aus denselben Positionen, die im Widget stehen; der gemeinsame Teil aller Panels (Farben, Schriftgrößen, Text als Pfade) liegt in `panel_common.py`. Die früheren NanoVG-Widgets `StageFrame`, `HDivider` und `PanelLabel` sind dadurch entfallen. Wer im Widget eine Position verschiebt, muss das Skript mitziehen und das SVG neu erzeugen. Die Bauteile der Bedienspalte sitzen 2,5mm, die Buchsen der Jacks-Spalte 1,5mm zur unbeschrifteten Seite versetzt, damit Bauteil und Beschriftung als Gruppe mittig im Rahmen stehen.
 
 <a id="sec3-2"></a>
 
@@ -285,7 +289,7 @@ Section A und B sind identisch aufgebaut, nur spiegelbildlich:
 ### 3.6 Lucia – Kompaktversion
 *[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
 
-**Lucia** ist die kompakte Variante von Sofonisba, benannt nach der Anguissola-Schwester, die als begabteste Malerin der Familie gilt. Sie nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, hat aber ein eigenes Panel (`Marf248CompactWidget`, zweites Model `modelMarf248Compact`, Slug `Marf248Compact`) mit nur einem sichtbaren Stage-Slot statt 16 parallelen Stage-Spalten. Sie ist 53HP breit (aus den Spaltenabständen im Widget berechnet, `make_panel_lucia.py` rechnet identisch) statt 158HP. Beide Versionen können gleichzeitig im selben Patch liegen.
+**Lucia** ist die kompakte Variante von Sofonisba, benannt nach der Anguissola-Schwester, die als begabteste Malerin der Familie gilt. Sie nutzt dieselbe `struct Marf248` und damit dieselbe DSP-Engine, hat aber ein eigenes Panel (`Marf248CompactWidget`, zweites Model `modelMarf248Compact`, Slug `Marf248Compact`) mit nur einem sichtbaren Stage-Slot statt 16 parallelen Stage-Spalten. Sie ist 53HP breit (aus den Spaltenabständen im Widget berechnet, `make_panel_lucia.py` rechnet identisch) statt 136HP. Beide Versionen können gleichzeitig im selben Patch liegen.
 
 **Panel-Aufbau**<br>
 Von links nach rechts: External-CV-Spalte (EXT A–D), Section-A-Controls, Section-A-Jacks, Section-A-Ausgänge (mit STAGE-Auswahl), der eine Stage-Slot, Section-B-Ausgänge, Section-B-Jacks, Section-B-Controls und die Preset-Spalte. Alle Elemente außer dem Stage-Slot entsprechen der Vollversion.
@@ -300,7 +304,34 @@ Ein Auswahl-Knob (14mm) mit Zentrumsanzeige und ein Aktivieren-Button (8mm) sitz
 `pendingStage` und `displayedStage` (int 0–15) sind Member von `struct Marf248`, aber bewusst keine Rack-Params: Pickup/Catch, History und Preset-Recall sollen die reine GUI-Navigation nicht beeinflussen. Gesichert werden beide per `dataToJson()`/`dataFromJson()` mit Clamp. Die Member existieren auch in der Vollversion, dort ungenutzt und ohne Verhaltensunterschied.
 
 **Expander**<br>
-Amilcare und Bianca docken an Lucia genauso an wie an Sofonisba, siehe [Abschnitt 8](#sec8).
+Amilcare, Bianca und Ritornello docken an Lucia genauso an wie an Sofonisba, siehe [Abschnitt 8](#sec8). Wer alle 16 Stages gleichzeitig sehen will, setzt Scacchi darüber oder darunter, siehe [3.7](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]].
+
+---
+
+<a id="sec3-7"></a>
+
+### 3.7 Scacchi – alle 16 Stages für Lucia
+*[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
+
+**Scacchi** (italienisch „Schach“, gesprochen „Skacki“) zeigt alle 16 Stages von Lucia gleichzeitig. Beide Sections, alle Buchsen und die Presets bleiben in Lucia. Der Name kommt von Sofonisbas Gemälde „Die Schachpartie“, auf dem Lucia selbst mitspielt; jede Seite hat 16 Figuren, so viele wie es Stages gibt. Die Filterbank Partita verdankt ihren Namen demselben Bild, hat mit Scacchi technisch aber nichts zu tun.
+
+**Reine Fernbedienung**<br>
+Scacchi hat keine eigenen Parameter, Buchsen und keine DSP, `process()` ist leer. Die Regler auf dem Panel sind direkt mit Lucias Modul und Lucias Param-IDs verbunden. Beide zeigen deshalb immer denselben Wert, und alle Stage-Werte werden wie bisher in Lucia gespeichert. Undo, Tooltips, Werteingabe per Rechtsklick und „Apply/Set/Clear … on all stages“ funktionieren wie auf Lucia. „Initialize“ und „Randomize“ im Modulmenü von Scacchi bewirken nichts.
+
+**Andocken**<br>
+Scacchi gehört in die Rack-Reihe direkt über oder unter Lucia. Beide müssen sich waagerecht um mindestens 1HP überlappen, bündig stehen müssen sie nicht. Liegen mehrere Lucias in Reichweite, gilt die mit der größten Überlappung, bei Gleichstand die obere, in derselben Reihe die linke. Bei Verbindung leuchtet die grüne LINK-LED unter dem Modulnamen. An Sofonisba dockt Scacchi nicht an: Sie zeigt ihre 16 Stages schon selbst.
+
+**Ohne Lucia**<br>
+Die LINK-LED ist aus, die Regler sind abgeblendet und reagieren nicht. Zieht man Scacchi im laufenden Betrieb weg, spielt Lucia unverändert weiter; beim Wiederandocken zeigt Scacchi sofort den aktuellen Stand. Mehrere Scacchi an einer Lucia sind möglich.
+
+**Panel**<br>
+Links die Stage-Legende, daneben 16 Stage-Spalten im Abstand von 36mm. Jede Spalte ist aufgebaut wie Lucias Stage-Slot, die Bedienelemente beschreibt [3.2](#sec3-2). Mit 125HP bleibt das Panel unter der Grenze von 136HP, bis zu der Rack es bei 400% Zoom noch zeichnet.
+
+**Klick auf eine Stage-Nummer**<br>
+Ein Linksklick auf die Nummer über einer Spalte zeigt diese Stage in Lucias Stage-Slot, wie Auswahl-Knob plus AKTIVIEREN in einem Schritt. Unter der Maus bekommt die Nummer einen Rahmen. Der Klick ändert nur die Anzeige, nicht den Ablauf der Sections, und erzeugt wie der Auswahl-Knob keinen Undo-Eintrag. Rechtsklick öffnet weiter das Modulmenü.
+
+**Expander**<br>
+Amilcare, Bianca und Ritornello docken links und rechts an Lucia an, nicht an Scacchi. Verschiebt man in einem laufenden Patch Lucia statt Scacchi, verlieren sie die Verbindung, und ihre Funktionen (z.B. Run-Gates, Advance) fallen solange weg.
 
 ---
 
@@ -826,6 +857,9 @@ Neu: unterscheidet anhand des `paramId`-Bereichs zwischen Voltage- und Time-Fami
 **`StageSlider::draw()`**<br>
 Zeichnet Gehäuse, Nut, Füllstand und Griff mit Wertanzeige. In L0–L8 kommt der Text aus `StageVoltageQuantity::limitedText(true)`; ist er breiter als der Griff, wird die Schrift proportional verkleinert (`nvgTextBounds()`, mindestens 9px), siehe [4.15](#sec4-15). Bei gepatchter VOLT-EXT-CH-CV wird der Gehäuse-Hintergrund bis zur CV-Höhe halbtransparent blau gefüllt (`getExtCvLevel()`).
 
+**`StageSlider::onDragStart()` / `onDragEnd()` / `onDoubleClick()`**<br>
+Neu (2026-12-22): Ein Zug an einem Voltage- oder Time-Slider ergibt genau einen Undo-Eintrag (`history::ParamChange`), wie bei Racks eigenen Reglern. Der Wert beim Greifen wird in `dragOldValue` gemerkt; ohne Änderung entsteht kein Eintrag. Der Doppelklick (Reset) läuft über `resetAction()` und legt ebenfalls genau einen Eintrag an. Vorher ließen sich Slider-Bewegungen nicht rückgängig machen.
+
 **`appendLimitedDisplayMenu(menu, m)`**<br>
 Neu: Kontextmenü-Block „Slider display in limited ranges (L0-L8)" mit vier Checklisten-Einträgen für `Marf248::limitedDisplayMode`. Wird vom Voltage-Slider sowie von `Marf248Widget::appendContextMenu()` und `Marf248CompactWidget::appendContextMenu()` (Modulmenü von Sofonisba bzw. Lucia) aufgerufen.
 
@@ -837,6 +871,18 @@ Neu: dünner `Trimpot`-Wrapper nur für `STAGE_CURVE_PARAM` (bisher ein nackter 
 
 **`Marf248Widget::Marf248Widget(module)`**<br>
 Baut das komplette 136HP-Panel auf: lädt das SVG-Panel `res/Sofonisba.svg` (Hintergrund, Rahmen, Legende, Beschriftung) und setzt nach der Spalten-Geometrie (inklusive der VOUT/Reference/Time-Ausgangsspalte pro Section) alle Regler, Taster, Buchsen und Lichter für External-CV, beide Sections und die 16 Stage-Spalten sowie die Preset-Spalte (siehe [3.1](#sec3-1)).
+
+**`ScacchiWidget::step()` / `findLucia()`**<br>
+Neu (siehe [3.7](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]]): sucht in jedem Bild die passende Lucia und dockt bei einem Wechsel um. Die Andockregel selbst steht rack-frei in `scacchiFindDock()` (`ScacchiDock.hpp`), Test in `tests/test_scacchi_dock.cpp`.
+
+**`ScacchiWidget::buildStages()` / `clearStages()`**<br>
+Neu: Beim An- und Abdocken werden alle Stage-Regler neu erzeugt, weil sie das Modul nur beim Erzeugen auswerten. `clearStages()` entfernt vorher jeden Verweis, den Rack noch auf sie hält: offenes Kontextmenü, zuletzt berührter Regler, gedrückter Taster, laufender Zug.
+
+**`LuciaFollower::onLuciaRemoved()`**<br>
+Neu: Lucias Widget ruft diese Methode in seinem Destruktor für jedes angedockte Scacchi auf, solange ihr Modul noch lebt. So zeigt nach dem Löschen von Lucia kein Regler auf ein Modul, das es nicht mehr gibt.
+
+**`ScacchiStageNumber`**<br>
+Neu: unsichtbare Klickfläche über einer Stage-Nummer; setzt `pendingStage` und `displayedStage` von Lucia.
 
 ---
 
@@ -1016,6 +1062,8 @@ Der Host sucht ab dem direkten linken bzw. rechten Nachbarn weiter über andere 
 
 Die externen CV-Eingaben werden generell so behandelt, dass ohne Patchkabel exakt das Verhalten ohne Expander erhalten bleibt: 0V auf nicht gepatchten Poly-Kanälen und `isConnected()`-Prüfungen dort, wo 0V mit einem gültigen Zustand kollidieren würde (z.B. Key CV oder die neue Stage-Address-Kanalwahl-CV).
 
+**Scacchi** nutzt diesen Mechanismus nicht. Rack kennt Expander nur links und rechts, deshalb sucht Scacchi die Lucia über oder unter sich selbst, im GUI-Teil und nicht in `process()`. Es zählt nur die Lage im Rack; gespeichert wird darüber nichts (siehe [3.7](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]]).
+
 ---
 
 <a id="sec9"></a>
@@ -1029,7 +1077,7 @@ Die externen CV-Eingaben werden generell so behandelt, dass ohne Patchkabel exak
 - `reverseA/B`, `pendulumOnA/B`, `addrExtA/B`, `addrContOnA/B`
 - `currentKey`, `currentScale`
 - `beatsFactorAutoA/B` (BEATS_FACTOR Auto-Modus, siehe [4.12](#sec4-12))
-- `pendingStage`, `displayedStage` (Stage-Auswahl von Lucia, siehe [3.6](#sec3-6))
+- `pendingStage`, `displayedStage` (Stage-Auswahl von Lucia, siehe [3.6](#sec3-6); Scacchi setzt sie beim Klick auf eine Stage-Nummer und speichert selbst nichts)
 - Neu: `limitedDisplayMode` (Anzeige der Voltage-Slider in L0–L8, 0–3, siehe [4.15](#sec4-15)); fehlt der Eintrag (alte Patches), gilt der Standard „Mitte" (3)
 - alle 12 Preset-Slots (`used`-Flag plus Voltage-/Time-/Range-/Curve-Arrays und Modifier-Array je Slot)
 - Neu: der Adress-Speicher – pro Section ein JSON-Array mit 16 `{used, stage}`-Objekten (`addrMemA`/`addrMemB`), immer vollständig geschrieben (kein Sparse-Skip wie bei Presets, die Datenmenge ist trivial)
@@ -1252,6 +1300,12 @@ Ohne Slope ändert sich nichts, und im freien Lauf, im Advance- und im Continuou
 - **Slider-Anzeige in den Limited-Ranges** (siehe [4.15](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]): In L0–L8 musste ich jeden Sliderwert in Töne umrechnen, weil die Volt-Sprünge nicht zu den Oktaven passen – besonders, wenn ich aus einem Fenster wie 2–4V extern ein bipolares −1…+1V mache. Der Griff zeigt dort jetzt Halbtöne, Notennamen oder Volt (Kontextmenü, modulweit, nur JSON, kein Param). Standard sind Halbtöne um die Fenstermitte (−12 … +12), weil ich meistens in Intervallen um einen Grundton denke und die Mitte mit einem externen Offset genau auf 0V liegt; „ab Untergrenze (0 … 24)" bleibt wählbar. Full und Half behalten die 0–10-Skala. Eine bipolare Ausgabe pro Stage (Abzug von 3V, wählbar im Kontextmenü des Range-Schalters) habe ich durchgespielt und verworfen: beim Live-Spielen zu unübersichtlich, weil sich bipolare und unipolare Stages dann um 3V unterscheiden.
 - **VOLT-EXT-CH-CV sichtbar am Slider** (siehe [3.2](#sec3-2)): Mit gepatchter Kanalwahl-CV auf Amilcare war am Panel nicht zu erkennen, welche Quelle eine Stage gerade nutzt – der Slider stand weiter auf seiner Position. Eine blaue Füllung bis zur CV-Höhe (Blau = Kanal-/Zustandswahl laut Farbschema) und der Tooltip mit „(CV)“ machen das sichtbar. Der Griff selbst bewegt sich nicht mit, weil dafür Param-Werte aus der Engine geschrieben werden müssten.
 - **Sofonisba auf höchstens 136 HP** (2026-12-22): Mit 158 HP konnte Rack das Panel bei 400% Zoom nicht mehr zeichnen (mir gemeldet, Log: Framebuffer mit 37922 px Breite „could not be created“). Rack braucht dort das 16-Fache der Panelbreite in Pixeln, üblich ist eine Texturgrenze von 32768 px; 136 HP (2040 px) ergeben 32640 px und sind damit die Obergrenze. Eingespart wurde nur Leerraum: Stage-Abstand 36 → 30mm, Stage-Rahmen 32 → 28mm, Legende 40 → 32mm, rechter Rand. Bauteile und Schrift bleiben gleich groß. In alten Patches müssen Expander und Module rechts von Sofonisba wieder herangeschoben werden, weil Rack Expander an der direkten Nachbarschaft erkennt.
+- **Scacchi als eigenes Stage-Panel für Lucia** (2026-12-22, siehe [3.7](#sec3-7) · [[#3.7 Scacchi – alle 16 Stages für Lucia|Obsidian]]): Für die Grenze von 136 HP mussten Sofonisbas Stage-Spalten enger werden. Auf zwei Module verteilt passt der alte Abstand von 36mm wieder: Lucia mit beiden Sections, Scacchi mit den 16 Stages darüber oder darunter. Sofonisba bleibt unverändert, weil sie in bestehenden Patches steckt.
+- **Scacchi: Fernbedienung statt eigener Werte**: Die Regler hängen direkt an Lucias Params. Eigene Params hätten einen Abgleich in beide Richtungen gebraucht. Der Preis ist ein sauberes Aufräumen beim Abdocken, weil Rack Regler eines fremden Moduls auf einem Panel nicht vorsieht.
+- **Scacchi: Andocken nach Lage, ohne Speichern**: Es gilt die Lucia mit der größten waagerechten Überlappung in der Reihe direkt darüber oder darunter. Weil nur die Lage zählt, brauchen Laden und Kopieren keine Sonderbehandlung. Ohne Lucia bleiben die Regler abgeblendet sichtbar, statt zu verschwinden.
+- **Scacchi: 125 HP statt 123 HP**: Bei 123 HP verdeckten die unteren Schrauben die Ecken von Legende und Stage-16-Rahmen.
+- **Größere Legende und Stage-Nummern auf Scacchi und Lucia** (2026-12-22): Legendentexte 2,2 → 2,8mm, Stage-Nummern auf Scacchi 3,6mm, die Zahl in Lucias Auswahl-Knob 15 → 21px. Die alten Größen waren mir zu klein. Sofonisba bleibt unverändert.
+- **Undo für die Voltage- und Time-Slider** (2026-12-22): Beim Bau von Scacchi fiel auf, dass die Slider keinen Undo-Eintrag anlegten, die Drehregler schon. Nachgerüstet nach dem Muster von Racks Drehreglern: ein Zug = ein Eintrag. Gilt für Sofonisba, Lucia und Scacchi.
 
 ---
 
