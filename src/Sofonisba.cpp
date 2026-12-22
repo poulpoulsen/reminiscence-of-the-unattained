@@ -4,6 +4,9 @@
 #include "SofonisbaLoopExpander.hpp"
 #include "PanelLabel.hpp"
 #include "ScacchiDock.hpp"
+#include "SofonisbaLayout.hpp"
+#include "LuciaLayout.hpp"
+#include "ScacchiLayout.hpp"
 // Fuer den Stage-Number-Broadcast (Rechtsklick "Apply to all stages" auf
 // Modifier-Buttons/Slidern/Reglern, siehe weiter unten): history::Action/
 // history::ComplexAction/history::ParamChange fuer echtes Undo/Redo ueber
@@ -4022,21 +4025,9 @@ struct BeatsFactorTrimpot : Trimpot {
 };
 
 
-// ---------------------------------------------------------------------
-// Stage-Legende (Review-Feedback: Stage-Spalten waren unbeschriftet).
-// Eine einzige, abgesetzte Legende links von Stage 1 (bzw. dem einen Slot
-// von Lucia): getoenter Hintergrund mit Rahmen, Schrift 10pt wie VOUT/EXT.
-// Ausgerichtet an den Reihen der Button-Unterspalte. Zeilenhoehe ist nur
-// 8mm, daher je Reihe EIN Text mit beiden Button-Namen ("A | B", linke
-// Spalte zuerst). Muss zu den Konstanten buttonRowsY/shapeCurveY/trangeY/
-// rangeY/voltSliderY/timeSliderY in den beiden Widgets passen.
-// ---------------------------------------------------------------------
-static const float STAGE_LEGEND_WIDTH_MM = 42.f; // Legendenbox 40mm + Luft
-
-// Die Legende selbst (Boxen + Beschriftung) steht seit der SVG-Umstellung
-// in res/Sofonisba.svg bzw. res/Lucia.svg (make_panel_sofonisba.py /
-// make_panel_lucia.py). addStageLegend()/StageLegendPanel sind entfallen;
-// STAGE_LEGEND_WIDTH_MM bleibt, weil die Spaltenrechnung es braucht.
+// Die Stage-Legende (Boxen + Beschriftung) steht in res/Sofonisba.svg,
+// res/Lucia.svg und res/Scacchi.svg. Ihre Zeilen folgen im jeweiligen
+// make_panel_*.py denselben Konstanten (BTN_Y, CURVE_Y, ...) wie die Bauteile.
 
 
 struct Marf248Widget : ModuleWidget {
@@ -4069,44 +4060,15 @@ struct Marf248Widget : ModuleWidget {
 	Marf248Widget(Marf248* module) {
 		setModule(module);
 
-		// Modul insgesamt etwas breiter (120 statt 110 HP), damit die 16
-		// Stage-Spalten mehr Luft bekommen - die Knoepfe/Buttons wirkten bei
-		// 22mm Rahmenbreite zu dicht gedraengt.
-		// 120 -> 126: 6HP mehr fuer die neue VOUT/TOUT-Ausgangsspalte pro
-		// Section (siehe gapJacksToOutputs/gapOutputsToStage weiter unten).
-		// Session "Hauptmodul-Relayout": die tatsaechlich benoetigte Breite
-		// ist durch die Slider/Button-Umstellung deutlich gewachsen (siehe
-		// gapOutputsToStage/xStep/frameWidthMM weiter unten) - HP musste
-		// entsprechend mitgezogen werden. War in den ersten beiden
-		// Session-Iterationen versehentlich als fixer Wert (126) stehen
-		// geblieben, obwohl die Spalten-Positionen (colBControls, colPresets
-		// etc.) laengst weiter rechts lagen - dadurch fiel Section B UND die
-		// gesamte Preset-Spalte ausserhalb des sichtbaren Panel-Hintergrunds
-		// (Kinovice-Feedback "ganz rechts fehlt die gesamte Sektion B").
-		// 150 -> 146: die 30mm Randmarge des ersten Fixes war zu grosszuegig
-		// (Kinovice-Feedback "rechts etwas zu breit, ca. um die Breite der
-		// Preset-Spalte schmaler") - jetzt ca. 10mm Marge hinter der Preset-
-		// Rahmenkante, naeher an den uebrigen, knapp bemessenen Luecken
-		// dieses Panels.
-		// 146 -> 155: Stage-Legende (STAGE_LEGEND_WIDTH_MM = 42mm) links von Stage 1.
-		// 155 -> 158: Bedienspalten (Tempo/Run/Mode/Address) 14 -> 20mm breit,
-		// damit die Beschriftung im Panel-SVG lesbar gross bleibt (Library-Review).
-		// 158 -> 136: OBERGRENZE, nicht wieder ueberschreiten. Bei 400% Zoom
-		// legt Rack einen Framebuffer von 16 x Panelbreite (px) an; 158 HP
-		// (2370 px) ergaben 37922 px, die uebliche Texturgrenze der
-		// Grafiktreiber liegt bei 32768 px. 136 HP = 2040 px -> 32640 px.
-		// Eingespart nur Leerraum: Slider naeher an den Tastern, schmalere
-		// Stage-Rahmen und Legende, kleinere Luecken, kleinerer rechter Rand.
-		const float HP = 136.f;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-
 		// Panel-Grafik (Hintergrund, Rahmen, Ausgangsplatten, Trennlinien,
-		// Legende, alle Beschriftungen) kommt seit der Library-Review-
-		// Ueberarbeitung aus res/Sofonisba.svg, erzeugt mit
-		// make_panel_sofonisba.py. Ersetzt PanelBackground/PanelBorder/
-		// StageFrame/HDivider/PanelLabel/addStageLegend in diesem Widget.
-		// setPanel() setzt box.size aus dem SVG (136 HP) - die Zeile oben
-		// bleibt trotzdem stehen, weil die Spaltenrechnung HP braucht.
+		// Legende, alle Beschriftungen) aus res/Sofonisba.svg, erzeugt mit
+		// make_panel_sofonisba.py. setPanel() setzt auch box.size: 136 HP,
+		// OBERGRENZE, sonst zeichnet Rack das Panel bei 400% Zoom nicht
+		// (Texturgrenze der Grafiktreiber, siehe Skript).
+		// Alle Positionen unten (mm) kommen aus SofonisbaLayout.hpp, das
+		// dasselbe Skript schreibt. Ein Bauteil verschieben: Wert im Skript
+		// aendern, Skript ausfuehren, neu kompilieren.
+		namespace L = SofonisbaLayout;
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Sofonisba.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -4114,101 +4076,14 @@ struct Marf248Widget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Modulname (oben links, im freien Streifen 0-12mm ueber den Rahmen;
-		// links neben den Schrauben beginnend, weit weg von den Clear/Reset/
-		// Auto-Fill-Tastern in der Panelmitte).
-		// Modulname zentriert wie bei den anderen Modulen (Mitte = halbe Panelbreite in mm).
-		const float titleCenterMM = HP * 5.08f / 2.f;
-		// Modulname steht im Panel-SVG.
-
-		// Geometrie-Konstanten fuer die Stage-Spalte.
-		// Session "Hauptmodul-Relayout", zweiter Anlauf (Kinovice-Feedback
-		// nach erstem Test): Buttons jetzt in 2 statt 4 Spalten (siehe
-		// buttonColOffsets weiter unten) - dadurch wird die Stage-Spalte
-		// insgesamt SCHMALER als im ersten Entwurf (32mm statt 46mm), obwohl
-		// die Slider gleichzeitig LAENGER werden (siehe StageSlider::HEIGHT_MM
-		// unten): der Shape/Curve/TRange/Range-Block zieht in dieselbe
-		// schmale Button-Unterspalte um (statt wie vorher ueber die volle
-		// Stage-Breite zu gehen), was der Slider-Spalte die komplette
-		// Rahmenhoehe frei macht.
-		// 36 -> 30: Rahmen 28mm (vorher 32mm) + 2mm Luecke (vorher 4mm).
-		const float xStep = 30.f;
-		// 19 -> 22: breitere Bedienspalte (siehe HP-Kommentar oben).
-		const float gapControlsToJacks = 22.f;
-		const float gapJacksToOutputs = 18.f;
-		// 22 -> 26: beim ersten Entwurf ragte die VOUT/TOUT-Ausgangsspalte
-		// in die (damals auf 46mm verbreiterte) Stage-Spalte hinein
-		// (Kinovice-Feedback "alle 16 Stages muessen nach rechts
-		// verschoben werden"). Selbst nach der Rueckverschmalerung auf
-		// 32mm braucht es mehr Abstand als die urspruenglichen 22mm (die
-		// waren auf frameWidthMM=25 austariert) - 26mm haelt denselben
-		// relativen Sicherheitsabstand wie im Original (Rahmenkante zu
-		// Outputs-Spalte ca. 9-10mm Luft, siehe Rechnung im Chat-Verlauf).
-		// 26 -> 24: Rahmen der Stage-Spalte jetzt 28mm, 4mm Luecke bleiben.
-		const float gapOutputsToStage = 24.f;
-		// Legendenbox 32mm + 1mm Luft. Eigener Wert, weil Lucia weiterhin
-		// STAGE_LEGEND_WIDTH_MM (42mm) benutzt. Muss zu STAGE_LEGEND_WIDTH_MM
-		// in make_panel_sofonisba.py passen.
-		const float stageLegendWidthMM = 33.f;
-
-		// Rahmenbreite der neuen VOUT/TOUT-Ausgangsspalte: nur zwei PJ301M-
-		// Buchsen (Voltage/Time Ramp Out), daher schmaler als die grosse
-		// Jacks-Spalte (20mm) genuegt.
-
-		// Rahmenbreite der neuen Controls-Spalten-Umrandung (siehe unten,
-		// "Controls-Rahmen"): die Controls-Spalte enthaelt nur einspaltig
-		// zentrierte Elemente (Buttons/Trimpots), daher genuegt ein deutlich
-		// schmalerer Rahmen als bei der Jacks-Spalte (20mm, dort mit PJ301M-
-		// Buchsen).
-		// 14 -> 20: Platz fuer die Beschriftung neben den Bauteilen (Panel-SVG).
-		// Bauteile der Bedienspalte um 2,5mm zur unbeschrifteten Seite versetzt,
-		// damit Bauteil + Beschriftung als Gruppe mittig im Rahmen stehen
-		// (Section A: nach rechts, Section B: nach links). Muss zu
-		// CTRL_ELEM_SHIFT in make_panel_sofonisba.py passen.
-		const float ctrlElemShiftMM = 2.5f;
-		// Gleiches Prinzip fuer die Buchsen der Jacks-Spalte: 1,5mm zur
-		// unbeschrifteten Seite versetzt, damit START/STOP/ADDR... neben der
-		// Buchse genug Platz bis zur Rahmenlinie haben. Die BPM-Anzeige bleibt
-		// mittig im Rahmen. Muss zu JACK_ELEM_SHIFT in make_panel_sofonisba.py passen.
-		const float jackElemShiftMM = 1.5f;
-
-		// Eigene Spalte ganz links fuer die vier modulweit geteilten
-		// External-CV-Eingaenge (vorher Teil von colA - das machte Section
-		// A/B unsymmetrisch). Per eigenem Rahmen (StageFrame-Widget
-		// wiederverwendet) optisch abgesetzt.
-		float colExt = 18.f;
-		// Abstand Ext-Spalte -> Controls-Spalte, so knapp wie moeglich bei
-		// weiterhin ueberlappungsfreien Rahmen (Ext-Rahmen 20mm, Controls-
-		// Rahmen 14mm breit) - wird unten spiegelbildlich auch fuer den
-		// Abstand Section-B-Controls -> Preset-Spalte verwendet.
-		// 19 -> 22: breitere Bedienspalte (siehe HP-Kommentar oben).
-		const float colToControlsGap = 22.f;
-		float colAControls = colExt + colToControlsGap;
-		float colAJacks = colAControls + gapControlsToJacks;
-		// Neue VOUT/TOUT-Ausgangsspalte zwischen Jacks-Spalte und Stage-
-		// Array, spiegelbildlich fuer Section A/B (colAOutputs liegt links
-		// vom Stage-Array, colBOutputs rechts davon).
-		float colAOutputs = colAJacks + gapJacksToOutputs;
-		float xStart = colAOutputs + gapOutputsToStage + stageLegendWidthMM;
-		float colBOutputs = xStart + (NUM_STAGES - 1) * xStep + gapOutputsToStage;
-		float colBJacks = colBOutputs + gapJacksToOutputs;
-		float colBControls = colBJacks + gapControlsToJacks;
-
 		// External-CV-Spalte ganz links (modulweit geteilte Eingaenge A-D,
 		// siehe InputId-Kommentar im Modul) - eigener Rahmen, damit sie
 		// optisch klar von Section A abgesetzt ist, statt wie zuvor Teil
 		// einer der beiden FG-Spalten zu sein (das machte A/B unsymmetrisch).
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 22)), module, Marf248::EXT_A_INPUT));
-		// fontSize explizit 10pt statt der addLabelBelow()-Default (9pt,
-		// identisch zum Trigger-Expander) - im dichten 146HP-Hauptpanel
-		// wirkte 9pt neben den vielen anderen Elementen optisch kleiner/
-		// duenner als am deutlich luftigeren 30HP-Trigger-Expander, obwohl
-		// Schriftdatei/Groesse/Versatz codeseitig identisch waren
-		// (Kinovice-Feedback). 22mm Zeilenpitch der Ext-Spalte gibt genug
-		// Luft fuer den zusaetzlichen Punkt.
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 44)), module, Marf248::EXT_B_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 66)), module, Marf248::EXT_C_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 88)), module, Marf248::EXT_D_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[0])), module, Marf248::EXT_A_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[1])), module, Marf248::EXT_B_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[2])), module, Marf248::EXT_C_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[3])), module, Marf248::EXT_D_INPUT));
 
 		// Eigene Jacks-Spalten pro Section (neu): buendeln alle Buchsen der
 		// jeweiligen Section (Time Multiplier CV, Start/Stop, Voltage/Time-
@@ -4216,32 +4091,12 @@ struct Marf248Widget : ModuleWidget {
 		// den reinen Bedienelementen (Controls-Spalte: Run, Mode/Pendulum,
 		// Stage-Address-Knob/Buttons). Liegt jeweils zwischen der Controls-
 		// Spalte und dem Stage-Array - spiegelbildlich fuer A/B.
-		// 127 -> 118: VOUT/TOUT sind in die neue Ausgangsspalte umgezogen
-		// (Kinovice-Wunsch), dadurch wieder deutlich mehr Luft in der
-		// Jacks-Spalte - genutzt fuer die vergroesserte BPM-Anzeige, siehe
-		// deren Platzierung weiter unten.
-		// 123 -> 121: 123 war laut Kinovice-Feedback unten leicht zu lang,
-		// 118 davor zu kurz - 121 als Mittelweg.
-
-		// Neue VOUT/TOUT/TIME-Ausgangsspalte (Kinovice-Wunsch): eigener,
-		// kleiner Rahmen zwischen Jacks-Spalte und Stage-Array, spiegel-
-		// bildlich fuer A/B. Untergrenze auf Kinovice-Wunsch erweitert, um
-		// die neue dritte Buchse (TIME, y=49, siehe Session "Time/Reference-
-		// Output-Trennung") mit einzuschliessen. BUGFIX (Kinovice-Report:
-		// "Rahmen schneidet TIME-Beschriftung"): die vorherige Untergrenze
-		// (56mm) ging von einer Label-Unterkante von ca. 53.5mm aus - das
-		// war ein Rechenfehler, siehe Kommentar am VOUT-Label weiter unten
-		// (5.5mm Versatz + ca. 4.1mm Zeilenhoehe bei 10pt = ca. 9.6mm ab
-		// Buchsenmitte, also bis ca. 58.6mm, nicht 53.5mm). Auf 61mm erweitert,
-		// das entspricht denselben ca. 2.4mm Luft zur Rahmenunterkante wie
-		// urspruenglich fuer TIME beabsichtigt.
+		// VOUT/TOUT/TIME liegen in einer eigenen Ausgangsspalte zwischen
+		// Jacks-Spalte und Stage-Array.
 
 		// --- Section A und B: identischer Aufbau (spiegelbildlich an derselben
 		// y-Position), da die External-Inputs jetzt in einer eigenen Spalte
 		// sitzen und beide FG-Spalten dadurch gleich viel Inhalt haben.
-		float controlsCols[2] = {colAControls, colBControls};
-		float jacksCols[2] = {colAJacks, colBJacks};
-		float outputsCols[2] = {colAOutputs, colBOutputs};
 		int runParams[2] = {Marf248::RUN_A_PARAM, Marf248::RUN_B_PARAM};
 		int runLights[2] = {Marf248::RUN_A_LIGHT, Marf248::RUN_B_LIGHT};
 		int modeParams[2] = {Marf248::MODE_A_PARAM, Marf248::MODE_B_PARAM};
@@ -4279,91 +4134,62 @@ struct Marf248Widget : ModuleWidget {
 		int beatsFactorCvInputs[2] = {Marf248::BEATS_FACTOR_CV_A_INPUT, Marf248::BEATS_FACTOR_CV_B_INPUT};
 
 		for (int s = 0; s < 2; s++) {
-			// ctrlFrame = Mitte des Rahmens, ctrl = Achse der Bauteile (versetzt,
-			// siehe ctrlElemShiftMM oben).
-			float ctrlFrame = controlsCols[s];
-			float ctrl = ctrlFrame + (s == 0 ? ctrlElemShiftMM : -ctrlElemShiftMM);
-			// jackFrame = Mitte des Rahmens, jack = Achse der Buchsen (versetzt,
-			// siehe jackElemShiftMM oben).
-			float jackFrame = jacksCols[s];
-			float jack = jackFrame + (s == 0 ? jackElemShiftMM : -jackElemShiftMM);
-			float outCol = outputsCols[s];
-
-			// Controls-Rahmen: dekorative Umrandung der Controls-Spalte
-			// (Time Multiplier Knob/Attenuverter/Run/Mode/Pendulum/Stage-
-			// Address), damit sie optisch klar als eigener Block erkennbar
-			// ist - analog zu Jacks-Spalte, External-CV-Spalte und
-			// Stage-Array, die alle schon einen Rahmen haben. Oberkante
-			// bleibt auf gleicher Hoehe wie External-CV-Spalte/Stage-Array
-			// (12mm) - der Inhalt beginnt aber erst etwas weiter unten
-			// (Knob-Mittelpunkt bei 20mm statt 16mm), damit der Time-
-			// Multiplier-Knob nicht mehr oben ueber den Rahmenrand hinausragt
-			// (RoundBlackKnob ist ca. 9-10mm im Durchmesser). Die Spalte
-			// waechst dafuer entsprechend weiter nach unten.
-			// BPM-Feature: um 4mm auf 120mm erweitert (deckt sich jetzt mit
-			// frameBottomMM des Stage-Arrays), da die neue BEATS_FACTOR-
-			// Trimpot-Reihe eingefuegt wurde - siehe Kommentar unten bei
-			// deren Platzierung.
+			// Achsen der Bauteile, zur unbeschrifteten Seite versetzt (siehe
+			// CTRL_ELEM_SHIFT/JACK_ELEM_SHIFT im Skript). Die BPM-Anzeige
+			// sitzt dagegen mittig im Rahmen (BPM_X).
+			const float ctrl = L::CTRL_X[s];
+			const float jack = L::JACK_X[s];
 
 			// --- Controls-Spalte, von oben nach unten: Time Multiplier Knob
 			// + Attenuverter (die CV-Buchse dazu sitzt in der Jacks-Spalte),
 			// Run ("Section A/B Start/Stop"), Mode, Pendulum, dann die
 			// Stage-Address-Elemente.
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(ctrl, 20)), module, timeMultParams[s]));
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 30)), module, timeMultAttenParams[s]));
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(ctrl, L::TEMPO_Y)), module, timeMultParams[s]));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, L::ATTEN_Y)), module, timeMultAttenParams[s]));
 
 			// BEATS_FACTOR-Trimpot (BPM-Feature, siehe process()): direkt
 			// unter dem Tempo-Attenuverter, da beide Regler thematisch zur
-			// selben Tempo-Steuerung gehoeren. Alle Elemente darunter
-			// (Run/Mode/Pendulum/Stage-Address) sind dadurch um 4mm nach
-			// unten gerutscht ggue. der vorherigen Session (die Original-
-			// Abstaende wurden dabei absichtlich NICHT komprimiert, nur an
-			// vier Stellen um je 1mm gestrafft) - siehe controlsFrameBottomMM
-			// oben. ACHTUNG Kinovice: wie ueblich kurz in Rack gegenchecken,
-			// bei so vielen verschobenen Elementen in einer Session besonders.
-			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, 38)), module, beatsFactorParams[s]));
+			// selben Tempo-Steuerung gehoeren.
+			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, L::BEATS_Y)), module, beatsFactorParams[s]));
 
 
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 50)), module, runParams[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::RUN_Y)), module, runParams[s]));
 			// Dreifarbige Statusanzeige (Gruen=Run/Gelb=Hold/Rot=Stop, siehe
 			// RUN_A/B_LIGHT_R/G/B und Kommentar in process()) statt der
 			// vorherigen einfarbig-gruenen LED.
-			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, 50)), module, runLights[s]));
+			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, L::RUN_Y)), module, runLights[s]));
 
 
 			// Laufrichtung: zwei getrennte Klick-Buttons, jetzt untereinander
 			// statt nebeneinander. Mode kehrt die Basisrichtung um (LED an =
 			// Reverse), Pendulum schaltet zusaetzlich das Bouncing dazu
 			// (LED an = aktiv).
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 64)), module, modeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 64)), module, modeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 72)), module, pendulumParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 72)), module, pendulumLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::REV_Y)), module, modeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::REV_Y)), module, modeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::PEND_Y)), module, pendulumParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::PEND_Y)), module, pendulumLights[s]));
 
 
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 83)), module, addrKnobParams[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 91)), module, addrModeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 91)), module, addrModeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 99)), module, addrContParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 99)), module, addrContLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 107)), module, addrStrobeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 107)), module, addrStrobeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 115)), module, addrResetParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 115)), module, addrResetLights[s]));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, L::ADDR_Y)), module, addrKnobParams[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::ADDR_EXT_Y)), module, addrModeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::ADDR_EXT_Y)), module, addrModeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::ADDR_CONT_Y)), module, addrContParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::ADDR_CONT_Y)), module, addrContLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::STROBE_Y)), module, addrStrobeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::STROBE_Y)), module, addrStrobeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::RESET_Y)), module, addrResetParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::RESET_Y)), module, addrResetLights[s]));
 
 			// --- Jacks-Spalte, von oben nach unten: Start/Stop-Trigger (eng,
 			// 8mm), Time-Multiplier-CV-Eingang, Live-BPM-Anzeige,
 			// BEATS_FACTOR-CV, Pulse 1/2-Out, All-Pulses-Out, Stage-
 			// Address-CV-In. Voltage/Time-Out sind in die neue Ausgangsspalte
 			// umgezogen (Kinovice-Wunsch) - dadurch wieder mehr Luft fuer die
-			// vergroesserte BPM-Anzeige. Inhalt beginnt erst bei 20mm (statt
-			// 16mm) - bei einer Oberkante von 12mm (jetzt einheitlich mit
-			// den anderen Spalten) ragte die Start-Buchse bei 16mm sonst
-			// leicht ueber den Rahmenrand hinaus.
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 20)), module, startInputs[s]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 28)), module, stopInputs[s]));
+			// vergroesserte BPM-Anzeige.
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::START_Y)), module, startInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::STOP_Y)), module, stopInputs[s]));
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 41)), module, timeMultCvInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::TEMPO_CV_Y)), module, timeMultCvInputs[s]));
 
 			// Live-BPM-Anzeige (BPM-Feature): direkt unter der Tempo-CV-
 			// Buchse, da sie das tatsaechlich wirksame Tempo dieser Buchse
@@ -4377,7 +4203,7 @@ struct Marf248Widget : ModuleWidget {
 			// VOUT/TOUT in die eigene Spalte umgezogen sind.
 			TempoBpmDisplay* bpmDisplay = new TempoBpmDisplay;
 			bpmDisplay->box.size = mm2px(Vec(22.f, 9.f));
-			bpmDisplay->box.pos = mm2px(Vec(jackFrame, 51)).minus(bpmDisplay->box.size.div(2));
+			bpmDisplay->box.pos = mm2px(Vec(L::BPM_X[s], L::BPM_Y)).minus(bpmDisplay->box.size.div(2));
 			bpmDisplay->module = dynamic_cast<Marf248*>(module);
 			bpmDisplay->section = s;
 			addChild(bpmDisplay);
@@ -4385,141 +4211,56 @@ struct Marf248Widget : ModuleWidget {
 			// BEATS_FACTOR-CV-Eingang (BPM-Feature, siehe process()): direkt
 			// unter der BPM-Anzeige, thematisch zusammengehoerig (Beats pro
 			// Zyklus beeinflusst die angezeigte BPM-Zahl mit).
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 63)), module, beatsFactorCvInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::BEATS_CV_Y)), module, beatsFactorCvInputs[s]));
 
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 76)), module, p1Outputs[s]));
-			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 76)), module, p1ActiveLights[s]));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 84)), module, p2Outputs[s]));
-			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 84)), module, p2ActiveLights[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::P1_Y)), module, p1Outputs[s]));
+			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, L::P1_Y)), module, p1ActiveLights[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::P2_Y)), module, p2Outputs[s]));
+			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, L::P2_Y)), module, p2ActiveLights[s]));
 
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 92)), module, apoutOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::ALL_Y)), module, apoutOutputs[s]));
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 105)), module, addrExtInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::ADDR_CV_Y)), module, addrExtInputs[s]));
 			// Kanalwahl-CV direkt darunter, kein Divider noetig (gehoert
 			// thematisch zur selben Buchse darueber, analog zum bisherigen
 			// VOUT/TOUT-Paar ohne Trenner).
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 113)), module, addrExtChannelInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::ADDR_CH_Y)), module, addrExtChannelInputs[s]));
 
 			// Neue Ausgangsspalte (Kinovice-Wunsch): Voltage/Time-Ramp-Out,
 			// jetzt eigenstaendig zwischen Jacks-Spalte und Stage-Array statt
 			// in der Jacks-Spalte selbst - schafft dort Platz fuer die
 			// vergroesserte BPM-Anzeige (siehe oben).
-			// VOUT auf Hoehe von Start (y=20, siehe jacksCols-Spalte
-			// nebenan) hochgezogen, TOUT nur etwas hoeher (36 -> 34.5) -
-			// beides auf Kinovice-Wunsch, um unter der jetzt groesseren
-			// Beschriftung (siehe unten) Platz zu schaffen, ohne den
-			// bestehenden Ausgangs-Rahmen (12-61mm, siehe outputsFrameBottomMM
-			// oben - urspruenglich 44mm, dann 56mm, siehe dortiger Bugfix-
-			// Kommentar) zu aendern. Beide Buchsen bleiben damit klar innerhalb
-			// des Rahmens (VOUT-Oberkante ca. 15.8mm, TOUT-Label-Unterkante
-			// ca. 44.1mm).
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 20)), module, voutOutputs[s]));
-			// Gleiches Schriftbild wie Ext A-D (10pt, 5.5mm Versatz statt
-			// der vorherigen kompakten 6.5pt/4mm-Variante) - Kinovice-
-			// Wunsch nach einheitlicher, besser lesbarer Beschriftung.
-			// 14.5mm Pitch zu VOUT (statt vorher 12mm) - bei 10pt braucht
-			// das VOUT-Label ca. 9.6mm Platz (5.5mm Versatz + ca. 4.1mm
-			// Zeilenhoehe bei 10pt, siehe Kommentar am Dateianfang zur
-			// 3.7mm-Zeilenhoehe bei 9pt, linear hochskaliert) - bei
-			// 14.5mm Pitch bleiben der PJ301M-Oberkante von TOUT (Radius
-			// ~4.2mm) davor noch ca. 0.7mm Luft. Knapp, aber numerisch
-			// passend - bitte in Rack gegenchecken (siehe Hinweis am
-			// Dateianfang zum PanelLabel-System).
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 34.5f)), module, toutOutputs[s]));
-
-			// Neuer statischer Time-Output (Session "Time/Reference-Output-
-			// Trennung"): direkt unter TOUT, gleicher 14.5mm-Pitch wie
-			// VOUT->TOUT, bei y=49mm. Label-Unterkante ca. 58.6mm (5.5mm
-			// Versatz + ca. 4.1mm Zeilenhoehe bei 10pt, siehe Kommentar am
-			// VOUT-Label oben) - passt jetzt in den auf 61mm erweiterten
-			// Rahmen (outputsFrameBottomMM oben, Bugfix-Session), mit ca.
-			// 2.4mm Luft zur Rahmenunterkante statt vorher negativ (Label
-			// ragte ueber die alte 56mm-Grenze hinaus - daher der Kinovice-
-			// Report "Rahmen schneidet TIME ab").
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 49)), module, timeStaticOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[0])), module, voutOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[1])), module, toutOutputs[s]));
+			// Statischer Time-Output, direkt unter TOUT
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[2])), module, timeStaticOutputs[s]));
 		}
 
-		// --- Stage-Array (Mitte), Session "Hauptmodul-Relayout" (zweiter
-		// Anlauf nach Kinovice-Feedback zum ersten Entwurf) ---
-		//
+		// --- Stage-Array (Mitte) ---
 		// Aufbau pro Stage-Spalte: links zwei gestapelte Schieberegler
-		// (Voltage oben, Time darunter), rechts daneben EIN gemeinsamer
-		// Block aller Modifier-Buttons - jetzt in 2 statt 4 Spalten
-		// (Kinovice-Feedback "Buttons in zwei Spalten"), UND der bisherige
-		// volle-Breite-Block (Shape/Curve/TRange/Range) zieht in dieselbe
-		// schmale Button-Unterspalte um, statt separat quer ueber die volle
-		// Stage-Breite zu liegen. Beide Aenderungen zusammen machen die
-		// Stage-Spalte insgesamt SCHMALER (32mm statt 46mm im ersten
-		// Entwurf) und geben gleichzeitig der Slider-Unterspalte die
-		// komplette Rahmenhoehe frei - die Slider koennen dadurch von 30mm
-		// auf 42mm Weg wachsen (siehe StageSlider::TRAVEL_MM), mit deutlich mehr
-		// Abstand zur Stage-aktiv-LED darueber (war beim ersten Entwurf nur
-		// ca. 1mm Luft, Kinovice-Feedback "zu dicht an den LEDs").
-		//
-		// Beschriftung (Kinovice-Entscheidung "Option A", unveraendert):
-		// KEIN Label pro Button in jeder der 16 Stage-Spalten - stattdessen
-		// eine einmalige Legende rechts neben Stage 16 (siehe nach dieser
-		// Schleife), jetzt an die 2-Spalten/8-Zeilen-Gruppierung angepasst
-		// (eine Legendenzeile pro thematischer Zweier-Zeilen-Gruppe statt
-		// vorher pro Einzelzeile).
-		// 136-HP-Umbau: Slider -10 -> -8,6 und Taster-Unterspalte 1,5mm nach
-		// links, damit der Inhalt mittig im 28mm-Rahmen steht. Luecke Slider
-		// zu Curve-Trimpot jetzt ca. 2mm. Muss zu make_panel_sofonisba.py passen.
-		const float sliderColOffsetX = -8.6f;
-		// Slider-Oberkante jetzt buendig mit der OBERKANTE der ersten
-		// Buttonreihe statt mit deren Mittelpunkt (Kinovice-Feedback,
-		// zweite Runde: "Oberkante des Buttons ist besser, also um den
-		// Radius des Buttons hoeher"). LEDButton-Radius ~3mm (Rack-
-		// Standardgroesse) -> Oberkante = buttonRowsY[0] - 3 = 20-3 = 17.
-		// Hoehe kommt jetzt direkt aus StageSlider::HEIGHT_MM (50mm) - hier
-		// nur noch die Mittelpunkte:
-		//   voltSliderY = 17 (Oberkante) + HEIGHT_MM/2 (50/2=25) = 42
-		//   timeSliderY = voltSliderY + HEIGHT_MM (50) + 6mm Luecke = 98
-		const float voltSliderY = 42.f;
-		const float timeSliderY = 98.f;
-		// Slider-Unterkante liegt damit bei 98+25=123mm, 3mm Luft zu
-		// frameBottomMM (126) - knapp, aber passend.
-		// 13 -> 14,5: mittig zwischen Rahmenlinie (12mm) und Slider-Oberkante
-		// (17mm), vorher lagen die LEDs auf der Rahmenlinie.
-		const float stageLedY = 14.5f;
-		// 2-Spalten-Raster (Kinovice-Feedback "Buttons in zwei Spalten"),
-		// bewaehrter 8mm-Pitch. 8 Zeilen fuer 14 Modifier + 2 bewusst freie
-		// Plaetze (Platzreserve wie beim vorherigen 4x4-Entwurf), in
-		// thematischen Zweiergruppen wie zuvor: Puls/Output, Zustand/Halten,
-		// Adress-Fluss, Quelle/Override.
-		const float buttonColOffsets[2] = {0.5f, 8.5f};
-		const float buttonRowsY[8] = {20.f, 28.f, 36.f, 44.f, 52.f, 60.f, 68.f, 76.f};
-		// Shape/Curve/TRange/Range: jetzt Teil der Button-Unterspalte
-		// (mittig zwischen den beiden Button-Spalten, offsetX=4,5 = Mittelwert
-		// von buttonColOffsets), nicht mehr ueber die volle Stage-Breite.
-		const float shapeCurveOffsetX = 4.5f;
-		const float shapeCurveY = 88.f;
-		const float trangeOffsetX = 4.5f;
-		const float trangeY = 100.f;
-		const float rangeOffsetX = 4.5f;
-		const float rangeY = 115.f;
-
+		// (Voltage oben, Time darunter), rechts daneben alle Modifier-Buttons
+		// in 2 Spalten und darunter, in derselben schmalen Unterspalte,
+		// Shape/Curve, Time Range und Range. Beschriftet ist das einmalig in
+		// der Legende links von Stage 1 (Panel-SVG), nicht pro Stage.
 		for (int i = 0; i < NUM_STAGES; i++) {
-			float x = xStart + i * xStep;
-			float sliderX = x + sliderColOffsetX;
-
-			// Dekorativer Rahmen um die gesamte Stage-Spalte.
+			float x = L::X_START + i * L::X_STEP;
+			float sliderX = x + L::SLIDER_DX;
 
 			// --- Slider-Subspalte: Voltage oben, Time darunter. Groesse
 			// kommt jetzt fest aus StageSlider selbst (siehe Konstruktor
 			// dort) - createParamCentered() zentriert direkt korrekt, keine
 			// nachtraegliche box.size-Anpassung mehr noetig.
-			StageSlider* voltSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, voltSliderY)), module, Marf248::STAGE_VOLTAGE_PARAM + i);
+			StageSlider* voltSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, L::VOLT_Y)), module, Marf248::STAGE_VOLTAGE_PARAM + i);
 			addParam(voltSlider);
 
-			StageSlider* timeSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, timeSliderY)), module, Marf248::STAGE_TIME_PARAM + i);
+			StageSlider* timeSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, L::TIME_Y)), module, Marf248::STAGE_TIME_PARAM + i);
 			addParam(timeSlider);
 
 			// Stage-aktiv-Anzeige (A/B): oben ueber dem Slider-Block, mit
 			// jetzt ausreichend Abstand zum Slider darunter (siehe
-			// stageLedY-Kommentar oben).
-			addChild(createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(sliderX - 1.5f, stageLedY)), module, Marf248::STAGE_LIGHT_A + i));
-			addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(sliderX + 1.5f, stageLedY)), module, Marf248::STAGE_LIGHT_B + i));
+			// LED_Y im Skript).
+			addChild(createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(sliderX - L::LED_DX, L::LED_Y)), module, Marf248::STAGE_LIGHT_A + i));
+			addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(sliderX + L::LED_DX, L::LED_Y)), module, Marf248::STAGE_LIGHT_B + i));
 
 			// --- Button-Subspalte: 2x8-Raster in thematischen Zweiergruppen.
 			//   Gruppe Puls/Output:   Pulse1 | Pulse2  /  Skip  | Mute
@@ -4549,57 +4290,57 @@ struct Marf248Widget : ModuleWidget {
 			// alle vier beeinflussen direkt, ob/wie eine Stage nach aussen
 			// wahrnehmbar ist (Skip: komplett unsichtbar, Mute: stumm,
 			// Pulse1/2: erzeugen die Trigger, die Mute wieder unterdrueckt).
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[0])), module, Marf248::STAGE_PULSE1_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[0])), module, Marf248::STAGE_PULSE1_LIGHT + i));
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[0])), module, Marf248::STAGE_PULSE2_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[0])), module, Marf248::STAGE_PULSE2_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[0])), module, Marf248::STAGE_PULSE1_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[0])), module, Marf248::STAGE_PULSE1_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[0])), module, Marf248::STAGE_PULSE2_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[0])), module, Marf248::STAGE_PULSE2_LIGHT + i));
 
 
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[1])), module, Marf248::STAGE_SKIP_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[1])), module, Marf248::STAGE_SKIP_LIGHT + i));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[1])), module, Marf248::STAGE_MUTE_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[1])), module, Marf248::STAGE_MUTE_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[1])), module, Marf248::STAGE_SKIP_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[1])), module, Marf248::STAGE_SKIP_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[1])), module, Marf248::STAGE_MUTE_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[1])), module, Marf248::STAGE_MUTE_LIGHT + i));
 
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[2])), module, Marf248::STAGE_STOP_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[2])), module, Marf248::STAGE_STOP_LIGHT + i));
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[2])), module, Marf248::STAGE_SUSTAIN_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[2])), module, Marf248::STAGE_SUSTAIN_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[2])), module, Marf248::STAGE_STOP_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[2])), module, Marf248::STAGE_STOP_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[2])), module, Marf248::STAGE_SUSTAIN_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[2])), module, Marf248::STAGE_SUSTAIN_LIGHT + i));
 
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[3])), module, Marf248::STAGE_ENABLE_PARAM + i));
-			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[3])), module, Marf248::STAGE_ENABLE_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[3])), module, Marf248::STAGE_ENABLE_PARAM + i));
+			addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[3])), module, Marf248::STAGE_ENABLE_LIGHT + i));
 			// buttonColOffsets[1] in dieser Reihe bewusst frei.
 
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[4])), module, Marf248::STAGE_FIRST_PARAM + i));
-			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[4])), module, Marf248::STAGE_FIRST_LIGHT + i));
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[4])), module, Marf248::STAGE_LAST_PARAM + i));
-			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[4])), module, Marf248::STAGE_LAST_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[4])), module, Marf248::STAGE_FIRST_PARAM + i));
+			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[4])), module, Marf248::STAGE_FIRST_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[4])), module, Marf248::STAGE_LAST_PARAM + i));
+			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[4])), module, Marf248::STAGE_LAST_LIGHT + i));
 
-			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[5])), module, Marf248::STAGE_SLOPE_PARAM + i));
-			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[5])), module, Marf248::STAGE_SLOPE_LIGHT + i));
+			addParam(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[5])), module, Marf248::STAGE_SLOPE_PARAM + i));
+			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[5])), module, Marf248::STAGE_SLOPE_LIGHT + i));
 			// Quantized Glide (siehe MOD_QUANT_GLIDE in Marf248.hpp): belegt
 			// den bisher freien buttonColOffsets[1]-Slot in dieser Reihe,
 			// thematisch direkt neben Slope (nur mit Slope zusammen wirksam).
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[5])), module, Marf248::STAGE_QUANTGLIDE_PARAM + i));
-			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[5])), module, Marf248::STAGE_QUANTGLIDE_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[5])), module, Marf248::STAGE_QUANTGLIDE_PARAM + i));
+			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[5])), module, Marf248::STAGE_QUANTGLIDE_LIGHT + i));
 
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[6])), module, Marf248::STAGE_QUANT_PARAM + i));
-			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[6])), module, Marf248::STAGE_QUANT_LIGHT + i));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[6])), module, Marf248::STAGE_VOLTEXT_PARAM + i));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[6])), module, Marf248::STAGE_VOLTEXT_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[6])), module, Marf248::STAGE_QUANT_PARAM + i));
+			addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[6])), module, Marf248::STAGE_QUANT_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[6])), module, Marf248::STAGE_VOLTEXT_PARAM + i));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[6])), module, Marf248::STAGE_VOLTEXT_LIGHT + i));
 
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[7])), module, Marf248::STAGE_TIMEEXT_PARAM + i));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[7])), module, Marf248::STAGE_TIMEEXT_LIGHT + i));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[7])), module, Marf248::STAGE_NORMALIZE_PARAM + i));
-			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[7])), module, Marf248::STAGE_NORMALIZE_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[7])), module, Marf248::STAGE_TIMEEXT_PARAM + i));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[7])), module, Marf248::STAGE_TIMEEXT_LIGHT + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[7])), module, Marf248::STAGE_NORMALIZE_PARAM + i));
+			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[7])), module, Marf248::STAGE_NORMALIZE_LIGHT + i));
 
 			// --- Shape/Curve/TRange/Range: jetzt in der Button-Unterspalte
 			// (mittig zwischen den zwei Button-Spalten), NICHT mehr ueber
 			// die volle Stage-Breite - das macht der Slider-Unterspalte
 			// erst die komplette Rahmenhoehe frei (siehe Kommentar oben).
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + shapeCurveOffsetX + 4.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_PARAM + i));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + shapeCurveOffsetX + 1.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_EXP_LIGHT + i));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + shapeCurveOffsetX + 7.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_LOG_LIGHT + i));
-			addParam(createParamCentered<StageCurveTrimpot>(mm2px(Vec(x + shapeCurveOffsetX - 4.f, shapeCurveY)), module, Marf248::STAGE_CURVE_PARAM + i));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(x + L::SHAPE_DX, L::CURVE_Y)), module, Marf248::STAGE_SHAPE_PARAM + i));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::SHAPE_LED_DX[0], L::CURVE_Y)), module, Marf248::STAGE_SHAPE_EXP_LIGHT + i));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::SHAPE_LED_DX[1], L::CURVE_Y)), module, Marf248::STAGE_SHAPE_LOG_LIGHT + i));
+			addParam(createParamCentered<StageCurveTrimpot>(mm2px(Vec(x + L::CURVE_DX, L::CURVE_Y)), module, Marf248::STAGE_CURVE_PARAM + i));
 
 			// Time Range (TR1-4): eigene Reihe, mittig in der Button-
 			// Unterspalte. TrangeButton zeichnet sich komplett selbst (kein
@@ -4608,7 +4349,7 @@ struct Marf248Widget : ModuleWidget {
 			// mit der ererbten LEDButton-Default-Groesse, danach wird
 			// box.size auf 9x9mm vergroessert und um denselben Mittelpunkt
 			// neu zentriert.
-			TrangeButton* trangeBtn = createParamCentered<TrangeButton>(mm2px(Vec(x + trangeOffsetX, trangeY)), module, Marf248::STAGE_TRANGE_PARAM + i);
+			TrangeButton* trangeBtn = createParamCentered<TrangeButton>(mm2px(Vec(x + L::SUB_DX, L::TRANGE_Y)), module, Marf248::STAGE_TRANGE_PARAM + i);
 			Vec trangeCenter = trangeBtn->box.getCenter();
 			trangeBtn->box.size = mm2px(Vec(9.f, 9.f));
 			trangeBtn->box.pos = trangeCenter.minus(trangeBtn->box.size.div(2));
@@ -4616,50 +4357,24 @@ struct Marf248Widget : ModuleWidget {
 
 			// Range: eigene Reihe unten, mittig in der Button-Unterspalte,
 			// mit eingeblendeter Zustands-Abkuerzung (siehe RangeKnob).
-			addParam(createParamCentered<RangeKnob>(mm2px(Vec(x + rangeOffsetX, rangeY)), module, Marf248::STAGE_RANGE_PARAM + i));
+			addParam(createParamCentered<RangeKnob>(mm2px(Vec(x + L::SUB_DX, L::RANGE_Y)), module, Marf248::STAGE_RANGE_PARAM + i));
 		}
 
-		// HINWEIS: die einmalige Stage-Array-Legende (Kinovice-Entscheidung
-		// "Option A") aus den ersten beiden Session-Iterationen wurde
-		// wieder entfernt - sie kollidierte mit der Section-B-Ausgangs-
-		// spalte (VOUT/TOUT): dort stehen real nur ca. 4mm Luft zur
-		// Verfuegung (colBOutputs hat selbst schon 12mm Rahmenbreite), die
-		// Legendentexte brauchen aber je nach Zeile bis zu ca. 35mm - genau
-		// das war der von Kinovice als "Text bei Section B, vermutlich von
-		// den Expandern" gemeldete Fehler (tatsaechlich unsere eigene, zu
-		// eng platzierte Legende, kein Expander-Bezug). Die vollstaendige
-		// Beschriftung der Stage-Spalte braucht einen eigenen Design-
-		// Durchgang mit bewusst eingeplantem Platzbedarf, statt sie in die
-		// zufaellig uebrige Luecke vor Section B zu quetschen - kommt daher
-		// wie ohnehin geplant als eigene Folge-Session (zusammen mit der
-		// Beschriftung von Controls-/Jacks-/Ext-/Preset-Spalte).
-
-		// Stage-Legende steht im Panel-SVG.
-
-		// Global Clear: einzelner, geteilter Taster mittig ueber dem
-		// Stage-Array (kein Bezug zu einer einzelnen Section, siehe
-		// Kommentar bei CLEAR_PARAM). Zentriert ueber die 16 Stages selbst
-		// (xStart..letzte Stage), nicht ueber die Controls-Spalten, da diese
-		// jetzt durch die neuen Jacks-Spalten weiter aussen liegen.
-		// Y=6 statt vorher 8 (Kinovice-Feedback "etwas hoeher, auf der
-		// Mitte zwischen Stage-Oberkante und Modulrahmen"): Modulrahmen
-		// liegt bei y=0, Stage-Oberkante (frameTopMM) bei y=12, Mitte also
-		// bei 6.
-		// Die Taster sitzen jetzt rechts neben dem zentrierten Modulnamen (Titelbreite ca. 27mm,
-		// dazu ca. 10mm Abstand): erster Taster 24mm rechts von der Panelmitte, Abstand 12mm.
-		float colClear = titleCenterMM + 24.f;
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colClear, 6)), module, Marf248::CLEAR_PARAM));
-		addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(colClear, 6)), module, Marf248::CLEAR_LIGHT));
+		// Global Clear: einzelner, geteilter Taster ohne Bezug zu einer
+		// Section (siehe Kommentar bei CLEAR_PARAM), rechts neben dem
+		// zentrierten Modulnamen.
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[0], L::TOP_Y)), module, Marf248::CLEAR_PARAM));
+		addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(L::TOP_X[0], L::TOP_Y)), module, Marf248::CLEAR_LIGHT));
 
 		// Reset Values: direkt neben Global Clear, gleiche Reihe, andere
 		// Lichtfarbe (Gelb statt Rot) zur klaren optischen Unterscheidung.
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colClear + 12.f, 6)), module, Marf248::RESET_VALUES_PARAM));
-		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(colClear + 12.f, 6)), module, Marf248::RESET_VALUES_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[1], L::TOP_Y)), module, Marf248::RESET_VALUES_PARAM));
+		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(L::TOP_X[1], L::TOP_Y)), module, Marf248::RESET_VALUES_LIGHT));
 
 		// Auto-Fill: dritter Button in derselben Reihe, blaues Licht zur
 		// Unterscheidung von Clear (rot) und Reset Values (gelb).
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colClear + 24.f, 6)), module, Marf248::AUTOFILL_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colClear + 24.f, 6)), module, Marf248::AUTOFILL_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[2], L::TOP_Y)), module, Marf248::AUTOFILL_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::TOP_X[2], L::TOP_Y)), module, Marf248::AUTOFILL_LIGHT));
 
 		// --- Preset-Spalte ganz rechts (Manual "PRESETS AND QUANTIZATION
 		// SCALES"), spiegelbildlich zur External-CV-Spalte ganz links.
@@ -4667,68 +4382,23 @@ struct Marf248Widget : ModuleWidget {
 		// durchgehenden Spalte - passt in die volle Panel-Hoehe, daher
 		// separat statt in eine der bestehenden, bereits engen Spalten
 		// gequetscht (siehe Projektnotizen zur Layout-Entscheidung).
-		float colPresets = colBControls + colToControlsGap;
-
-		// Inhalt beginnt erst bei 20mm (statt 14mm) - bei der jetzt
-		// einheitlichen Oberkante von 12mm (wie alle anderen Spalten) ragte
-		// der LOAD-Button bei 14mm sonst leicht ueber den Rahmenrand hinaus.
-		//
-		// Spalten-Header "PRESETS": vertikal rechts neben dem LOAD/SAVE/
-		// SCALE/KEY-Viererblock (Kinovice-Wunsch, Korrektur nach erster
-		// Fassung - die betraf faelschlich die 12 Ziffern statt des
-		// Spaltennamens). Ankerpunkt vertikal mittig zwischen LOAD (20)
-		// und KEY (44), also y=32 - der Viererblock spannt dabei 24mm auf
-		// (17-47mm inkl. Button-Radius), reichlich Platz fuer eine deutlich
-		// groessere Schrift als bei den seitlichen Button-Labels (16pt statt
-		// 6.5pt): "PRESETS" (7 Zeichen) braucht vertikal ca. 20.9mm
-		// (Zeichenbreite ~0.55*16/2.9528 = 2.98mm/Zeichen), passt mit ca.
-		// 4.5mm Luft je Seite. Horizontal bleibt bei 6mm Versatz + halber
-		// Zeilenhoehe (~3.25mm) noch ca. 0.75mm Luft zum 10mm-Rahmenrand.
-
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[0])), module, Marf248::LOAD_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[0])), module, Marf248::LOAD_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[1])), module, Marf248::SAVE_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[1])), module, Marf248::SAVE_LIGHT));
 
 		// Scale/Key (Manual "Changing Key"/"Changing Scale"): gleiches
 		// Arm-Taster-Muster wie LOAD/SAVE, direkt darunter in derselben
 		// Spalte, reusen die 12 Preset-Taster weiter unten als Doppel-
 		// belegung (siehe process()-Logik).
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_LIGHT));
-
-
-		const float presetStartY = 55.f;
-		const float presetStepY = 6.f;
-
-		// Spalten-Header fuer den Zwoelfer-Block, gleiches Prinzip wie
-		// "PRESETS" beim Viererblock oben: vertikal, rechts daneben,
-		// mittig auf die Blockmitte zentriert (y=(55+121)/2=88). Deutlich
-		// mehr Luft als beim Viererblock (72mm Blockhoehe statt 24mm),
-		// daher bleibt "PRESET NR" bei gleicher Schriftgroesse (16pt, fuer
-		// einheitliches Erscheinungsbild mit "PRESETS") komfortabel
-		// mittig, ohne die Rahmenkanten (55-3=52 bis 121+3=124mm) auch nur
-		// annaehernd auszureizen.
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[2])), module, Marf248::SCALE_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[2])), module, Marf248::SCALE_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[3])), module, Marf248::KEY_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[3])), module, Marf248::KEY_LIGHT));
 
 		for (int p = 0; p < 12; p++) {
-			float y = presetStartY + p * presetStepY;
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_PARAM + p));
-			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_LIGHT + p));
-			// 6mm Pitch (Button-Radius 3mm je Seite = 0mm Luft) - Labels
-			// unterhalb sind hier unmoeglich, daher reine Ziffer seitlich,
-			// horizontal (nur 1-2 Zeichen, passt auch bei sehr wenig
-			// Breite). Bleibt bewusst horizontal - nur der Spaltenname
-			// steht vertikal, siehe oben. 13pt statt vorher 6.5pt
-			// (Kinovice-Wunsch "Zahlen groesser") - Obergrenze liegt bei
-			// ca. 14.7pt: die Ziffern sitzen bei 6mm Pitch alle in
-			// derselben schmalen Spalte links neben der Taster-Spalte,
-			// bei zu grosser Schrift wuerden Nachbar-Ziffern (z.B. "9" zu
-			// "10") sich beruehren. 13pt haelt hier noch reichlich
-			// Abstand (ca. 1mm Luft) und passt gleichzeitig horizontal
-			// klar in den 10mm-Rahmenhalbwert (zweistellig "12" braucht
-			// bei 13pt ca. 4.8mm, plus 4mm Versatz = 8.8mm).
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::SLOT_Y[p])), module, Marf248::PRESET_PARAM + p));
+			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(L::PRESET_X, L::SLOT_Y[p])), module, Marf248::PRESET_LIGHT + p));
 		}
 	}
 
@@ -4756,14 +4426,10 @@ struct Marf248Widget : ModuleWidget {
 // Refaktor von Marf248Widget: die bestehende, bereits getestete
 // Vollversion bleibt komplett unberuehrt - gleiche Begruendung wie bei
 // PanelBackground in den Expander-Dateien (siehe dortige Kommentare).
-// Die Y-Offsets/Konstanten (sliderColOffsetX, voltSliderY, timeSliderY,
-// stageLedY, buttonColOffsets, buttonRowsY, shapeCurveY, trangeY,
-// rangeY, frameWidthMM/frameTopMM/frameBottomMM) sind 1:1 aus der
-// bereits getesteten Stage-Spalte von Marf248Widget uebernommen - EIN
-// Slot statt 16, aber intern unveraendertes, bewaehrtes Layout (kein
-// vertikales Zusammenquetschen, keine neue Ueberlappungsgefahr). Der
-// Auswahl-Knob/Aktivieren-Button sitzt stattdessen in einer separaten
-// Spalte LINKS neben dem Stage-Slot, ausserhalb von dessen Y-Raster.
+// Die Masse des Stage-Slots stehen in LuciaLayout.hpp (erzeugt von
+// make_panel_lucia.py). Der Auswahl-Knob/Aktivieren-Button sitzt in einer
+// separaten Spalte LINKS neben dem Stage-Slot, ausserhalb von dessen
+// Y-Raster.
 //
 // Stand dieser Session: Panel enthaelt Auswahl/Aktivieren + den
 // vollstaendigen Single-Stage-Slot (alle Voltage/Time/Range/Curve/
@@ -4934,45 +4600,12 @@ struct Marf248CompactWidget : ModuleWidget {
 		setModule(module);
 
 		// Panel-Grafik (Hintergrund, Rahmen, Ausgangsplatten, Trennlinien,
-		// Legende, alle Beschriftungen) kommt seit der SVG-Umstellung aus
-		// res/Lucia.svg, erzeugt mit make_panel_lucia.py. Ersetzt PanelBackground/
-		// PanelBorder/StageFrame/HDivider/PanelLabel/addStageLegend in diesem
-		// Widget. Alle Positionen hier muessen mit dem Skript uebereinstimmen.
-		//
-		// Spalten wie Sofonisba (Bedienspalte 20mm mit Beschriftung daneben),
-		// mit zwei Lucia-Besonderheiten: Buchsenspalte 24mm (die 22mm breite
-		// BPM-Anzeige passt hinein) und VOUT-Spalte 16mm (Platz fuer den
-		// 14mm-Auswahl-Knopf). Rahmenbreiten selbst stehen nur im Skript.
-		const float colToControlsGap = 22.f;     // 10 + 10 + 2mm Luft
-		const float gapControlsToJacks = 24.f;   // 10 + 12 + 2mm Luft
-		const float gapJacksToOutputs = 22.f;    // 12 + 8 + 2mm Luft
-		const float gapOutputsToStage = 26.f;
-		const float presetFrameWidthMM = 20.f;
-		// Bauteile der Bedienspalte 2,5mm und Buchsen der Buchsenspalte 1,5mm
-		// zur unbeschrifteten Seite versetzt, wie bei Sofonisba (muss zu
-		// CTRL_ELEM_SHIFT/JACK_ELEM_SHIFT in make_panel_lucia.py passen).
-		const float ctrlElemShiftMM = 2.5f;
-		const float jackElemShiftMM = 1.5f;
-
-		float colExt = 18.f;
-		float colAControls = colExt + colToControlsGap;
-		float colAJacks = colAControls + gapControlsToJacks;
-		float colAOutputs = colAJacks + gapJacksToOutputs;
-		// xStart: Position des EINEN Stage-Slots (rechts neben der Legende).
-		float xStart = colAOutputs + gapOutputsToStage + STAGE_LEGEND_WIDTH_MM;
-		// Section B folgt direkt auf den einen Slot.
-		float colBOutputs = xStart + gapOutputsToStage;
-		float colBJacks = colBOutputs + gapJacksToOutputs;
-		float colBControls = colBJacks + gapControlsToJacks;
-		float colPresets = colBControls + colToControlsGap;
-
-		// HP aus dem Platzbedarf: rechte Preset-Rahmenkante + 10mm Rand,
-		// aufgerundet (ergibt 53 HP, vorher 51 HP mit 14mm-Bedienspalte).
-		// make_panel_lucia.py rechnet identisch, setPanel() uebernimmt die
-		// Breite dann aus dem SVG.
-		int hpInt = (int) std::ceil((colPresets + presetFrameWidthMM / 2.f + 10.f) / 5.08f);
-		const float HP = (float) hpInt;
-		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+		// Legende, alle Beschriftungen) aus res/Lucia.svg, erzeugt mit
+		// make_panel_lucia.py. setPanel() setzt auch box.size (53 HP).
+		// Alle Positionen unten (mm) kommen aus LuciaLayout.hpp, das dasselbe
+		// Skript schreibt. Ein Bauteil verschieben: Wert im Skript aendern,
+		// Skript ausfuehren, neu kompilieren.
+		namespace L = LuciaLayout;
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Lucia.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -4980,36 +4613,29 @@ struct Marf248CompactWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Modulname zentriert (steht im SVG); Clear/Reset/Auto-Fill rechts daneben.
-		const float titleCenterMM = HP * 5.08f / 2.f;
-		const float btnX0 = titleCenterMM + 18.f;   // Clear; Reset und Auto-Fill folgen im Abstand von 12mm
-
 		// Zeigt, an welcher Lucia ein Scacchi angedockt ist. Unter dem
 		// Modulnamen, Beschriftung SCACCHI steht im SVG.
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(titleCenterMM - 4.5f, 10.f)), module, Marf248::SCACCHI_LINK_LIGHT));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(L::LINK_X, L::LINK_Y)), module, Marf248::SCACCHI_LINK_LIGHT));
 
 		// --- External-CV-Spalte ganz links (vier modulweit geteilte Eingaenge)
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 22)), module, Marf248::EXT_A_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 44)), module, Marf248::EXT_B_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 66)), module, Marf248::EXT_C_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 88)), module, Marf248::EXT_D_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[0])), module, Marf248::EXT_A_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[1])), module, Marf248::EXT_B_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[2])), module, Marf248::EXT_C_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_EXT, L::EXT_Y[3])), module, Marf248::EXT_D_INPUT));
 
 		// --- Stage-Auswahl unter VOUT/TOUT/TIME von Section A: Auswahl-Knopf +
 		// Aktivieren-Taster. pendingStage/displayedStage gelten modulweit fuer
 		// beide Sections, daher genuegt EINE Instanz.
 		StageSelectKnob* selectKnob = new StageSelectKnob;
 		selectKnob->module = module;
-		selectKnob->box.pos = mm2px(Vec(colAOutputs, 84.f)).minus(selectKnob->box.size.div(2));
+		selectKnob->box.pos = mm2px(Vec(L::OUT_X[0], L::SELECT_Y)).minus(selectKnob->box.size.div(2));
 		addChild(selectKnob);
 		StageActivateButton* activateBtn = new StageActivateButton;
 		activateBtn->module = module;
-		activateBtn->box.pos = mm2px(Vec(colAOutputs, 106.f)).minus(activateBtn->box.size.div(2));
+		activateBtn->box.pos = mm2px(Vec(L::OUT_X[0], L::ACTIVATE_Y)).minus(activateBtn->box.size.div(2));
 		addChild(activateBtn);
 
 		// --- Section A und B: identischer Aufbau wie Marf248Widget
-		float controlsCols[2] = {colAControls, colBControls};
-		float jacksCols[2] = {colAJacks, colBJacks};
-		float outputsCols[2] = {colAOutputs, colBOutputs};
 		int runParams[2] = {Marf248::RUN_A_PARAM, Marf248::RUN_B_PARAM};
 		int runLights[2] = {Marf248::RUN_A_LIGHT, Marf248::RUN_B_LIGHT};
 		int modeParams[2] = {Marf248::MODE_A_PARAM, Marf248::MODE_B_PARAM};
@@ -5044,99 +4670,84 @@ struct Marf248CompactWidget : ModuleWidget {
 		int beatsFactorCvInputs[2] = {Marf248::BEATS_FACTOR_CV_A_INPUT, Marf248::BEATS_FACTOR_CV_B_INPUT};
 
 		for (int s = 0; s < 2; s++) {
-			// ctrlFrame/jackFrame = Mitte der Rahmen, ctrl/jack = Achse der
-			// Bauteile (versetzt, siehe ctrlElemShiftMM/jackElemShiftMM oben).
-			float ctrl = controlsCols[s] + (s == 0 ? ctrlElemShiftMM : -ctrlElemShiftMM);
-			float jackFrame = jacksCols[s];
-			float jack = jackFrame + (s == 0 ? jackElemShiftMM : -jackElemShiftMM);
-			float outCol = outputsCols[s];
+			// Achsen der Bauteile, zur unbeschrifteten Seite versetzt (siehe
+			// CTRL_ELEM_SHIFT/JACK_ELEM_SHIFT im Skript)
+			const float ctrl = L::CTRL_X[s];
+			const float jack = L::JACK_X[s];
 
 			// Bedienspalte: Tempo-Knopf, Attenuverter, Beats Factor, Run,
 			// Mode/Pendulum, Stage-Adresse
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(ctrl, 20)), module, timeMultParams[s]));
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 30)), module, timeMultAttenParams[s]));
-			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, 38)), module, beatsFactorParams[s]));
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(ctrl, L::TEMPO_Y)), module, timeMultParams[s]));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, L::ATTEN_Y)), module, timeMultAttenParams[s]));
+			addParam(createParamCentered<BeatsFactorTrimpot>(mm2px(Vec(ctrl, L::BEATS_Y)), module, beatsFactorParams[s]));
 
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 50)), module, runParams[s]));
-			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, 50)), module, runLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::RUN_Y)), module, runParams[s]));
+			addChild(createLightCentered<MediumLight<RedGreenBlueLight>>(mm2px(Vec(ctrl, L::RUN_Y)), module, runLights[s]));
 
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 64)), module, modeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 64)), module, modeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 72)), module, pendulumParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 72)), module, pendulumLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::REV_Y)), module, modeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::REV_Y)), module, modeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::PEND_Y)), module, pendulumParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::PEND_Y)), module, pendulumLights[s]));
 
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, 83)), module, addrKnobParams[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 91)), module, addrModeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 91)), module, addrModeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 99)), module, addrContParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 99)), module, addrContLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 107)), module, addrStrobeParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 107)), module, addrStrobeLights[s]));
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, 115)), module, addrResetParams[s]));
-			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, 115)), module, addrResetLights[s]));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(ctrl, L::ADDR_Y)), module, addrKnobParams[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::ADDR_EXT_Y)), module, addrModeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::ADDR_EXT_Y)), module, addrModeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::ADDR_CONT_Y)), module, addrContParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::ADDR_CONT_Y)), module, addrContLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::STROBE_Y)), module, addrStrobeParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::STROBE_Y)), module, addrStrobeLights[s]));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(ctrl, L::RESET_Y)), module, addrResetParams[s]));
+			addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(ctrl, L::RESET_Y)), module, addrResetLights[s]));
 
 			// Buchsenspalte: Start/Stop, Tempo-CV, BPM-Anzeige (mittig im
 			// Rahmen), Beats-CV, P1/P2/All Pulses, Adress-CV + Kanalwahl
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 20)), module, startInputs[s]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 28)), module, stopInputs[s]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 41)), module, timeMultCvInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::START_Y)), module, startInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::STOP_Y)), module, stopInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::TEMPO_CV_Y)), module, timeMultCvInputs[s]));
 
 			TempoBpmDisplay* bpmDisplay = new TempoBpmDisplay;
 			bpmDisplay->box.size = mm2px(Vec(22.f, 9.f));
-			bpmDisplay->box.pos = mm2px(Vec(jackFrame, 51)).minus(bpmDisplay->box.size.div(2));
+			bpmDisplay->box.pos = mm2px(Vec(L::BPM_X[s], L::BPM_Y)).minus(bpmDisplay->box.size.div(2));
 			bpmDisplay->module = dynamic_cast<Marf248*>(module);
 			bpmDisplay->section = s;
 			addChild(bpmDisplay);
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 63)), module, beatsFactorCvInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::BEATS_CV_Y)), module, beatsFactorCvInputs[s]));
 
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 76)), module, p1Outputs[s]));
-			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 76)), module, p1ActiveLights[s]));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 84)), module, p2Outputs[s]));
-			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, 84)), module, p2ActiveLights[s]));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, 92)), module, apoutOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::P1_Y)), module, p1Outputs[s]));
+			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, L::P1_Y)), module, p1ActiveLights[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::P2_Y)), module, p2Outputs[s]));
+			addChild(createLightCentered<PulseRingLight>(mm2px(Vec(jack, L::P2_Y)), module, p2ActiveLights[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jack, L::ALL_Y)), module, apoutOutputs[s]));
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 105)), module, addrExtInputs[s]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, 113)), module, addrExtChannelInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::ADDR_CV_Y)), module, addrExtInputs[s]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jack, L::ADDR_CH_Y)), module, addrExtChannelInputs[s]));
 
 			// Ausgangsspalte VOUT/TOUT/TIME
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 20)), module, voutOutputs[s]));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 34.5f)), module, toutOutputs[s]));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outCol, 49)), module, timeStaticOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[0])), module, voutOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[1])), module, toutOutputs[s]));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OUT_X[s], L::OUT_Y[2])), module, timeStaticOutputs[s]));
 		}
 
-		// --- Single-Stage-Slot bei xStart: Layout wie eine Stage-Spalte von
+		// --- Single-Stage-Slot bei X_START: Layout wie eine Stage-Spalte von
 		// Marf248Widget, alle 16 Widget-Sets uebereinander, Sichtbarkeit
 		// steuert step() unten.
-		const float sliderColOffsetX = -10.f;
-		const float voltSliderY = 42.f;
-		const float timeSliderY = 98.f;
-		const float stageLedY = 14.5f; // wie Sofonisba: mittig zwischen Rahmenlinie und Slider
-		const float buttonColOffsets[2] = {2.f, 10.f};
-		const float buttonRowsY[8] = {20.f, 28.f, 36.f, 44.f, 52.f, 60.f, 68.f, 76.f};
-		const float shapeCurveOffsetX = 6.f;
-		const float shapeCurveY = 88.f;
-		const float trangeOffsetX = 6.f;
-		const float trangeY = 100.f;
-		const float rangeOffsetX = 6.f;
-		const float rangeY = 115.f;
-
-		float x = xStart;
-		float sliderX = x + sliderColOffsetX;
+		const float x = L::X_START;
+		float sliderX = x + L::SLIDER_DX;
 
 		for (int i = 0; i < NUM_STAGES; i++) {
-			ParamWidget* voltSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, voltSliderY)), module, Marf248::STAGE_VOLTAGE_PARAM + i);
+			ParamWidget* voltSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, L::VOLT_Y)), module, Marf248::STAGE_VOLTAGE_PARAM + i);
 			addParam(voltSlider);
 			stageWidgets[i].push_back(voltSlider);
 
-			ParamWidget* timeSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, timeSliderY)), module, Marf248::STAGE_TIME_PARAM + i);
+			ParamWidget* timeSlider = createParamCentered<StageSlider>(mm2px(Vec(sliderX, L::TIME_Y)), module, Marf248::STAGE_TIME_PARAM + i);
 			addParam(timeSlider);
 			stageWidgets[i].push_back(timeSlider);
 
-			app::LightWidget* stageLedA = createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(sliderX - 1.5f, stageLedY)), module, Marf248::STAGE_LIGHT_A + i);
+			app::LightWidget* stageLedA = createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(sliderX - L::LED_DX, L::LED_Y)), module, Marf248::STAGE_LIGHT_A + i);
 			addChild(stageLedA);
 			stageWidgets[i].push_back(stageLedA);
-			app::LightWidget* stageLedB = createLightCentered<MediumLight<RedLight>>(mm2px(Vec(sliderX + 1.5f, stageLedY)), module, Marf248::STAGE_LIGHT_B + i);
+			app::LightWidget* stageLedB = createLightCentered<MediumLight<RedLight>>(mm2px(Vec(sliderX + L::LED_DX, L::LED_Y)), module, Marf248::STAGE_LIGHT_B + i);
 			addChild(stageLedB);
 			stageWidgets[i].push_back(stageLedB);
 
@@ -5147,93 +4758,90 @@ struct Marf248CompactWidget : ModuleWidget {
 				stageWidgets[i].push_back(l);
 			};
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[0])), module, Marf248::STAGE_PULSE1_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[0])), module, Marf248::STAGE_PULSE1_LIGHT + i));
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[0])), module, Marf248::STAGE_PULSE2_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[0])), module, Marf248::STAGE_PULSE2_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[0])), module, Marf248::STAGE_PULSE1_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[0])), module, Marf248::STAGE_PULSE1_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[0])), module, Marf248::STAGE_PULSE2_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[0])), module, Marf248::STAGE_PULSE2_LIGHT + i));
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[1])), module, Marf248::STAGE_SKIP_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[1])), module, Marf248::STAGE_SKIP_LIGHT + i));
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[1])), module, Marf248::STAGE_MUTE_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[1])), module, Marf248::STAGE_MUTE_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[1])), module, Marf248::STAGE_SKIP_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[1])), module, Marf248::STAGE_SKIP_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[1])), module, Marf248::STAGE_MUTE_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[1])), module, Marf248::STAGE_MUTE_LIGHT + i));
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[2])), module, Marf248::STAGE_STOP_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[2])), module, Marf248::STAGE_STOP_LIGHT + i));
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[2])), module, Marf248::STAGE_SUSTAIN_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[2])), module, Marf248::STAGE_SUSTAIN_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[2])), module, Marf248::STAGE_STOP_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[2])), module, Marf248::STAGE_STOP_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[2])), module, Marf248::STAGE_SUSTAIN_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[2])), module, Marf248::STAGE_SUSTAIN_LIGHT + i));
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[3])), module, Marf248::STAGE_ENABLE_PARAM + i),
-			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[3])), module, Marf248::STAGE_ENABLE_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[3])), module, Marf248::STAGE_ENABLE_PARAM + i),
+			          createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[3])), module, Marf248::STAGE_ENABLE_LIGHT + i));
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[4])), module, Marf248::STAGE_FIRST_PARAM + i),
-			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[4])), module, Marf248::STAGE_FIRST_LIGHT + i));
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[4])), module, Marf248::STAGE_LAST_PARAM + i),
-			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[4])), module, Marf248::STAGE_LAST_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[4])), module, Marf248::STAGE_FIRST_PARAM + i),
+			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[4])), module, Marf248::STAGE_FIRST_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[4])), module, Marf248::STAGE_LAST_PARAM + i),
+			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[4])), module, Marf248::STAGE_LAST_LIGHT + i));
 
-			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[5])), module, Marf248::STAGE_SLOPE_PARAM + i),
-			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[5])), module, Marf248::STAGE_SLOPE_LIGHT + i));
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[5])), module, Marf248::STAGE_QUANTGLIDE_PARAM + i),
-			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[5])), module, Marf248::STAGE_QUANTGLIDE_LIGHT + i));
+			addModBtn(createParamCentered<StageModBroadcastButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[5])), module, Marf248::STAGE_SLOPE_PARAM + i),
+			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[5])), module, Marf248::STAGE_SLOPE_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[5])), module, Marf248::STAGE_QUANTGLIDE_PARAM + i),
+			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[5])), module, Marf248::STAGE_QUANTGLIDE_LIGHT + i));
 
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[6])), module, Marf248::STAGE_QUANT_PARAM + i),
-			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[6])), module, Marf248::STAGE_QUANT_LIGHT + i));
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[6])), module, Marf248::STAGE_VOLTEXT_PARAM + i),
-			          createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[6])), module, Marf248::STAGE_VOLTEXT_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[6])), module, Marf248::STAGE_QUANT_PARAM + i),
+			          createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[6])), module, Marf248::STAGE_QUANT_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[6])), module, Marf248::STAGE_VOLTEXT_PARAM + i),
+			          createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[6])), module, Marf248::STAGE_VOLTEXT_LIGHT + i));
 
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[7])), module, Marf248::STAGE_TIMEEXT_PARAM + i),
-			          createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + buttonColOffsets[0], buttonRowsY[7])), module, Marf248::STAGE_TIMEEXT_LIGHT + i));
-			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[7])), module, Marf248::STAGE_NORMALIZE_PARAM + i),
-			          createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x + buttonColOffsets[1], buttonRowsY[7])), module, Marf248::STAGE_NORMALIZE_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[7])), module, Marf248::STAGE_TIMEEXT_PARAM + i),
+			          createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::BTN_DX[0], L::BTN_Y[7])), module, Marf248::STAGE_TIMEEXT_LIGHT + i));
+			addModBtn(createParamCentered<LEDButton>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[7])), module, Marf248::STAGE_NORMALIZE_PARAM + i),
+			          createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x + L::BTN_DX[1], L::BTN_Y[7])), module, Marf248::STAGE_NORMALIZE_LIGHT + i));
 
-			ParamWidget* shapeBtn = createParamCentered<LEDButton>(mm2px(Vec(x + shapeCurveOffsetX + 4.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_PARAM + i);
+			ParamWidget* shapeBtn = createParamCentered<LEDButton>(mm2px(Vec(x + L::SHAPE_DX, L::CURVE_Y)), module, Marf248::STAGE_SHAPE_PARAM + i);
 			addParam(shapeBtn);
 			stageWidgets[i].push_back(shapeBtn);
-			app::LightWidget* shapeExpLight = createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + shapeCurveOffsetX + 1.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_EXP_LIGHT + i);
+			app::LightWidget* shapeExpLight = createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::SHAPE_LED_DX[0], L::CURVE_Y)), module, Marf248::STAGE_SHAPE_EXP_LIGHT + i);
 			addChild(shapeExpLight);
 			stageWidgets[i].push_back(shapeExpLight);
-			app::LightWidget* shapeLogLight = createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + shapeCurveOffsetX + 7.f, shapeCurveY)), module, Marf248::STAGE_SHAPE_LOG_LIGHT + i);
+			app::LightWidget* shapeLogLight = createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(x + L::SHAPE_LED_DX[1], L::CURVE_Y)), module, Marf248::STAGE_SHAPE_LOG_LIGHT + i);
 			addChild(shapeLogLight);
 			stageWidgets[i].push_back(shapeLogLight);
-			ParamWidget* curveTrim = createParamCentered<StageCurveTrimpot>(mm2px(Vec(x + shapeCurveOffsetX - 4.f, shapeCurveY)), module, Marf248::STAGE_CURVE_PARAM + i);
+			ParamWidget* curveTrim = createParamCentered<StageCurveTrimpot>(mm2px(Vec(x + L::CURVE_DX, L::CURVE_Y)), module, Marf248::STAGE_CURVE_PARAM + i);
 			addParam(curveTrim);
 			stageWidgets[i].push_back(curveTrim);
 
-			TrangeButton* trangeBtn = createParamCentered<TrangeButton>(mm2px(Vec(x + trangeOffsetX, trangeY)), module, Marf248::STAGE_TRANGE_PARAM + i);
+			TrangeButton* trangeBtn = createParamCentered<TrangeButton>(mm2px(Vec(x + L::SUB_DX, L::TRANGE_Y)), module, Marf248::STAGE_TRANGE_PARAM + i);
 			Vec trangeCenter = trangeBtn->box.getCenter();
 			trangeBtn->box.size = mm2px(Vec(9.f, 9.f));
 			trangeBtn->box.pos = trangeCenter.minus(trangeBtn->box.size.div(2));
 			addParam(trangeBtn);
 			stageWidgets[i].push_back(trangeBtn);
 
-			ParamWidget* rangeKnob = createParamCentered<RangeKnob>(mm2px(Vec(x + rangeOffsetX, rangeY)), module, Marf248::STAGE_RANGE_PARAM + i);
+			ParamWidget* rangeKnob = createParamCentered<RangeKnob>(mm2px(Vec(x + L::SUB_DX, L::RANGE_Y)), module, Marf248::STAGE_RANGE_PARAM + i);
 			addParam(rangeKnob);
 			stageWidgets[i].push_back(rangeKnob);
 		}
 
 		// --- Global Clear/Reset/AutoFill rechts neben dem Modulnamen
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0, 6)), module, Marf248::CLEAR_PARAM));
-		addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(btnX0, 6)), module, Marf248::CLEAR_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0 + 12.f, 6)), module, Marf248::RESET_VALUES_PARAM));
-		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(btnX0 + 12.f, 6)), module, Marf248::RESET_VALUES_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(btnX0 + 24.f, 6)), module, Marf248::AUTOFILL_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(btnX0 + 24.f, 6)), module, Marf248::AUTOFILL_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[0], L::TOP_Y)), module, Marf248::CLEAR_PARAM));
+		addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(L::TOP_X[0], L::TOP_Y)), module, Marf248::CLEAR_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[1], L::TOP_Y)), module, Marf248::RESET_VALUES_PARAM));
+		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(L::TOP_X[1], L::TOP_Y)), module, Marf248::RESET_VALUES_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::TOP_X[2], L::TOP_Y)), module, Marf248::AUTOFILL_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::TOP_X[2], L::TOP_Y)), module, Marf248::AUTOFILL_LIGHT));
 
 		// --- Preset-Spalte ganz rechts
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 20)), module, Marf248::LOAD_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 28)), module, Marf248::SAVE_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 36)), module, Marf248::SCALE_LIGHT));
-		addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_PARAM));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(colPresets, 44)), module, Marf248::KEY_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[0])), module, Marf248::LOAD_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[0])), module, Marf248::LOAD_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[1])), module, Marf248::SAVE_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[1])), module, Marf248::SAVE_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[2])), module, Marf248::SCALE_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[2])), module, Marf248::SCALE_LIGHT));
+		addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::ARM_Y[3])), module, Marf248::KEY_PARAM));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::PRESET_X, L::ARM_Y[3])), module, Marf248::KEY_LIGHT));
 
-		const float presetStartY = 55.f;
-		const float presetStepY = 6.f;
 		for (int p = 0; p < 12; p++) {
-			float y = presetStartY + p * presetStepY;
-			addParam(createParamCentered<LEDButton>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_PARAM + p));
-			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(colPresets, y)), module, Marf248::PRESET_LIGHT + p));
+			addParam(createParamCentered<LEDButton>(mm2px(Vec(L::PRESET_X, L::SLOT_Y[p])), module, Marf248::PRESET_PARAM + p));
+			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(L::PRESET_X, L::SLOT_Y[p])), module, Marf248::PRESET_LIGHT + p));
 		}
 	}
 
@@ -5391,12 +4999,6 @@ struct ScacchiStageNumber : Widget {
 };
 
 struct ScacchiWidget : ModuleWidget, LuciaFollower {
-	// Spaltenmasse wie Sofonisba bis 2.2.0 und Lucias Stage-Slot. Muss zu
-	// HP/X_START/X_STEP in make_panel_scacchi.py passen.
-	static constexpr float PANEL_WIDTH_MM = 125.f * 5.08f; // 635
-	static constexpr float X_START_MM = 68.f;              // Mitte Stage 1
-	static constexpr float X_STEP_MM = 36.f;
-
 	ScacchiStageArea* stageArea = nullptr;
 	Marf248CompactWidget* lucia = nullptr; // angedockte Lucia oder nullptr
 	bool stagesBuilt = false;
@@ -5408,7 +5010,9 @@ struct ScacchiWidget : ModuleWidget, LuciaFollower {
 
 		// Panel-Grafik (Rahmen, Legende, Stage-Nummern, alle Beschriftungen)
 		// aus res/Scacchi.svg, erzeugt mit make_panel_scacchi.py. Alle
-		// Positionen hier und in buildStage() muessen dazu passen.
+		// Positionen (mm) hier und in buildStage() kommen aus
+		// ScacchiLayout.hpp, das dasselbe Skript schreibt: dort aendern,
+		// Skript ausfuehren, neu kompilieren.
 		// setPanel() setzt box.size aus dem SVG: 125 HP. Hoechstens 136 HP,
 		// sonst zeichnet Rack das Panel bei 400% Zoom nicht (siehe Sofonisba).
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Scacchi.svg")));
@@ -5419,7 +5023,7 @@ struct ScacchiWidget : ModuleWidget, LuciaFollower {
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// LINK-Licht unter dem Modulnamen, Beschriftung steht im SVG.
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(PANEL_WIDTH_MM / 2.f - 3.f, 10.f)), module, Scacchi::LINK_LIGHT));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(ScacchiLayout::LINK_X, ScacchiLayout::LINK_Y)), module, Scacchi::LINK_LIGHT));
 
 		stageArea = new ScacchiStageArea;
 		stageArea->box.size = box.size;
@@ -5547,7 +5151,7 @@ private:
 	void buildStages() {
 		Marf248* m = lucia ? dynamic_cast<Marf248*>(lucia->module) : nullptr;
 		for (int i = 0; i < NUM_STAGES; i++) {
-			buildStage(m, i, X_START_MM + i * X_STEP_MM);
+			buildStage(m, i, ScacchiLayout::X_START + i * ScacchiLayout::X_STEP);
 		}
 		stagesBuilt = true;
 	}
@@ -5555,67 +5159,68 @@ private:
 	// Eine Stage-Spalte, Lage der Bauteile wie Lucias Stage-Slot.
 	// x = Mitte der Spalte in mm.
 	void buildStage(Marf248* m, int i, float x) {
-		const float sliderX = x - 10.f;
-		addControl<StageSlider>(Vec(sliderX, 42.f), m, Marf248::STAGE_VOLTAGE_PARAM + i);
-		addControl<StageSlider>(Vec(sliderX, 98.f), m, Marf248::STAGE_TIME_PARAM + i);
-		addLight<MediumLight<GreenLight>>(Vec(sliderX - 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_A + i);
-		addLight<MediumLight<RedLight>>(Vec(sliderX + 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_B + i);
+		namespace L = ScacchiLayout;
+		const float sliderX = x + L::SLIDER_DX;
+		addControl<StageSlider>(Vec(sliderX, L::VOLT_Y), m, Marf248::STAGE_VOLTAGE_PARAM + i);
+		addControl<StageSlider>(Vec(sliderX, L::TIME_Y), m, Marf248::STAGE_TIME_PARAM + i);
+		addLight<MediumLight<GreenLight>>(Vec(sliderX - L::LED_DX, L::LED_Y), m, Marf248::STAGE_LIGHT_A + i);
+		addLight<MediumLight<RedLight>>(Vec(sliderX + L::LED_DX, L::LED_Y), m, Marf248::STAGE_LIGHT_B + i);
 
-		// Klickflaeche der Stage-Nummer (Ziffer im SVG bei x + 6, y = 14,6)
+		// Klickflaeche der Stage-Nummer (Ziffer im SVG an derselben Stelle)
 		ScacchiStageNumber* number = new ScacchiStageNumber;
 		number->box.size = mm2px(Vec(9.f, 3.8f));
-		number->box.pos = mm2px(Vec(x + 6.f, 14.6f)).minus(number->box.size.div(2));
+		number->box.pos = mm2px(Vec(x + L::NUM_DX, L::NUM_Y)).minus(number->box.size.div(2));
 		number->module = m;
 		number->stage = i;
 		stageArea->addChild(number);
 
-		const float c0 = x + 2.f;
-		const float c1 = x + 10.f;
-		addControl<StageModBroadcastButton>(Vec(c0, 20.f), m, Marf248::STAGE_PULSE1_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c0, 20.f), m, Marf248::STAGE_PULSE1_LIGHT + i);
-		addControl<StageModBroadcastButton>(Vec(c1, 20.f), m, Marf248::STAGE_PULSE2_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c1, 20.f), m, Marf248::STAGE_PULSE2_LIGHT + i);
+		const float c0 = x + L::BTN_DX[0];
+		const float c1 = x + L::BTN_DX[1];
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[0]), m, Marf248::STAGE_PULSE1_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, L::BTN_Y[0]), m, Marf248::STAGE_PULSE1_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, L::BTN_Y[0]), m, Marf248::STAGE_PULSE2_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, L::BTN_Y[0]), m, Marf248::STAGE_PULSE2_LIGHT + i);
 
-		addControl<StageModBroadcastButton>(Vec(c0, 28.f), m, Marf248::STAGE_SKIP_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c0, 28.f), m, Marf248::STAGE_SKIP_LIGHT + i);
-		addControl<LEDButton>(Vec(c1, 28.f), m, Marf248::STAGE_MUTE_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c1, 28.f), m, Marf248::STAGE_MUTE_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[1]), m, Marf248::STAGE_SKIP_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, L::BTN_Y[1]), m, Marf248::STAGE_SKIP_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, L::BTN_Y[1]), m, Marf248::STAGE_MUTE_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, L::BTN_Y[1]), m, Marf248::STAGE_MUTE_LIGHT + i);
 
-		addControl<StageModBroadcastButton>(Vec(c0, 36.f), m, Marf248::STAGE_STOP_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c0, 36.f), m, Marf248::STAGE_STOP_LIGHT + i);
-		addControl<StageModBroadcastButton>(Vec(c1, 36.f), m, Marf248::STAGE_SUSTAIN_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c1, 36.f), m, Marf248::STAGE_SUSTAIN_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[2]), m, Marf248::STAGE_STOP_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, L::BTN_Y[2]), m, Marf248::STAGE_STOP_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, L::BTN_Y[2]), m, Marf248::STAGE_SUSTAIN_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, L::BTN_Y[2]), m, Marf248::STAGE_SUSTAIN_LIGHT + i);
 
-		addControl<StageModBroadcastButton>(Vec(c0, 44.f), m, Marf248::STAGE_ENABLE_PARAM + i);
-		addLight<SmallLight<RedLight>>(Vec(c0, 44.f), m, Marf248::STAGE_ENABLE_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[3]), m, Marf248::STAGE_ENABLE_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, L::BTN_Y[3]), m, Marf248::STAGE_ENABLE_LIGHT + i);
 
-		addControl<StageModBroadcastButton>(Vec(c0, 52.f), m, Marf248::STAGE_FIRST_PARAM + i);
-		addLight<SmallLight<GreenLight>>(Vec(c0, 52.f), m, Marf248::STAGE_FIRST_LIGHT + i);
-		addControl<StageModBroadcastButton>(Vec(c1, 52.f), m, Marf248::STAGE_LAST_PARAM + i);
-		addLight<SmallLight<GreenLight>>(Vec(c1, 52.f), m, Marf248::STAGE_LAST_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[4]), m, Marf248::STAGE_FIRST_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, L::BTN_Y[4]), m, Marf248::STAGE_FIRST_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, L::BTN_Y[4]), m, Marf248::STAGE_LAST_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c1, L::BTN_Y[4]), m, Marf248::STAGE_LAST_LIGHT + i);
 
-		addControl<StageModBroadcastButton>(Vec(c0, 60.f), m, Marf248::STAGE_SLOPE_PARAM + i);
-		addLight<SmallLight<GreenLight>>(Vec(c0, 60.f), m, Marf248::STAGE_SLOPE_LIGHT + i);
-		addControl<LEDButton>(Vec(c1, 60.f), m, Marf248::STAGE_QUANTGLIDE_PARAM + i);
-		addLight<SmallLight<GreenLight>>(Vec(c1, 60.f), m, Marf248::STAGE_QUANTGLIDE_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c0, L::BTN_Y[5]), m, Marf248::STAGE_SLOPE_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, L::BTN_Y[5]), m, Marf248::STAGE_SLOPE_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, L::BTN_Y[5]), m, Marf248::STAGE_QUANTGLIDE_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c1, L::BTN_Y[5]), m, Marf248::STAGE_QUANTGLIDE_LIGHT + i);
 
-		addControl<LEDButton>(Vec(c0, 68.f), m, Marf248::STAGE_QUANT_PARAM + i);
-		addLight<SmallLight<GreenLight>>(Vec(c0, 68.f), m, Marf248::STAGE_QUANT_LIGHT + i);
-		addControl<LEDButton>(Vec(c1, 68.f), m, Marf248::STAGE_VOLTEXT_PARAM + i);
-		addLight<SmallLight<BlueLight>>(Vec(c1, 68.f), m, Marf248::STAGE_VOLTEXT_LIGHT + i);
+		addControl<LEDButton>(Vec(c0, L::BTN_Y[6]), m, Marf248::STAGE_QUANT_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, L::BTN_Y[6]), m, Marf248::STAGE_QUANT_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, L::BTN_Y[6]), m, Marf248::STAGE_VOLTEXT_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(c1, L::BTN_Y[6]), m, Marf248::STAGE_VOLTEXT_LIGHT + i);
 
-		addControl<LEDButton>(Vec(c0, 76.f), m, Marf248::STAGE_TIMEEXT_PARAM + i);
-		addLight<SmallLight<BlueLight>>(Vec(c0, 76.f), m, Marf248::STAGE_TIMEEXT_LIGHT + i);
-		addControl<LEDButton>(Vec(c1, 76.f), m, Marf248::STAGE_NORMALIZE_PARAM + i);
-		addLight<SmallLight<YellowLight>>(Vec(c1, 76.f), m, Marf248::STAGE_NORMALIZE_LIGHT + i);
+		addControl<LEDButton>(Vec(c0, L::BTN_Y[7]), m, Marf248::STAGE_TIMEEXT_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(c0, L::BTN_Y[7]), m, Marf248::STAGE_TIMEEXT_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, L::BTN_Y[7]), m, Marf248::STAGE_NORMALIZE_PARAM + i);
+		addLight<SmallLight<YellowLight>>(Vec(c1, L::BTN_Y[7]), m, Marf248::STAGE_NORMALIZE_LIGHT + i);
 
-		addControl<StageCurveTrimpot>(Vec(x + 2.f, 88.f), m, Marf248::STAGE_CURVE_PARAM + i);
-		addControl<LEDButton>(Vec(x + 10.f, 88.f), m, Marf248::STAGE_SHAPE_PARAM + i);
-		addLight<SmallLight<BlueLight>>(Vec(x + 7.f, 88.f), m, Marf248::STAGE_SHAPE_EXP_LIGHT + i);
-		addLight<SmallLight<BlueLight>>(Vec(x + 13.f, 88.f), m, Marf248::STAGE_SHAPE_LOG_LIGHT + i);
+		addControl<StageCurveTrimpot>(Vec(x + L::CURVE_DX, L::CURVE_Y), m, Marf248::STAGE_CURVE_PARAM + i);
+		addControl<LEDButton>(Vec(x + L::SHAPE_DX, L::CURVE_Y), m, Marf248::STAGE_SHAPE_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(x + L::SHAPE_LED_DX[0], L::CURVE_Y), m, Marf248::STAGE_SHAPE_EXP_LIGHT + i);
+		addLight<SmallLight<BlueLight>>(Vec(x + L::SHAPE_LED_DX[1], L::CURVE_Y), m, Marf248::STAGE_SHAPE_LOG_LIGHT + i);
 
-		addControl<TrangeButton>(Vec(x + 6.f, 100.f), m, Marf248::STAGE_TRANGE_PARAM + i, Vec(9.f, 9.f));
-		addControl<RangeKnob>(Vec(x + 6.f, 115.f), m, Marf248::STAGE_RANGE_PARAM + i);
+		addControl<TrangeButton>(Vec(x + L::SUB_DX, L::TRANGE_Y), m, Marf248::STAGE_TRANGE_PARAM + i, Vec(9.f, 9.f));
+		addControl<RangeKnob>(Vec(x + L::SUB_DX, L::RANGE_Y), m, Marf248::STAGE_RANGE_PARAM + i);
 	}
 };
 
