@@ -57,7 +57,7 @@ FS_TITLE = 4.4
 FS_HEAD = 2.5
 FS_LABEL = 2.2
 FS_SMALL = 1.7
-FS_TINY = 1.9
+FS_BRAND_WIDE = 2.5  # Pluginname/Untertitel (wie panel_common.py)
 FS_CTRL = 2.0
 # Texte auf den Teal-Feldern (Stage-Legende, Stage-Auswahl), groesser als die
 # uebrigen Beschriftungen. FS_LEGEND gleich wie in make_panel_scacchi.py.
@@ -237,8 +237,8 @@ def build(te):
     p.text(titleCenterMM, 3.5, "LUCIA", FS_TITLE, COL["ink"])
     # Verbindungs-Licht fuer Scacchi, sitzt bei (titleCenterMM - 4.5, 10)
     p.text(titleCenterMM - 2.7, 10.0, "SCACCHI", FS_SMALL, COL["ink"], anchor="start")
-    p.text(13.0, 6.3, "reminiscence of the unattained", FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "compact 16-stage function generator", FS_TINY,
+    p.text(13.0, 5.0, "reminiscence of the unattained", FS_BRAND_WIDE, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 5.0, "compact 16-stage function generator", FS_BRAND_WIDE,
            COL["ink_soft"], anchor="end")
     p.text(colAJacks, 10.0, "SECTION A", FS_HEAD, COL["sec_a"])
     p.text(colBJacks, 10.0, "SECTION B", FS_HEAD, COL["sec_b"])

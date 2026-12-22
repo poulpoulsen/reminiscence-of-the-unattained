@@ -56,7 +56,7 @@ FS_TITLE = 4.4
 FS_HEAD = 2.5
 FS_LABEL = 2.2
 FS_SMALL = 1.7
-FS_TINY = 1.9
+FS_BRAND = 2.1    # Pluginname (wie panel_common.py)
 
 # ---------------------------------------------------------------------------
 # Geometrie, 1:1 aus Marf248CvExpanderWidget
@@ -219,7 +219,7 @@ def build(te):
     # --- Kopfzeile: Modulname, darunter Pluginname (12 HP: kein Platz fuer
     # Pluginname links / Untertitel rechts wie bei Sofonisba), LINK
     p.text(W / 2.0, 3.5, "BIANCA", FS_TITLE, COL["ink"])
-    p.text(W / 2.0, 7.0, "reminiscence of the unattained", FS_TINY, COL["ink_soft"])
+    p.text(W / 2.0, 7.0, "reminiscence of the unattained", FS_BRAND, COL["ink_soft"])
     p.text(LINK_X + 1.8, LINK_Y, "LINK", FS_SMALL, COL["ink"], anchor="start")
 
     # --- TIME / CURVE: zwei Spalten mit Ueberschrift ueber dem Rahmen

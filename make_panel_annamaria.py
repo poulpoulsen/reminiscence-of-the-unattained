@@ -23,7 +23,7 @@ Aufruf:
     python3 make_panel_annamaria.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 
-from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_TINY,
+from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND,
                           PLUGIN_NAME, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
@@ -76,13 +76,13 @@ def build(te):
 
     # --- Kopfzeile
     p.text(CX, Y_TITLE, "ANNA-MARIA", FS_TITLE, ink)
-    w1 = te.width(PLUGIN_NAME, FS_TINY)
-    w2 = te.width(SUBTITLE, FS_TINY)
+    w1 = te.width(PLUGIN_NAME, FS_BRAND)
+    w2 = te.width(SUBTITLE, FS_BRAND)
     x0 = CX - (w1 + BRAND_GAP + w2) / 2.0
-    p.text(x0, Y_BRAND, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
+    p.text(x0, Y_BRAND, PLUGIN_NAME, FS_BRAND, COL["ink_soft"], anchor="start")
     p.add("Beschriftung", f'<circle cx="{x0 + w1 + BRAND_GAP / 2:.3f}" cy="{Y_BRAND:.3f}" '
                           f'r="0.35" fill="{COL["ink_soft"]}"/>')
-    p.text(x0 + w1 + BRAND_GAP, Y_BRAND, SUBTITLE, FS_TINY, COL["ink_soft"], anchor="start")
+    p.text(x0 + w1 + BRAND_GAP, Y_BRAND, SUBTITLE, FS_BRAND, COL["ink_soft"], anchor="start")
 
     # --- Spaltenrahmen mit Kopfband
     for i in range(5):

@@ -25,7 +25,7 @@ im selben Ordner.
 """
 
 from panel_common import (COL, FRAME_STROKE, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL,
-                          FS_TINY, FS_CTRL, PLUGIN_NAME, Panel, Preview, run)
+                          FS_BRAND_WIDE, FS_CTRL, PLUGIN_NAME, Panel, Preview, run)
 
 # ---------------------------------------------------------------------------
 # Geometrie, 1:1 aus Marf248Widget
@@ -77,8 +77,8 @@ def build(te):
 
     # --- Kopfzeile: Modulname, Pluginname, Untertitel, Section-Namen
     p.text(titleCenterMM, 3.5, "SOFONISBA", FS_TITLE, COL["ink"])
-    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "dual 16-stage arbitrary function generator", FS_TINY,
+    p.text(13.0, 5.0, PLUGIN_NAME, FS_BRAND_WIDE, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 5.0, "dual 16-stage arbitrary function generator", FS_BRAND_WIDE,
            COL["ink_soft"], anchor="end")
     p.text(colAJacks, 10.0, "SECTION A", FS_HEAD, COL["sec_a"])
     p.text(colBJacks, 10.0, "SECTION B", FS_HEAD, COL["sec_b"])

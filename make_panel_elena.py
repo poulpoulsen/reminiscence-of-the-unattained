@@ -21,7 +21,7 @@ Aufruf:
     python3 make_panel_elena.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 
-from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_TINY, PLUGIN_NAME,
+from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAME,
                           Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
@@ -78,8 +78,8 @@ def build(te):
 
     # --- Kopfzeile wie Sofonisba/Amilcare
     p.text(CX, 3.5, "ELENA", FS_TITLE, ink)
-    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "transfer curves & slew limiters", FS_TINY, COL["ink_soft"], anchor="end")
+    p.text(13.0, 6.3, PLUGIN_NAME, FS_BRAND, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 6.3, "transfer curves & slew limiters", FS_BRAND, COL["ink_soft"], anchor="end")
     p.text(SEL_X - SEL_R - SIDE_GAP, SEL_Y, "CHANNEL", FS_LABEL, ink, anchor="end")
     p.text(ACT_X + ACT_R + SIDE_GAP, SEL_Y, "ACTIVATE", FS_LABEL, ink, anchor="start")
 

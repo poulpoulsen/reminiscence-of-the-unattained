@@ -29,7 +29,7 @@ Aufruf:
     python3 make_panel_europa.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 
-from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL, FS_TINY,
+from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMALL, FS_TINY, FS_BRAND,
                           PLUGIN_NAME, HP_MM, PANEL_H, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
@@ -102,13 +102,13 @@ def build(te):
 
     # --- Kopfzeile: Name ueber dem Hauptblock wie bisher (x = 50,8)
     p.text(MAIN_CX, Y_TITLE, "EUROPA", FS_TITLE, ink)
-    w1 = te.width(PLUGIN_NAME, FS_TINY)
-    w2 = te.width(SUBTITLE, FS_TINY)
+    w1 = te.width(PLUGIN_NAME, FS_BRAND)
+    w2 = te.width(SUBTITLE, FS_BRAND)
     x0 = W / 2.0 - (w1 + BRAND_GAP + w2) / 2.0
-    p.text(x0, Y_BRAND, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
+    p.text(x0, Y_BRAND, PLUGIN_NAME, FS_BRAND, COL["ink_soft"], anchor="start")
     p.add("Beschriftung", f'<circle cx="{x0 + w1 + BRAND_GAP / 2:.3f}" cy="{Y_BRAND:.3f}" '
                           f'r="0.35" fill="{COL["ink_soft"]}"/>')
-    p.text(x0 + w1 + BRAND_GAP, Y_BRAND, SUBTITLE, FS_TINY, COL["ink_soft"], anchor="start")
+    p.text(x0 + w1 + BRAND_GAP, Y_BRAND, SUBTITLE, FS_BRAND, COL["ink_soft"], anchor="start")
 
     # --- Kopfbereich
     p.frame_box(LEFT, GEN_BLOCK_X1, HEAD_TOP, HEAD_BOT)

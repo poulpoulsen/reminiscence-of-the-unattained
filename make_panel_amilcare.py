@@ -25,7 +25,7 @@ Aufruf:
 
 """
 
-from panel_common import (COL, FS_TITLE, FS_LABEL, FS_SMALL, FS_TINY, LABEL_DY,
+from panel_common import (COL, FS_TITLE, FS_LABEL, FS_SMALL, FS_BRAND, LABEL_DY,
                           PLUGIN_NAME, Panel, Preview, run)
 
 # ---------------------------------------------------------------------------
@@ -118,8 +118,8 @@ def build(te):
 
     # --- Kopfzeile wie Sofonisba: Modulname, Pluginname, Untertitel, LINK
     p.text(W / 2.0, 3.5, "AMILCARE", FS_TITLE, COL["ink"])
-    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "trigger & modifier expander", FS_TINY, COL["ink_soft"], anchor="end")
+    p.text(13.0, 6.3, PLUGIN_NAME, FS_BRAND, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 6.3, "trigger & modifier expander", FS_BRAND, COL["ink_soft"], anchor="end")
     p.text(LINK_X + 1.8, LINK_Y, "LINK", FS_SMALL, COL["ink"], anchor="start")
 
     top = 12.0

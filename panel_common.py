@@ -49,9 +49,10 @@ FS_TITLE = 4.4    # Modulname
 FS_HEAD = 2.5     # SECTION A/B, Gruppenkoepfe
 FS_LABEL = 2.2    # Buchsen-/Reglerbeschriftung
 FS_SMALL = 1.7
-FS_TINY = 1.9     # Pluginname/Untertitel nebeneinander (breite Module)
+FS_TINY = 1.9     # kleine Beschriftung (Europa, rechter Streifen)
 FS_CTRL = 2.0     # Bedienspalten Sofonisba, LINK
-FS_BRAND = 2.1    # Pluginname/Untertitel untereinander (schmale Module)
+FS_BRAND = 2.1    # Pluginname/Untertitel (alle Module ausser den sehr breiten)
+FS_BRAND_WIDE = 2.5  # Pluginname/Untertitel bei Sofonisba, Lucia, Scacchi (sehr breite Module)
 
 PLUGIN_NAME = "reminiscence of the unattained"
 
@@ -532,10 +533,55 @@ def check_svg(path):
 
 
 # ---------------------------------------------------------------------------
+# Positionen als C++-Header (eine Quelle fuer Panel, Vorschau und Widget)
+# ---------------------------------------------------------------------------
+class Layout:
+    """Beschreibt den Header, den run() neben dem Panel schreibt.
+    names: Namen der Konstanten im Modulskript (Zahl oder Tupel), values: globals()."""
+
+    def __init__(self, path, namespace, names, values):
+        self.path = path
+        self.namespace = namespace
+        self.items = [(n, values[n]) for n in names.split()]
+
+    @staticmethod
+    def _num(v):
+        s = f"{float(v):.4f}".rstrip("0")
+        return s + ("0f" if s.endswith(".") else "f")
+
+    def text(self):
+        out = ["// Automatisch erzeugt von " + os.path.basename(sys.argv[0]) + " - nicht von Hand aendern.",
+               "// Position aendern: im Python-Skript, dann Skript ausfuehren und neu kompilieren.",
+               "// Alle Werte in mm.",
+               "#pragma once", "", f"namespace {self.namespace} {{", ""]
+        for name, v in self.items:
+            if isinstance(v, (tuple, list)):
+                out.append(f"static constexpr float {name}[{len(v)}] = {{{', '.join(self._num(x) for x in v)}}};")
+            else:
+                out.append(f"static constexpr float {name} = {self._num(v)};")
+        return "\n".join(out + ["", f"}} // namespace {self.namespace}", ""])
+
+    def write(self):
+        """Nur bei Aenderung schreiben, damit make nicht unnoetig neu baut."""
+        if not os.path.isdir(os.path.dirname(self.path) or "."):
+            print(f"WARNUNG: {self.path} nicht geschrieben (Skript im Repo-Ordner starten)")
+            return
+        new = self.text()
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as f:
+                if f.read() == new:
+                    print(f"unveraendert: {self.path}")
+                    return
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write(new)
+        print(f"geschrieben: {self.path}  (Plugin neu kompilieren)")
+
+
+# ---------------------------------------------------------------------------
 # Gemeinsamer Ablauf der Modulskripte
 # ---------------------------------------------------------------------------
-def run(name, default_out, build, preview=None):
-    """build(te) -> Panel, preview() -> SVG-Gruppe (optional)."""
+def run(name, default_out, build, preview=None, layout=None):
+    """build(te) -> Panel, preview() -> SVG-Gruppe, layout: Layout (beide optional)."""
     ap = argparse.ArgumentParser(description=f"Panel-SVG fuer {name} erzeugen")
     ap.add_argument("--font", default="res/fonts/Nunito-Bold.ttf",
                     help="TTF fuer die Beschriftung (Standard: res/fonts/Nunito-Bold.ttf)")
@@ -562,6 +608,8 @@ def run(name, default_out, build, preview=None):
     print(f"geschrieben: {a.out}  ({panel.W:.2f} x {panel.H} mm, {hp} HP)")
     for msg in check_svg(a.out):
         print(f"WARNUNG: {msg}")
+    if layout:
+        layout.write()
 
     if a.preview and preview:
         lib = ComponentLib(find_component_dir(a.rack))

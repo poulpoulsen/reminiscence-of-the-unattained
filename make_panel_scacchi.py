@@ -22,7 +22,7 @@ Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py
 im selben Ordner.
 """
 
-from panel_common import (COL, FS_TITLE, FS_SMALL, FS_TINY,
+from panel_common import (COL, FS_TITLE, FS_SMALL, FS_BRAND_WIDE,
                           PLUGIN_NAME, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
@@ -70,8 +70,8 @@ def build(te):
 
     # --- Kopfzeile: Modulname, Pluginname, Untertitel, LINK
     p.text(CX, 3.5, "SCACCHI", FS_TITLE, COL["ink"])
-    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "16-stage panel for Lucia", FS_TINY, COL["ink_soft"], anchor="end")
+    p.text(13.0, 5.0, PLUGIN_NAME, FS_BRAND_WIDE, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 5.0, "16-stage panel for Lucia", FS_BRAND_WIDE, COL["ink_soft"], anchor="end")
     p.text(LINK_X + 1.8, LINK_Y, "LINK", FS_SMALL, COL["ink"], anchor="start")
 
     # --- Stage-Legende (wie Lucia)
