@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Panel-Generator fuer Sofonisba (struct Marf248, 158 HP).
+Panel-Generator fuer Sofonisba (struct Marf248, 136 HP).
 
 Erzeugt res/Sofonisba.svg als Hintergrund-Panel fuer VCV Rack:
 Grundflaeche, Rahmen, Ausgangsplatten, Trennlinien, Legende und alle
@@ -30,17 +30,25 @@ from panel_common import (COL, FRAME_STROKE, FS_TITLE, FS_HEAD, FS_LABEL, FS_SMA
 # ---------------------------------------------------------------------------
 # Geometrie, 1:1 aus Marf248Widget
 # ---------------------------------------------------------------------------
-HP = 158          # 155 -> 158: Bedienspalten 14 -> 20 mm breit (lesbare Beschriftung)
+# 158 -> 136: OBERGRENZE. Bei 400% Zoom legt Rack einen Framebuffer von
+# 16 x Panelbreite (px) an, die Texturgrenze liegt meist bei 32768 px
+# (136 HP = 2040 px -> 32640 px). Mehr als 136 HP wird dort nicht gezeichnet.
+HP = 136
 W = HP * 5.08
 NUM_STAGES = 16
 
-STAGE_LEGEND_WIDTH_MM = 42.0
-xStep = 36.0
-frameWidthMM = 32.0
+LEGEND_BOX_W = 32.0         # Legendenbox (40 -> 32)
+LEGEND_GAP = 1.0            # Luft zwischen Legende und Stage 1
+STAGE_LEGEND_WIDTH_MM = LEGEND_BOX_W + LEGEND_GAP
+xStep = 30.0                # 36 -> 30
+frameWidthMM = 28.0         # 32 -> 28
+SLIDER_X = -8.6             # sliderColOffsetX
+BTN_X = (0.5, 8.5)          # buttonColOffsets
+SUB_X = 4.5                 # Mitte der Taster-Unterspalte (Shape/Curve, TRange, Range)
 frameTopMM, frameBottomMM = 12.0, 126.0
 gapControlsToJacks = 22.0   # 19 -> 22 (breitere Bedienspalte)
 gapJacksToOutputs = 18.0
-gapOutputsToStage = 26.0
+gapOutputsToStage = 24.0    # 26 -> 24
 outputsFrameWidthMM = 12.0
 controlsFrameWidthMM = 20.0  # 14 -> 20
 CTRL_ELEM_SHIFT = 2.5        # Bauteile der Bedienspalte aus der Mitte versetzt
@@ -153,8 +161,8 @@ def build(te):
             p.text(out, y + 5.5, s, FS_LABEL, COL["plate_ink"], valign="top")
 
     # --- Stage-Legende (wie addStageLegend)
-    boxW = 40.0
-    boxLeft = xStart - 16.0 - 1.0 - boxW
+    boxW = LEGEND_BOX_W
+    boxLeft = xStart - frameWidthMM / 2.0 - LEGEND_GAP - boxW
     p.rect("Felder", boxLeft, 12.0, boxW, 70.5 - 12.0, COL["legend"], COL["stage"], sw=0.5, r=1.0)
     p.rect("Felder", boxLeft, 73.5, boxW, 126.0 - 73.5, COL["legend"], COL["stage"], sw=0.5, r=1.0)
     rightX = boxLeft + boxW - 2.0
@@ -172,9 +180,9 @@ def build(te):
     for i in range(NUM_STAGES):
         x = xStart + i * xStep
         p.frame(x, frameTopMM, frameBottomMM, frameWidthMM)
-        p.text(x + 6.0, 14.7, str(i + 1), FS_HEAD, COL["stage"])
+        p.text(x + SUB_X, 14.7, str(i + 1), FS_HEAD, COL["stage"])
         # feine Trennlinie zwischen Taster-Block und Shape/Curve-Block
-        p.line("Linien", x - 0.5, 82.0, x + 12.5, 82.0, COL["frame"], sw=0.2)
+        p.line("Linien", x + SUB_X - 6.5, 82.0, x + SUB_X + 6.5, 82.0, COL["frame"], sw=0.2)
 
     # --- Preset-Spalte
     p.frame(colPresets, 12.0, 127.0, 20.0)
@@ -216,17 +224,17 @@ def preview_layer():
             jack(out, y)
     for i in range(NUM_STAGES):
         x = xStart + i * xStep
-        sx = x - 10.0
+        sx = x + SLIDER_X
         rect(sx - 4, 42 - 25, 8, 50, "#28282c")
         rect(sx - 4, 98 - 25, 8, 50, "#28282c")
         for k, y in enumerate((20, 28, 36, 44, 52, 60, 68, 76)):
-            btn(x + 2, y)
+            btn(x + BTN_X[0], y)
             if k != 3:
-                btn(x + 10, y)
-        btn(x + 10, 88)
-        trim(x + 2, 88)
-        rect(x + 1.5, 95.5, 9, 9, "#28282c")
-        knob(x + 6, 115)
+                btn(x + BTN_X[1], y)
+        btn(x + SUB_X + 4, 88)
+        trim(x + SUB_X - 4, 88)
+        rect(x + SUB_X - 4.5, 95.5, 9, 9, "#28282c")
+        knob(x + SUB_X, 115)
     for dx in (0, 12, 24):
         btn(colClear + dx, 6)
     for y in (20, 28, 36, 44):

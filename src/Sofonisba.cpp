@@ -4061,7 +4061,13 @@ struct Marf248Widget : ModuleWidget {
 		// 146 -> 155: Stage-Legende (STAGE_LEGEND_WIDTH_MM = 42mm) links von Stage 1.
 		// 155 -> 158: Bedienspalten (Tempo/Run/Mode/Address) 14 -> 20mm breit,
 		// damit die Beschriftung im Panel-SVG lesbar gross bleibt (Library-Review).
-		const float HP = 158.f;
+		// 158 -> 136: OBERGRENZE, nicht wieder ueberschreiten. Bei 400% Zoom
+		// legt Rack einen Framebuffer von 16 x Panelbreite (px) an; 158 HP
+		// (2370 px) ergaben 37922 px, die uebliche Texturgrenze der
+		// Grafiktreiber liegt bei 32768 px. 136 HP = 2040 px -> 32640 px.
+		// Eingespart nur Leerraum: Slider naeher an den Tastern, schmalere
+		// Stage-Rahmen und Legende, kleinere Luecken, kleinerer rechter Rand.
+		const float HP = 136.f;
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
 
 		// Panel-Grafik (Hintergrund, Rahmen, Ausgangsplatten, Trennlinien,
@@ -4069,7 +4075,7 @@ struct Marf248Widget : ModuleWidget {
 		// Ueberarbeitung aus res/Sofonisba.svg, erzeugt mit
 		// make_panel_sofonisba.py. Ersetzt PanelBackground/PanelBorder/
 		// StageFrame/HDivider/PanelLabel/addStageLegend in diesem Widget.
-		// setPanel() setzt box.size aus dem SVG (158 HP) - die Zeile oben
+		// setPanel() setzt box.size aus dem SVG (136 HP) - die Zeile oben
 		// bleibt trotzdem stehen, weil die Spaltenrechnung HP braucht.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Sofonisba.svg")));
 
@@ -4095,7 +4101,8 @@ struct Marf248Widget : ModuleWidget {
 		// schmale Button-Unterspalte um (statt wie vorher ueber die volle
 		// Stage-Breite zu gehen), was der Slider-Spalte die komplette
 		// Rahmenhoehe frei macht.
-		const float xStep = 36.f;
+		// 36 -> 30: Rahmen 28mm (vorher 32mm) + 2mm Luecke (vorher 4mm).
+		const float xStep = 30.f;
 		// 19 -> 22: breitere Bedienspalte (siehe HP-Kommentar oben).
 		const float gapControlsToJacks = 22.f;
 		const float gapJacksToOutputs = 18.f;
@@ -4107,7 +4114,12 @@ struct Marf248Widget : ModuleWidget {
 		// waren auf frameWidthMM=25 austariert) - 26mm haelt denselben
 		// relativen Sicherheitsabstand wie im Original (Rahmenkante zu
 		// Outputs-Spalte ca. 9-10mm Luft, siehe Rechnung im Chat-Verlauf).
-		const float gapOutputsToStage = 26.f;
+		// 26 -> 24: Rahmen der Stage-Spalte jetzt 28mm, 4mm Luecke bleiben.
+		const float gapOutputsToStage = 24.f;
+		// Legendenbox 32mm + 1mm Luft. Eigener Wert, weil Lucia weiterhin
+		// STAGE_LEGEND_WIDTH_MM (42mm) benutzt. Muss zu STAGE_LEGEND_WIDTH_MM
+		// in make_panel_sofonisba.py passen.
+		const float stageLegendWidthMM = 33.f;
 
 		// Rahmenbreite der neuen VOUT/TOUT-Ausgangsspalte: nur zwei PJ301M-
 		// Buchsen (Voltage/Time Ramp Out), daher schmaler als die grosse
@@ -4147,7 +4159,7 @@ struct Marf248Widget : ModuleWidget {
 		// Array, spiegelbildlich fuer Section A/B (colAOutputs liegt links
 		// vom Stage-Array, colBOutputs rechts davon).
 		float colAOutputs = colAJacks + gapJacksToOutputs;
-		float xStart = colAOutputs + gapOutputsToStage + STAGE_LEGEND_WIDTH_MM;
+		float xStart = colAOutputs + gapOutputsToStage + stageLegendWidthMM;
 		float colBOutputs = xStart + (NUM_STAGES - 1) * xStep + gapOutputsToStage;
 		float colBJacks = colBOutputs + gapJacksToOutputs;
 		float colBControls = colBJacks + gapControlsToJacks;
@@ -4420,7 +4432,10 @@ struct Marf248Widget : ModuleWidget {
 		// Schleife), jetzt an die 2-Spalten/8-Zeilen-Gruppierung angepasst
 		// (eine Legendenzeile pro thematischer Zweier-Zeilen-Gruppe statt
 		// vorher pro Einzelzeile).
-		const float sliderColOffsetX = -10.f;
+		// 136-HP-Umbau: Slider -10 -> -8,6 und Taster-Unterspalte 1,5mm nach
+		// links, damit der Inhalt mittig im 28mm-Rahmen steht. Luecke Slider
+		// zu Curve-Trimpot jetzt ca. 2mm. Muss zu make_panel_sofonisba.py passen.
+		const float sliderColOffsetX = -8.6f;
 		// Slider-Oberkante jetzt buendig mit der OBERKANTE der ersten
 		// Buttonreihe statt mit deren Mittelpunkt (Kinovice-Feedback,
 		// zweite Runde: "Oberkante des Buttons ist besser, also um den
@@ -4434,22 +4449,24 @@ struct Marf248Widget : ModuleWidget {
 		const float timeSliderY = 98.f;
 		// Slider-Unterkante liegt damit bei 98+25=123mm, 3mm Luft zu
 		// frameBottomMM (126) - knapp, aber passend.
-		const float stageLedY = 13.f;
+		// 13 -> 14,5: mittig zwischen Rahmenlinie (12mm) und Slider-Oberkante
+		// (17mm), vorher lagen die LEDs auf der Rahmenlinie.
+		const float stageLedY = 14.5f;
 		// 2-Spalten-Raster (Kinovice-Feedback "Buttons in zwei Spalten"),
 		// bewaehrter 8mm-Pitch. 8 Zeilen fuer 14 Modifier + 2 bewusst freie
 		// Plaetze (Platzreserve wie beim vorherigen 4x4-Entwurf), in
 		// thematischen Zweiergruppen wie zuvor: Puls/Output, Zustand/Halten,
 		// Adress-Fluss, Quelle/Override.
-		const float buttonColOffsets[2] = {2.f, 10.f};
+		const float buttonColOffsets[2] = {0.5f, 8.5f};
 		const float buttonRowsY[8] = {20.f, 28.f, 36.f, 44.f, 52.f, 60.f, 68.f, 76.f};
 		// Shape/Curve/TRange/Range: jetzt Teil der Button-Unterspalte
-		// (mittig zwischen den beiden Button-Spalten, offsetX=6 = Mittelwert
+		// (mittig zwischen den beiden Button-Spalten, offsetX=4,5 = Mittelwert
 		// von buttonColOffsets), nicht mehr ueber die volle Stage-Breite.
-		const float shapeCurveOffsetX = 6.f;
+		const float shapeCurveOffsetX = 4.5f;
 		const float shapeCurveY = 88.f;
-		const float trangeOffsetX = 6.f;
+		const float trangeOffsetX = 4.5f;
 		const float trangeY = 100.f;
-		const float rangeOffsetX = 6.f;
+		const float rangeOffsetX = 4.5f;
 		const float rangeY = 115.f;
 
 		for (int i = 0; i < NUM_STAGES; i++) {
@@ -5040,7 +5057,7 @@ struct Marf248CompactWidget : ModuleWidget {
 		const float sliderColOffsetX = -10.f;
 		const float voltSliderY = 42.f;
 		const float timeSliderY = 98.f;
-		const float stageLedY = 13.f;
+		const float stageLedY = 14.5f; // wie Sofonisba: mittig zwischen Rahmenlinie und Slider
 		const float buttonColOffsets[2] = {2.f, 10.f};
 		const float buttonRowsY[8] = {20.f, 28.f, 36.f, 44.f, 52.f, 60.f, 68.f, 76.f};
 		const float shapeCurveOffsetX = 6.f;
