@@ -86,6 +86,12 @@
       "name": "Campi",
       "description": "Expander for Partita: envelope follower per band with common attack and release, logarithmic outputs matching Partita's level CV inputs, plus Q knob and Q CV per bandpass (bandwidth, per channel), polyphonic",
       "tags": ["Expander", "Envelope follower", "Polyphonic"]
+    },
+    {
+      "slug": "Scacchi",
+      "name": "Scacchi",
+      "description": "Stage panel for Lucia: place it directly above or below Lucia to control her stages, no own parameters",
+      "tags": ["Expander", "Sequencer", "Function generator"]
     }
   ]
 }

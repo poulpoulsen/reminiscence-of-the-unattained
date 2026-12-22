@@ -3,6 +3,7 @@
 #include "SofonisbaCvExpander.hpp"
 #include "SofonisbaLoopExpander.hpp"
 #include "PanelLabel.hpp"
+#include "ScacchiDock.hpp"
 // Fuer den Stage-Number-Broadcast (Rechtsklick "Apply to all stages" auf
 // Modifier-Buttons/Slidern/Reglern, siehe weiter unten): history::Action/
 // history::ComplexAction/history::ParamChange fuer echtes Undo/Redo ueber
@@ -4874,7 +4875,27 @@ struct StageActivateButton : OpaqueWidget {
 	}
 };
 
+// Gegenstelle fuer Module, deren Regler direkt auf Lucias Modul zeigen
+// (Scacchi, siehe unten). Wird gerufen, solange Lucias Modul noch lebt.
+struct LuciaFollower {
+	virtual ~LuciaFollower() {}
+	virtual void onLuciaRemoved() = 0;
+};
+
 struct Marf248CompactWidget : ModuleWidget {
+	// Angedockte Scacchi-Widgets. Nur im GUI-Thread benutzt.
+	std::vector<LuciaFollower*> followers;
+
+	~Marf248CompactWidget() {
+		// Laeuft VOR ~ModuleWidget(), das Modul ist hier also noch gueltig.
+		// Die Verweise muessen jetzt weg, nicht erst im naechsten Bild.
+		std::vector<LuciaFollower*> list = followers;
+		followers.clear();
+		for (LuciaFollower* f : list) {
+			f->onLuciaRemoved();
+		}
+	}
+
 	// Fuer jede der 16 Stages ALLE zugehoerigen Widgets (Params + Lights)
 	// an derselben Panel-Position - Sichtbarkeit wird in step() anhand
 	// von module->displayedStage umgeschaltet (siehe dort).
@@ -5209,5 +5230,311 @@ struct Marf248CompactWidget : ModuleWidget {
 };
 
 
+// ---------------------------------------------------------------------
+// Scacchi: zeigt Lucias Stages in der Rack-Reihe direkt ueber oder unter
+// Lucia. Reine Fernbedienung: Das Modul hat keine eigenen Parameter,
+// Buchsen oder DSP. Die Regler auf dem Panel sind mit LUCIAS Modul und
+// Param-IDs verbunden. Undo, Tooltips, MIDI-Zuordnung und "Apply to all
+// stages" laufen damit ueber Lucia, und es gibt nichts abzugleichen.
+//
+// PROTOTYP (Schritt 1 des Konzepts): eine Stage, im Code gezeichnetes
+// Panel. Schritt 2 erhoeht SCACCHI_STAGES auf 16 und bringt das SVG-Panel.
+//
+// Rack sieht fremde Module auf einem Panel nicht vor. Deshalb gilt:
+// - Kein Regler darf Lucias Modul ueberleben. Lucia meldet sich in ihrem
+//   Destruktor ab (LuciaFollower), clearStages() raeumt sofort auf.
+// - Beim An- und Abdocken werden die Regler neu erzeugt statt umgehaengt,
+//   weil sie das Modul nur beim Erzeugen auswerten (initParamQuantity()).
+// - Neu erzeugt wird nur in step(). Beim Beenden von Rack gibt es das
+//   Fenster beim Abraeumen der Module schon nicht mehr.
+// ---------------------------------------------------------------------
+static constexpr int SCACCHI_STAGES = 1;
+
+struct Scacchi : Module {
+	enum LightId {
+		LINK_LIGHT,
+		LIGHTS_LEN
+	};
+
+	Scacchi() {
+		config(0, 0, 0, LIGHTS_LEN);
+		configLight(LINK_LIGHT, "Linked to Lucia");
+	}
+
+	void process(const ProcessArgs& args) override {}
+};
+
+// Merkt sich das zuletzt geoeffnete Kontextmenue, damit clearStages() es
+// schliessen kann: Seine Eintraege zeigen auf Regler und Modul.
+template <class TBase>
+struct ScacchiControl : TBase {
+	WeakPtr<ui::Menu>* openMenu = nullptr;
+
+	void appendContextMenu(ui::Menu* menu) override {
+		if (openMenu) {
+			openMenu->set(menu);
+		}
+		TBase::appendContextMenu(menu);
+	}
+};
+
+// Traeger aller Stage-Regler. Ohne Lucia abgeblendet und fuer die Maus nicht
+// vorhanden: Klicks gehen ans Modul, Scacchi laesst sich dort verschieben.
+struct ScacchiStageArea : Widget {
+	bool active = true;
+
+	void draw(const DrawArgs& args) override {
+		if (!active) {
+			nvgAlpha(args.vg, 0.35f);
+		}
+		Widget::draw(args);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		// Ohne Modul leuchten Rack-LEDs voll, das soll hier nicht passieren.
+		if (active) {
+			Widget::drawLayer(args, layer);
+		}
+	}
+	void onHover(const HoverEvent& e) override {
+		if (active) Widget::onHover(e);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (active) Widget::onButton(e);
+	}
+	void onHoverKey(const HoverKeyEvent& e) override {
+		if (active) Widget::onHoverKey(e);
+	}
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		if (active) Widget::onHoverScroll(e);
+	}
+	void onDragHover(const DragHoverEvent& e) override {
+		if (active) Widget::onDragHover(e);
+	}
+};
+
+struct ScacchiWidget : ModuleWidget, LuciaFollower {
+	ScacchiStageArea* stageArea = nullptr;
+	Marf248CompactWidget* lucia = nullptr; // angedockte Lucia oder nullptr
+	bool stagesBuilt = false;
+	std::vector<ParamWidget*> controls;    // alle Regler in stageArea
+	WeakPtr<ui::Menu> openMenu;
+
+	ScacchiWidget(Scacchi* module) {
+		setModule(module);
+
+		const float HP = 10.f;
+		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+		PanelBackground* bg = new PanelBackground;
+		bg->box.size = box.size;
+		setPanel(bg);
+
+		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		const float centerMM = HP * 5.08f / 2.f;
+		addChild(new PanelLabel(Vec(centerMM, 3.5f), "Scacchi", COLOR_SYSTEM, 13.f));
+
+		StageFrame* frame = new StageFrame;
+		frame->box.pos = mm2px(Vec(centerMM - 16.f, 12.f));
+		frame->box.size = mm2px(Vec(32.f, 109.f));
+		addChild(frame);
+
+		addChild(new PanelLabel(Vec(centerMM + 2.f, 122.f), "LINK", COLOR_SYSTEM, 9.f));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(centerMM - 5.f, 124.f)), module, Scacchi::LINK_LIGHT));
+
+		stageArea = new ScacchiStageArea;
+		stageArea->box.size = box.size;
+		addChild(stageArea);
+
+		// Erster Aufbau ohne Lucia. In der Modulauswahl (module == nullptr)
+		// bleibt es dabei, dort normal statt abgeblendet.
+		buildStages();
+		stageArea->active = !module;
+	}
+
+	~ScacchiWidget() {
+		undock();
+	}
+
+	// Lucia wird gerade geloescht (Aufruf aus ihrem Destruktor).
+	void onLuciaRemoved() override {
+		clearStages();
+		lucia = nullptr;
+	}
+
+	void step() override {
+		if (module) {
+			Marf248CompactWidget* target = findLucia();
+			if (target != lucia) {
+				undock();
+				lucia = target;
+				if (lucia) {
+					lucia->followers.push_back(this);
+				}
+			}
+			if (!stagesBuilt) {
+				buildStages();
+				stageArea->active = (lucia != nullptr);
+			}
+			module->lights[Scacchi::LINK_LIGHT].setBrightness(lucia ? 1.f : 0.f);
+		}
+		ModuleWidget::step();
+	}
+
+private:
+	Marf248CompactWidget* findLucia() {
+		std::vector<Marf248CompactWidget*> widgets;
+		std::vector<ScacchiDockRect> rects;
+		for (Widget* w : APP->scene->rack->getModuleContainer()->children) {
+			Marf248CompactWidget* l = dynamic_cast<Marf248CompactWidget*>(w);
+			if (!l || !l->module) {
+				continue;
+			}
+			widgets.push_back(l);
+			rects.push_back({l->box.pos.x, l->box.pos.y, l->box.size.x});
+		}
+		int i = scacchiFindDock({box.pos.x, box.pos.y, box.size.x}, rects, RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+		return i >= 0 ? widgets[i] : nullptr;
+	}
+
+	void undock() {
+		clearStages();
+		if (lucia) {
+			std::vector<LuciaFollower*>& f = lucia->followers;
+			f.erase(std::remove(f.begin(), f.end(), static_cast<LuciaFollower*>(this)), f.end());
+			lucia = nullptr;
+		}
+	}
+
+	// Entfernt alle Regler und jeden Verweis, den Rack noch auf sie haelt.
+	// Lucias Modul muss dabei noch leben.
+	void clearStages() {
+		// 1. Offenes Kontextmenue eines Reglers schliessen.
+		if (ui::Menu* menu = openMenu.get()) {
+			ui::MenuOverlay* overlay = menu->getAncestorOfType<ui::MenuOverlay>();
+			if (overlay && overlay->parent) {
+				overlay->parent->removeChild(overlay);
+				delete overlay;
+			}
+		}
+		openMenu.set(nullptr);
+
+		for (ParamWidget* w : controls) {
+			// 2. "Zuletzt beruehrter Regler" (MIDI-Map u.a.). Rack raeumt ihn
+			//    beim Loeschen von Lucia nur fuer Lucias eigene Regler auf.
+			if (APP->scene->rack->touchedParam == w) {
+				APP->scene->rack->touchedParam = nullptr;
+			}
+			// 3. Gerade gedrueckter Taster: Rack setzt den Param erst im
+			//    naechsten step() zurueck, den es fuer dieses Widget nicht
+			//    mehr gibt. Sonst bliebe die Taste in Lucia haengen.
+			if (APP->event->draggedWidget == w) {
+				app::Switch* sw = dynamic_cast<app::Switch*>(w);
+				ParamQuantity* pq = w->getParamQuantity();
+				if (sw && sw->momentary && pq) {
+					pq->setMin();
+				}
+			}
+			// 4. Ohne Modul legt ein gerade gezogener Regler beim Entfernen
+			//    keinen Undo-Eintrag mehr an. Das ist wichtig, wenn das
+			//    Abdocken selbst durch ein Undo ausgeloest wird: Ein Eintrag
+			//    waehrenddessen wuerde die laufende Undo-Aktion loeschen.
+			w->module = nullptr;
+		}
+		controls.clear();
+		// 5. Entfernen beendet Ziehen und Hover, schliesst also auch Tooltips.
+		stageArea->clearChildren();
+		stagesBuilt = false;
+	}
+
+	template <class TBase>
+	void addControl(Vec posMM, Marf248* m, int paramId, Vec sizeMM = Vec()) {
+		ScacchiControl<TBase>* w = createParamCentered<ScacchiControl<TBase>>(mm2px(posMM), m, paramId);
+		if (sizeMM.x > 0.f) {
+			Vec center = w->box.getCenter();
+			w->box.size = mm2px(sizeMM);
+			w->box.pos = center.minus(w->box.size.div(2));
+		}
+		w->openMenu = &openMenu;
+		stageArea->addChild(w);
+		controls.push_back(w);
+	}
+
+	template <class TLight>
+	void addLight(Vec posMM, Marf248* m, int lightId) {
+		stageArea->addChild(createLightCentered<TLight>(mm2px(posMM), m, lightId));
+	}
+
+	void buildStages() {
+		Marf248* m = lucia ? dynamic_cast<Marf248*>(lucia->module) : nullptr;
+		for (int i = 0; i < SCACCHI_STAGES; i++) {
+			buildStage(m, i, 25.4f + i * 36.f);
+		}
+		stagesBuilt = true;
+	}
+
+	// Eine Stage-Spalte, Lage der Bauteile wie Lucias Stage-Slot.
+	// x = Mitte der Spalte in mm.
+	void buildStage(Marf248* m, int i, float x) {
+		const float sliderX = x - 10.f;
+		addControl<StageSlider>(Vec(sliderX, 42.f), m, Marf248::STAGE_VOLTAGE_PARAM + i);
+		addControl<StageSlider>(Vec(sliderX, 98.f), m, Marf248::STAGE_TIME_PARAM + i);
+		addLight<MediumLight<GreenLight>>(Vec(sliderX - 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_A + i);
+		addLight<MediumLight<RedLight>>(Vec(sliderX + 1.5f, 14.5f), m, Marf248::STAGE_LIGHT_B + i);
+
+		const float c0 = x + 2.f;
+		const float c1 = x + 10.f;
+		addControl<StageModBroadcastButton>(Vec(c0, 20.f), m, Marf248::STAGE_PULSE1_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, 20.f), m, Marf248::STAGE_PULSE1_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, 20.f), m, Marf248::STAGE_PULSE2_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, 20.f), m, Marf248::STAGE_PULSE2_LIGHT + i);
+
+		addControl<StageModBroadcastButton>(Vec(c0, 28.f), m, Marf248::STAGE_SKIP_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, 28.f), m, Marf248::STAGE_SKIP_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, 28.f), m, Marf248::STAGE_MUTE_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, 28.f), m, Marf248::STAGE_MUTE_LIGHT + i);
+
+		addControl<StageModBroadcastButton>(Vec(c0, 36.f), m, Marf248::STAGE_STOP_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, 36.f), m, Marf248::STAGE_STOP_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, 36.f), m, Marf248::STAGE_SUSTAIN_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c1, 36.f), m, Marf248::STAGE_SUSTAIN_LIGHT + i);
+
+		addControl<StageModBroadcastButton>(Vec(c0, 44.f), m, Marf248::STAGE_ENABLE_PARAM + i);
+		addLight<SmallLight<RedLight>>(Vec(c0, 44.f), m, Marf248::STAGE_ENABLE_LIGHT + i);
+
+		addControl<StageModBroadcastButton>(Vec(c0, 52.f), m, Marf248::STAGE_FIRST_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, 52.f), m, Marf248::STAGE_FIRST_LIGHT + i);
+		addControl<StageModBroadcastButton>(Vec(c1, 52.f), m, Marf248::STAGE_LAST_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c1, 52.f), m, Marf248::STAGE_LAST_LIGHT + i);
+
+		addControl<StageModBroadcastButton>(Vec(c0, 60.f), m, Marf248::STAGE_SLOPE_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, 60.f), m, Marf248::STAGE_SLOPE_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, 60.f), m, Marf248::STAGE_QUANTGLIDE_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c1, 60.f), m, Marf248::STAGE_QUANTGLIDE_LIGHT + i);
+
+		addControl<LEDButton>(Vec(c0, 68.f), m, Marf248::STAGE_QUANT_PARAM + i);
+		addLight<SmallLight<GreenLight>>(Vec(c0, 68.f), m, Marf248::STAGE_QUANT_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, 68.f), m, Marf248::STAGE_VOLTEXT_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(c1, 68.f), m, Marf248::STAGE_VOLTEXT_LIGHT + i);
+
+		addControl<LEDButton>(Vec(c0, 76.f), m, Marf248::STAGE_TIMEEXT_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(c0, 76.f), m, Marf248::STAGE_TIMEEXT_LIGHT + i);
+		addControl<LEDButton>(Vec(c1, 76.f), m, Marf248::STAGE_NORMALIZE_PARAM + i);
+		addLight<SmallLight<YellowLight>>(Vec(c1, 76.f), m, Marf248::STAGE_NORMALIZE_LIGHT + i);
+
+		addControl<StageCurveTrimpot>(Vec(x + 2.f, 88.f), m, Marf248::STAGE_CURVE_PARAM + i);
+		addControl<LEDButton>(Vec(x + 10.f, 88.f), m, Marf248::STAGE_SHAPE_PARAM + i);
+		addLight<SmallLight<BlueLight>>(Vec(x + 7.f, 88.f), m, Marf248::STAGE_SHAPE_EXP_LIGHT + i);
+		addLight<SmallLight<BlueLight>>(Vec(x + 13.f, 88.f), m, Marf248::STAGE_SHAPE_LOG_LIGHT + i);
+
+		addControl<TrangeButton>(Vec(x + 6.f, 100.f), m, Marf248::STAGE_TRANGE_PARAM + i, Vec(9.f, 9.f));
+		addControl<RangeKnob>(Vec(x + 6.f, 115.f), m, Marf248::STAGE_RANGE_PARAM + i);
+	}
+};
+
+
 Model* modelMarf248 = createModel<Marf248, Marf248Widget>("Marf248");
 Model* modelMarf248Compact = createModel<Marf248, Marf248CompactWidget>("Marf248Compact");
+Model* modelScacchi = createModel<Scacchi, ScacchiWidget>("Scacchi");
