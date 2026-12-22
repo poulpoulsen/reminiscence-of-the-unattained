@@ -47,7 +47,8 @@ frameWidthMM = 28.0         # 32 -> 28
 frameTopMM, frameBottomMM = 12.0, 126.0
 gapControlsToJacks = 22.0   # 19 -> 22 (breitere Bedienspalte)
 gapJacksToOutputs = 18.0
-gapOutputsToStage = 24.0    # 26 -> 24
+gapOutputsToStage = 22.5    # 24 -> 22,5: rueckt die Preset-Spalte 3 mm nach links,
+                            # weg von der Schraube unten rechts
 outputsFrameWidthMM = 12.0
 controlsFrameWidthMM = 20.0  # 14 -> 20
 CTRL_ELEM_SHIFT = 2.5        # Bauteile der Bedienspalte aus der Mitte versetzt
@@ -105,7 +106,8 @@ TOP_Y = 6.0
 
 # Preset-Spalte
 ARM_Y = (20.0, 28.0, 36.0, 44.0)            # LOAD, SAVE, SCALE, KEY
-SLOT_Y = tuple(55.0 + 6.0 * k for k in range(12))
+SLOT_Y = tuple(53.0 + 6.3 * k for k in range(12))   # Taster 6,1 mm hoch: 0,2 mm Luft
+PRESET_LINE_Y = 48.5                        # mittig zwischen KEY und Preset 1
 
 # Werte, die der C++-Code braucht -> src/SofonisbaLayout.hpp
 LAYOUT = Layout("src/SofonisbaLayout.hpp", "SofonisbaLayout",
@@ -236,7 +238,7 @@ def build(te):
 
     # --- Preset-Spalte
     p.frame(PRESET_X, 12.0, 127.0, 20.0)
-    p.line("Linien", PRESET_X - 9.0, 49.0, PRESET_X + 9.0, 49.0, COL["frame"])
+    p.line("Linien", PRESET_X - 9.0, PRESET_LINE_Y, PRESET_X + 9.0, PRESET_LINE_Y, COL["frame"])
     p.text(PRESET_X + 6.0, (ARM_Y[0] + ARM_Y[-1]) / 2.0, "PRESETS", 3.4, COL["ink"], rotate=-90)
     p.text(PRESET_X + 6.0, (SLOT_Y[0] + SLOT_Y[-1]) / 2.0, "PRESET NR", 3.4, COL["ink"], rotate=-90)
     for y, s in zip(ARM_Y, ("LOAD", "SAVE", "SCALE", "KEY")):

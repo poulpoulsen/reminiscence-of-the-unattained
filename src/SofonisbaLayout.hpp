@@ -7,10 +7,10 @@ namespace SofonisbaLayout {
 
 static constexpr float COL_EXT = 18.0f;
 static constexpr float EXT_Y[4] = {22.0f, 44.0f, 66.0f, 88.0f};
-static constexpr float CTRL_X[2] = {42.5f, 648.5f};
-static constexpr float JACK_X[2] = {63.5f, 627.5f};
-static constexpr float BPM_X[2] = {62.0f, 629.0f};
-static constexpr float OUT_X[2] = {80.0f, 611.0f};
+static constexpr float CTRL_X[2] = {42.5f, 645.5f};
+static constexpr float JACK_X[2] = {63.5f, 624.5f};
+static constexpr float BPM_X[2] = {62.0f, 626.0f};
+static constexpr float OUT_X[2] = {80.0f, 608.0f};
 static constexpr float OUT_Y[3] = {20.0f, 34.5f, 49.0f};
 static constexpr float TEMPO_Y = 20.0f;
 static constexpr float ATTEN_Y = 30.0f;
@@ -33,7 +33,7 @@ static constexpr float P2_Y = 84.0f;
 static constexpr float ALL_Y = 92.0f;
 static constexpr float ADDR_CV_Y = 105.0f;
 static constexpr float ADDR_CH_Y = 113.0f;
-static constexpr float X_START = 137.0f;
+static constexpr float X_START = 135.5f;
 static constexpr float X_STEP = 30.0f;
 static constexpr float SLIDER_DX = -8.6f;
 static constexpr float VOLT_Y = 42.0f;
@@ -51,8 +51,8 @@ static constexpr float TRANGE_Y = 100.0f;
 static constexpr float RANGE_Y = 115.0f;
 static constexpr float TOP_X[3] = {369.44f, 381.44f, 393.44f};
 static constexpr float TOP_Y = 6.0f;
-static constexpr float PRESET_X = 673.0f;
+static constexpr float PRESET_X = 670.0f;
 static constexpr float ARM_Y[4] = {20.0f, 28.0f, 36.0f, 44.0f};
-static constexpr float SLOT_Y[12] = {55.0f, 61.0f, 67.0f, 73.0f, 79.0f, 85.0f, 91.0f, 97.0f, 103.0f, 109.0f, 115.0f, 121.0f};
+static constexpr float SLOT_Y[12] = {53.0f, 59.3f, 65.6f, 71.9f, 78.2f, 84.5f, 90.8f, 97.1f, 103.4f, 109.7f, 116.0f, 122.3f};
 
 } // namespace SofonisbaLayout

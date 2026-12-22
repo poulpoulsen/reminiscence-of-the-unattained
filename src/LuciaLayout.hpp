@@ -56,6 +56,6 @@ static constexpr float TOP_X[3] = {152.62f, 164.62f, 176.62f};
 static constexpr float TOP_Y = 6.0f;
 static constexpr float PRESET_X = 248.0f;
 static constexpr float ARM_Y[4] = {20.0f, 28.0f, 36.0f, 44.0f};
-static constexpr float SLOT_Y[12] = {55.0f, 61.0f, 67.0f, 73.0f, 79.0f, 85.0f, 91.0f, 97.0f, 103.0f, 109.0f, 115.0f, 121.0f};
+static constexpr float SLOT_Y[12] = {53.0f, 59.3f, 65.6f, 71.9f, 78.2f, 84.5f, 90.8f, 97.1f, 103.4f, 109.7f, 116.0f, 122.3f};
 
 } // namespace LuciaLayout
