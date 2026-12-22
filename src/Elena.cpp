@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "CvProcElena.hpp"
+#include "ElenaLayout.hpp"
 #include <history.hpp>
 
 // ---------------------------------------------------------------------
@@ -858,8 +859,8 @@ struct ElenaWidget : ModuleWidget {
 		mod = module;
 		// Panel-Hintergrund: res/Elena.svg, erzeugt mit make_panel_elena.py
 		// (Rahmen, Ausgangsplatten, Trennlinien, feste Beschriftungen). setPanel
-		// setzt auch box.size (42 HP). Alle Positionen unten stehen identisch im
-		// Skript - aendert sich hier eine, dort mitziehen (und umgekehrt).
+		// setzt auch box.size (42 HP). Alle Positionen (mm) kommen aus ElenaLayout.hpp,
+		// das dasselbe Skript schreibt - Aenderungen nur dort vornehmen.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Elena.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -868,73 +869,57 @@ struct ElenaWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Kanalwahl (gilt nur fuer A/B): mittig ueber den A/B-Rahmen,
-		// Beschriftung CHANNEL/ACTIVATE seitlich daneben (SEL_X, ACT_X, SEL_Y).
-		const float selX = 46.f, actX = 70.f, selY = 15.8f;
+		// Beschriftung CHANNEL/ACTIVATE seitlich daneben.
+		namespace L = ElenaLayout;
 		ElenaSelectKnob* sel = new ElenaSelectKnob;
 		sel->module = module;
-		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
+		sel->box.pos = mm2px(Vec(L::SEL_X, L::SEL_Y)) - sel->box.size / 2.f;
 		addChild(sel);
 		ElenaActivateButton* act = new ElenaActivateButton;
 		act->module = module;
-		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
+		act->box.pos = mm2px(Vec(L::ACT_X, L::SEL_Y)) - act->box.size / 2.f;
 		addChild(act);
 
-		const float frameTop = 24.f;  // FRAME_TOP
-		const float PAIR_H = 33.f;    // PAIR_H: Hoehe eines Slew-Paar-Blocks
-
 		// ---- Sektionen A und B ----
-		const float frameX[2] = {3.f, 59.f}; // AB_X
-		const float frameW = 54.f;           // AB_W
-		const float knobLabelDy = 6.2f;      // KNOB_LABEL_DY
 		const NVGcolor secColor[2] = {nvgRGB(0x1d, 0x5c, 0x86), nvgRGB(0xa3, 0x40, 0x2a)}; // sec_a / sec_b
 
-		struct AbKnobPos {
-			int type;
-			float dx, dy;
-		};
-		// AB_KNOBS
-		const AbKnobPos abKnobs[5] = {
-			{AB_V0, -13.f, 35.f},
-			{AB_V10, 13.f, 35.f},
-			{AB_BPX, -13.f, 51.f},
-			{AB_BPY, 13.f, 51.f},
-			{AB_SEL, -13.f, 67.f},
-		};
+		// Reihenfolge wie AB_KNOB_DX / AB_KNOB_DY (AB_KNOBS im Skript)
+		const int abKnobType[5] = {AB_V0, AB_V10, AB_BPX, AB_BPY, AB_SEL};
 
 		for (int s = 0; s < 2; s++) {
-			float fx = frameX[s];
-			float cx = fx + frameW / 2.f;
+			float cx = L::AB_CX[s];
 
 			ElenaTransferDisplay* disp = new ElenaTransferDisplay;
 			disp->module = module;
 			disp->section = s;
-			disp->box.pos = mm2px(Vec(cx - 17.f, frameTop + 6.5f));
+			disp->box.pos = mm2px(Vec(cx + L::DISP_DX, L::FRAME_TOP + L::DISP_DY));
 			addChild(disp);
 
-			for (const AbKnobPos& kp : abKnobs) {
-				Vec pos = Vec(cx + kp.dx, frameTop + kp.dy);
+			for (int i = 0; i < 5; i++) {
+				const int type = abKnobType[i];
+				Vec pos = Vec(cx + L::AB_KNOB_DX[i], L::FRAME_TOP + L::AB_KNOB_DY[i]);
 				for (int c = 0; c < NUM_CH; c++) {
-					ElenaKnob* k = createParamCentered<ElenaKnob>(mm2px(pos), module, abParam(s, kp.type, c));
-					k->baseParamId = abParam(s, kp.type, 0);
-					abWidgets[s][kp.type][c] = k;
+					ElenaKnob* k = createParamCentered<ElenaKnob>(mm2px(pos), module, abParam(s, type, c));
+					k->baseParamId = abParam(s, type, 0);
+					abWidgets[s][type][c] = k;
 					addParam(k);
 				}
-				if (kp.type == AB_V0 || kp.type == AB_V10) {
+				if (type == AB_V0 || type == AB_V10) {
 					// Bereichsabhaengige Beschriftung (nicht im SVG), siehe ElenaRangeLabel
 					ElenaRangeLabel* l = new ElenaRangeLabel;
 					l->module = module;
 					l->section = s;
-					l->which = (kp.type == AB_V0) ? 0 : 1;
+					l->which = (type == AB_V0) ? 0 : 1;
 					l->color = secColor[s];
 					l->box.size = mm2px(Vec(16.f, 3.f));
-					l->box.pos = mm2px(Vec(pos.x - 8.f, pos.y + knobLabelDy));
+					l->box.pos = mm2px(Vec(pos.x - 8.f, pos.y + L::KNOB_LABEL_DY));
 					addChild(l);
 				}
 			}
 
 			// Breakpoint-Schalter zwischen BP IN / BP OUT
 			for (int c = 0; c < NUM_CH; c++) {
-				ElenaToggle* t = createParamCentered<ElenaToggle>(mm2px(Vec(cx, frameTop + 51.f)), module, abParam(s, AB_BP, c));
+				ElenaToggle* t = createParamCentered<ElenaToggle>(mm2px(Vec(cx, L::FRAME_TOP + L::BP_DY)), module, abParam(s, AB_BP, c));
 				t->baseParamId = abParam(s, AB_BP, 0);
 				t->textOff = "BP";
 				t->textOn = "BP";
@@ -943,59 +928,55 @@ struct ElenaWidget : ModuleWidget {
 				addParam(t);
 			}
 
-			// Select-CV neben dem Select-Regler (SEL_CV)
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + 13.f, frameTop + 67.f)), module, Elena::SEL_A_INPUT + s * 3));
+			// Select-CV neben dem Select-Regler
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + L::SEL_CV_DX, L::FRAME_TOP + L::SEL_CV_DY)), module, Elena::SEL_A_INPUT + s * 3));
 
-			// Buchsenreihe: A1, A2, Ausgang auf der dunklen Platte (JACK_DY, JACK_DX)
-			float jackY = frameTop + 85.f;
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx - 16.f, jackY)), module, Elena::A1_A_INPUT + s * 3));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, jackY)), module, Elena::A2_A_INPUT + s * 3));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cx + 16.f, jackY)), module, Elena::OUT_A_OUTPUT + s));
+			// Buchsenreihe: A1, A2, Ausgang auf der dunklen Platte
+			float jackY = L::FRAME_TOP + L::JACK_DY;
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + L::JACK_DX[0], jackY)), module, Elena::A1_A_INPUT + s * 3));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + L::JACK_DX[1], jackY)), module, Elena::A2_A_INPUT + s * 3));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cx + L::JACK_DX[2], jackY)), module, Elena::OUT_A_OUTPUT + s));
 		}
 
 		// ---- Sektionen C-H: drei Paare untereinander ----
-		const float slewFrameX = 116.f;       // SLEW_X0
-		const float bx = slewFrameX + 2.f;    // BX
 		// Inhalt jedes Paares um PAIR_SHIFT unter den Paartitel (im SVG) geschoben.
-		const float PAIR_SHIFT = 3.f;
 		for (int p = 0; p < NUM_PAIRS; p++) {
-			float blockTop = frameTop + p * PAIR_H;
-			float by = blockTop + PAIR_SHIFT;
+			float blockTop = L::FRAME_TOP + p * L::PAIR_H;
+			float by = blockTop + L::PAIR_SHIFT;
 
-			// Geteilte Regler und CVs links im Block (X_POS, X_NEG, ROW_DY)
-			ElenaKnob* posKnob = createParamCentered<ElenaKnob>(mm2px(Vec(bx + 8.f, by + 6.5f)), module, pairParam(p, PAIR_POS));
+			// Geteilte Regler und CVs links im Block
+			ElenaKnob* posKnob = createParamCentered<ElenaKnob>(mm2px(Vec(L::X_POS, by + L::ROW_DY[0])), module, pairParam(p, PAIR_POS));
 			addParam(posKnob);
-			ElenaKnob* negKnob = createParamCentered<ElenaKnob>(mm2px(Vec(bx + 23.f, by + 6.5f)), module, pairParam(p, PAIR_NEG));
+			ElenaKnob* negKnob = createParamCentered<ElenaKnob>(mm2px(Vec(L::X_NEG, by + L::ROW_DY[0])), module, pairParam(p, PAIR_NEG));
 			addParam(negKnob);
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(bx + 8.f, by + 21.5f)), module, Elena::POSCV_CD_INPUT + p * 2));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(bx + 23.f, by + 21.5f)), module, Elena::NEGCV_CD_INPUT + p * 2));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::X_POS, by + L::ROW_DY[1])), module, Elena::POSCV_CD_INPUT + p * 2));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::X_NEG, by + L::ROW_DY[1])), module, Elena::NEGCV_CD_INPUT + p * 2));
 
-			// X_TOGGLE
-			ElenaToggle* mode = createParamCentered<ElenaToggle>(mm2px(Vec(bx + 38.f, by + 8.f)), module, pairParam(p, PAIR_MODE));
+			// Schalter TIME/RATE und AUTO
+			ElenaToggle* mode = createParamCentered<ElenaToggle>(mm2px(Vec(L::X_TOGGLE, by + L::TOGGLE_DY[0])), module, pairParam(p, PAIR_MODE));
 			mode->textOff = "TIME";
 			mode->textOn = "RATE";
 			mode->colorOn = nvgRGB(220, 150, 40);
 			addParam(mode);
-			ElenaToggle* autoP = createParamCentered<ElenaToggle>(mm2px(Vec(bx + 38.f, by + 20.f)), module, pairParam(p, PAIR_AUTO));
+			ElenaToggle* autoP = createParamCentered<ElenaToggle>(mm2px(Vec(L::X_TOGGLE, by + L::TOGGLE_DY[1])), module, pairParam(p, PAIR_AUTO));
 			autoP->textOff = "AUTO";
 			autoP->textOn = "AUTO";
 			autoP->colorOn = nvgRGB(220, 70, 70);
 			addParam(autoP);
 
 			// Zwei Slewer je Paar: IN, OUT, PULSE + zwei LEDs (OUT/PULSE/LEDs
-			// auf der dunklen Platte; X_IN, X_OUT, X_PULSE, X_LED)
+			// auf der dunklen Platte)
 			for (int j = 0; j < 2; j++) {
 				int k = p * 2 + j;
-				float y = by + (j == 0 ? 6.5f : 21.5f);
-				float xIn = bx + 52.f, xOut = bx + 65.f, xPulse = bx + 78.f, xLed = bx + 86.6f;
+				float y = by + L::ROW_DY[j];
 
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xIn, y)), module, Elena::SLEW_IN_C_INPUT + k));
-				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xOut, y)), module, Elena::SLEW_OUT_C_OUTPUT + k));
-				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xPulse, y)), module, Elena::PULSE_C_OUTPUT + k));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::X_IN, y)), module, Elena::SLEW_IN_C_INPUT + k));
+				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::X_OUT, y)), module, Elena::SLEW_OUT_C_OUTPUT + k));
+				addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::X_PULSE, y)), module, Elena::PULSE_C_OUTPUT + k));
 
-				addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(xLed, y - 2.4f)), module, Elena::PULSE_LED_C_LIGHT + k));
-				addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(xLed, y + 2.4f)), module, Elena::CVOUT_LED_C_LIGHT + k));
+				addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(L::X_LED, y - L::LED_DY)), module, Elena::PULSE_LED_C_LIGHT + k));
+				addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(L::X_LED, y + L::LED_DY)), module, Elena::CVOUT_LED_C_LIGHT + k));
 			}
 		}
 	}
