@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.3.0 - 2026-12
 
 ### Added
 - **Scacchi** – stage panel for Lucia (125 HP): shows all 16 stages at once.
