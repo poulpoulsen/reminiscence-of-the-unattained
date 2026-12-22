@@ -12,7 +12,8 @@ All notable changes to the plugin "reminiscence of the unattained".
   shows that stage in Lucia.
 
 ### Changed
-- Lucia: larger stage legend and larger number in the stage selection knob.
+- Lucia: larger stage legend and larger number in the stage selection knob;
+  new SCACCHI light that shows which Lucia a Scacchi is docked to.
 
 ### Fixed
 - Sofonisba/Lucia: moving a Voltage or Time slider, or resetting it with a

@@ -451,6 +451,9 @@ struct Marf248 : Module, Marf248Host {
 		ENUMS(STAGE_MUTE_LIGHT, NUM_STAGES),
 		// Quantized Glide (siehe STAGE_QUANTGLIDE_PARAM oben).
 		ENUMS(STAGE_QUANTGLIDE_LIGHT, NUM_STAGES),
+		// Nur auf Lucia sichtbar: leuchtet, solange ein Scacchi angedockt
+		// ist. Gesetzt in Marf248CompactWidget::step().
+		SCACCHI_LINK_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -781,6 +784,7 @@ struct Marf248 : Module, Marf248Host {
 
 	Marf248() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configLight(SCACCHI_LINK_LIGHT, "Linked to Scacchi");
 
 		// Sentinel -1.f erzwingt im allerersten process()-Sample pro Stage
 		// eine einmalige Curve-Power-Berechnung (siehe cachedCurvePower/
@@ -4980,6 +4984,10 @@ struct Marf248CompactWidget : ModuleWidget {
 		const float titleCenterMM = HP * 5.08f / 2.f;
 		const float btnX0 = titleCenterMM + 18.f;   // Clear; Reset und Auto-Fill folgen im Abstand von 12mm
 
+		// Zeigt, an welcher Lucia ein Scacchi angedockt ist. Unter dem
+		// Modulnamen, Beschriftung SCACCHI steht im SVG.
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(titleCenterMM - 4.5f, 10.f)), module, Marf248::SCACCHI_LINK_LIGHT));
+
 		// --- External-CV-Spalte ganz links (vier modulweit geteilte Eingaenge)
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 22)), module, Marf248::EXT_A_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(colExt, 44)), module, Marf248::EXT_B_INPUT));
@@ -5242,6 +5250,7 @@ struct Marf248CompactWidget : ModuleWidget {
 					w->visible = vis;
 				}
 			}
+			module->lights[Marf248::SCACCHI_LINK_LIGHT].setBrightness(followers.empty() ? 0.f : 1.f);
 		}
 		ModuleWidget::step();
 	}

@@ -235,6 +235,8 @@ def build(te):
 
     # --- Kopfzeile: Modulname, Pluginname, Untertitel, Section-Namen
     p.text(titleCenterMM, 3.5, "LUCIA", FS_TITLE, COL["ink"])
+    # Verbindungs-Licht fuer Scacchi, sitzt bei (titleCenterMM - 4.5, 10)
+    p.text(titleCenterMM - 2.7, 10.0, "SCACCHI", FS_SMALL, COL["ink"], anchor="start")
     p.text(13.0, 6.3, "reminiscence of the unattained", FS_TINY, COL["ink_soft"], anchor="start")
     p.text(W - 13.0, 6.3, "compact 16-stage function generator", FS_TINY,
            COL["ink_soft"], anchor="end")
