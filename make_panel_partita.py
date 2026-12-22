@@ -7,8 +7,9 @@ Erzeugt res/Partita.svg als Hintergrund-Panel fuer VCV Rack: Grundflaeche,
 Rahmen, Ausgangsplatten und alle Beschriftungen. Pegelregler, Buchsen sowie
 Kanalwahl und ACTIVATE zeichnet weiterhin der C++-Code darueber.
 
-Alle Positionen stehen identisch in PartitaWidget (Partita.cpp). Aendert
-sich dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/PartitaLayout.hpp, und PartitaWidget (Partita.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Beschriftungen sind MITTIG an der jeweiligen y-Position verankert (wie
@@ -22,10 +23,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAME,
-                          Panel, Preview, run, panel_width)
+                          Layout, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in PartitaWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an PartitaWidget)
 # ---------------------------------------------------------------------------
 HP = 22
 W = panel_width(HP)        # 111,76 mm
@@ -61,6 +62,13 @@ OUT_L = W - 3.0 - OUT_W
 OUT_PLATE = (OUT_L + 2.5, OUT_L + OUT_W - 2.5, 94.5, 94.5 + 15.0)
 BANDS_X = W - 63.0
 ODD_X, EVEN_X, SUM_X = W - 47.0, W - 31.0, W - 15.0
+
+
+# Werte, die der C++-Code braucht -> src/PartitaLayout.hpp
+LAYOUT = Layout("src/PartitaLayout.hpp", "PartitaLayout",
+                "SEL_X ACT_X SEL_Y COL_X0 COL_STEP KNOB_Y CV_Y OUT_Y IO_Y IN_X LVL_X "
+                "BANDS_X ODD_X EVEN_X SUM_X",
+                globals())
 
 
 def band_x(b):
@@ -133,4 +141,4 @@ def preview_layer():
 
 
 if __name__ == "__main__":
-    run("Partita", "res/Partita.svg", build, preview_layer)
+    run("Partita", "res/Partita.svg", build, preview_layer, LAYOUT)
