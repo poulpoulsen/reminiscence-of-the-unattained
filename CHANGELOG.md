@@ -2,13 +2,15 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## 2.3.0 - 2026-12
+## Unreleased
 
 ### Changed
 - Sofonisba/Lucia: slightly more space between the 12 preset buttons.
 - Sofonisba: the preset column no longer touches the lower right screw; the
   stage columns and section B moved slightly to the left. Panel width,
   parameters, inputs and outputs are unchanged.
+
+## 2.3.0 - 2026-12
 
 ### Added
 - **Scacchi** – stage panel for Lucia (125 HP): shows all 16 stages at once.
