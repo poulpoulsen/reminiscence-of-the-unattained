@@ -1,7 +1,7 @@
 {
   "slug": "reminiscence-of-the-unattained",
   "name": "reminiscence of the unattained",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "license": "GPL-3.0-or-later",
   "author": "Kinovice",
   "authorEmail": "karlderletzte@holnishaus.de",
@@ -86,6 +86,12 @@
       "name": "Campi",
       "description": "Expander for Partita: envelope follower per band with common attack and release, logarithmic outputs matching Partita's level CV inputs, plus Q knob and Q CV per bandpass (bandwidth, per channel), polyphonic",
       "tags": ["Expander", "Envelope follower", "Polyphonic"]
+    },
+    {
+      "slug": "Scacchi",
+      "name": "Scacchi",
+      "description": "Shows all 16 stages of Lucia at once: place it directly above or below Lucia, all controls act on her stages",
+      "tags": ["Expander", "Sequencer", "Function generator"]
     }
   ]
 }

@@ -56,3 +56,7 @@ extern Model* modelPartita;
 // Attack/Release, logarithmischer Ausgang passend zum LEVEL-CV-Eingang;
 // eigene Dateien src/Campi.hpp/.cpp, Folger-Engine in src/PartitaCore.hpp.
 extern Model* modelCampi;
+// "Scacchi": zeigt Lucias Stages in der Reihe direkt ueber oder unter Lucia.
+// Liegt in Sofonisba.cpp, weil es die dortigen Regler-Klassen mitbenutzt;
+// Andockregel in src/ScacchiDock.hpp.
+extern Model* modelScacchi;

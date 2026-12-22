@@ -59,6 +59,11 @@ FS_LABEL = 2.2
 FS_SMALL = 1.7
 FS_TINY = 1.9
 FS_CTRL = 2.0
+# Texte auf den Teal-Feldern (Stage-Legende, Stage-Auswahl), groesser als die
+# uebrigen Beschriftungen. FS_LEGEND gleich wie in make_panel_scacchi.py.
+FS_LEGEND = 2.8
+FS_STAGE_HEAD = 3.2    # STAGE ueber dem Auswahl-Knopf
+FS_ACTIVATE = 2.4      # Beschriftung des Aktivieren-Tasters
 
 # ---------------------------------------------------------------------------
 # Geometrie, 1:1 aus Marf248CompactWidget
@@ -230,6 +235,8 @@ def build(te):
 
     # --- Kopfzeile: Modulname, Pluginname, Untertitel, Section-Namen
     p.text(titleCenterMM, 3.5, "LUCIA", FS_TITLE, COL["ink"])
+    # Verbindungs-Licht fuer Scacchi, sitzt bei (titleCenterMM - 4.5, 10)
+    p.text(titleCenterMM - 2.7, 10.0, "SCACCHI", FS_SMALL, COL["ink"], anchor="start")
     p.text(13.0, 6.3, "reminiscence of the unattained", FS_TINY, COL["ink_soft"], anchor="start")
     p.text(W - 13.0, 6.3, "compact 16-stage function generator", FS_TINY,
            COL["ink_soft"], anchor="end")
@@ -307,9 +314,9 @@ def build(te):
     sx0 = colAOutputs - outputsFrameWidthMM / 2.0
     p.rect("Felder", sx0, 65.0, outputsFrameWidthMM, 113.0 - 65.0, COL["legend"],
            COL["stage"], sw=0.5, r=1.0)
-    p.text(colAOutputs, 72.0, "STAGE", FS_HEAD, COL["stage"])
+    p.text(colAOutputs, 72.0, "STAGE", FS_STAGE_HEAD, COL["stage"])
     p.text(colAOutputs, (SELECT_KNOB_Y + 7.0 + ACTIVATE_Y - 4.0) / 2.0, "ACTIVATE",
-           FS_SMALL, COL["stage"])
+           FS_ACTIVATE, COL["stage"])
 
     # --- Stage-Legende (wie Sofonisba)
     boxW = 40.0
@@ -322,10 +329,10 @@ def build(te):
             (68, "QUANT | VOLT EXT"), (76, "TIME EXT | NORM"), (88, "CURVE | SHAPE"),
             (100, "TIME RANGE"), (115, "RANGE"))
     for y, s in rows:
-        p.text(rightX, y, s, FS_LABEL, COL["stage"], anchor="end")
+        p.text(rightX, y, s, FS_LEGEND, COL["stage"], anchor="end")
     vx = boxLeft + 4.5
-    p.text(vx, 42.0, "VOLTAGE", FS_LABEL, COL["stage"], rotate=-90)
-    p.text(vx, 98.0, "TIME", FS_LABEL, COL["stage"], rotate=-90)
+    p.text(vx, 42.0, "VOLTAGE", FS_LEGEND, COL["stage"], rotate=-90)
+    p.text(vx, 98.0, "TIME", FS_LEGEND, COL["stage"], rotate=-90)
 
     # --- der eine Stage-Slot (ohne Nummer: die zeigt der Auswahl-Knopf)
     p.frame(xStart, frameTopMM, frameBottomMM, frameWidthMM)

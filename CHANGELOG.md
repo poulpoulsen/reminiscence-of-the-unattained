@@ -2,7 +2,18 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.3.0 - 2026-12
+
+### Added
+- **Scacchi** – stage panel for Lucia (125 HP): shows all 16 stages at once.
+  Place it in the row directly above or below Lucia; the LINK light shows the
+  connection. All controls act on Lucia's own parameters, so both always show
+  the same values and everything is saved in Lucia. Clicking a stage number
+  shows that stage in Lucia.
+
+### Changed
+- Lucia: larger stage legend and larger number in the stage selection knob;
+  new SCACCHI light that shows which Lucia a Scacchi is docked to.
 
 ### Fixed
 - Sofonisba/Lucia: moving a Voltage or Time slider, or resetting it with a
