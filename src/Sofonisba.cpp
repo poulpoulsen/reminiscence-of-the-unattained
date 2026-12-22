@@ -3613,6 +3613,9 @@ struct StageSlider : ParamWidget {
 	static constexpr float HANDLE_H_MM = 6.f;
 	static constexpr float HEIGHT_MM = TRAVEL_MM + HANDLE_H_MM;
 
+	// Wert beim Greifen, fuer den Undo-Eintrag beim Loslassen (NAN = kein Zug).
+	float dragOldValue = NAN;
+
 	StageSlider() {
 		box.size = mm2px(Vec(WIDTH_MM, HEIGHT_MM));
 	}
@@ -3767,11 +3770,29 @@ struct StageSlider : ParamWidget {
 	void onDragStart(const DragStartEvent& e) override {
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT)
 			return;
+		ParamQuantity* pq = getParamQuantity();
+		if (pq)
+			dragOldValue = pq->getValue();
 		APP->window->cursorLock();
 	}
 
+	// Ein Zug = ein Undo-Eintrag, wie bei Racks eigenen Reglern
+	// (Knob::onDragEnd()).
 	void onDragEnd(const DragEndEvent& e) override {
+		if (e.button != GLFW_MOUSE_BUTTON_LEFT)
+			return;
 		APP->window->cursorUnlock();
+		ParamQuantity* pq = getParamQuantity();
+		if (pq && !std::isnan(dragOldValue) && dragOldValue != pq->getValue()) {
+			history::ParamChange* h = new history::ParamChange;
+			h->name = "move slider";
+			h->moduleId = module->id;
+			h->paramId = paramId;
+			h->oldValue = dragOldValue;
+			h->newValue = pq->getValue();
+			APP->history->push(h);
+		}
+		dragOldValue = NAN;
 	}
 
 	void onDragMove(const DragMoveEvent& e) override {
@@ -3792,9 +3813,13 @@ struct StageSlider : ParamWidget {
 	}
 
 	void onDoubleClick(const DoubleClickEvent& e) override {
+		// Setzt zurueck und legt den Undo-Eintrag an.
+		resetAction();
+		// Rack meldet den Doppelklick waehrend des zweiten Drueckens. Ohne
+		// diese Zeile gaebe es beim Loslassen einen zweiten Eintrag.
 		ParamQuantity* pq = getParamQuantity();
 		if (pq)
-			pq->reset();
+			dragOldValue = pq->getValue();
 	}
 
 	// Stage-Number-Broadcast (Session "Stage-Number-Broadcast"): StageSlider
