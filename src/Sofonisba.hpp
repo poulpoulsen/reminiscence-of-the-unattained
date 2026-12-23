@@ -871,6 +871,27 @@ struct Afg {
 	// elapsed - dort aendert sich am Ausgang nichts.
 	float slopeElapsed = 0.f;
 
+	// Phasor-Ausgang (Bianca): Zustand fuer phasorVoltage() weiter unten.
+	// phasorDir: Laufrichtung der aktuellen Stage (+1 steigend, -1 fallend),
+	// beim Stage-Eintritt gemerkt, damit ein Umschalten von Reverse/Pendulum
+	// erst ab der naechsten Stage wirkt. 0 = noch nicht gesetzt (nach Laden).
+	// phasorTurnRepeat: die Stage ist die Wiederholung am Pendulum-Wendepunkt;
+	// pendulumDir zeigt dann noch in die alte Richtung.
+	int phasorDir = 0;
+	bool phasorTurnRepeat = false;
+	// Taktmessung am ADVANCE-Eingang: Zeit seit dem letzten Trigger (-1 = noch
+	// keiner) und letzter Abstand (0 = noch keiner gemessen). Ist der Takt
+	// kuerzer als die Stage-Zeit, rechnet der Phasor mit dem Taktabstand und
+	// springt so nicht an jeder Stage-Grenze.
+	float advanceSince = -1.f;
+	float advanceInterval = 0.f;
+	// Zwischenspeicher von updatePhasorSegment(): Lage der aktuellen Stage unter
+	// den aktiven Stages.
+	int phasorSegStage = -1;    // Stage, fuer die gerechnet wurde (-1 = nie)
+	int phasorSegAge = 0;       // Samples seit der letzten Rechnung
+	int phasorCount = 0;        // aktive Stages im Segment, 0 = ausserhalb
+	int phasorRank = 0;         // aktive Stages vor der aktuellen
+
 	// Slew-Zustand: voltageOut ist der zuletzt ausgegebene Wert; voltageFrom
 	// ist der Startwert der aktuellen Stage (Ausgangspunkt der Rampe, falls
 	// MOD_SLOPED gesetzt ist). Ohne MOD_SLOPED springt voltageOut sofort auf
@@ -1241,6 +1262,8 @@ struct Afg {
 		currentStage = rack::clamp(stage, 0, NUM_STAGES - 1);
 		elapsed = 0.f;
 		slopeElapsed = 0.f;
+		phasorTurnRepeat = false;
+		phasorDir = currentPhasorDir();
 		// MOD_MUTE unterdrueckt jetzt auch APOUT (Kinovice-Entscheidung:
 		// sonst muesste man P1 UND P2 einzeln deaktivieren, um eine Stage
 		// wirklich komplett stumm zu bekommen) - allPulseGen feuert sonst
@@ -1570,6 +1593,8 @@ struct Afg {
 		currentStage = next;
 		elapsed = 0.f;
 		slopeElapsed = 0.f;
+		phasorTurnRepeat = pendulumMode && pendulumHeld && sameStageReentry;
+		phasorDir = currentPhasorDir();
 		// MOD_MUTE unterdrueckt jetzt auch APOUT, siehe identischer Kommentar
 		// in jumpToStage() oben.
 		if (!(stageModifier[currentStage] & MOD_MUTE)) {
@@ -1598,6 +1623,97 @@ struct Afg {
 		}
 		onStageEntered(false);
 		resetPulseEdgeState();
+	}
+
+	int currentPhasorDir() const {
+		if (!pendulumMode) {
+			return reverseMode ? -1 : 1;
+		}
+		// Gerade erst eingeschaltet: advanceStage() leitet pendulumDir erst beim
+		// naechsten Schritt aus reverseMode ab.
+		int dir = pendulumWasOn ? pendulumDir : (reverseMode ? -1 : 1);
+		return phasorTurnRepeat ? -dir : dir;
+	}
+
+	// Zaehlt die aktiven Stages des laufenden Segments. phasorCount bleibt 0,
+	// wenn die Stage ausserhalb liegt (z.B. nach Strobe) oder alles geskippt
+	// ist; der Phasor wartet dann am Anfang der Rampe.
+	void updatePhasorSegment(const int stageModifier[NUM_STAGES]) {
+		const int c = currentStage;
+		phasorSegStage = c;
+		phasorSegAge = 0;
+		phasorCount = 0;
+		phasorRank = 0;
+
+		// Segmentgrenzen linear suchen (kein Ring): der Ablauf springt an
+		// Stage 16 ohnehin auf First zurueck.
+		int start = -1, end = -1;
+		bool anyFirst = false;
+		for (int i = 0; i < NUM_STAGES; i++) {
+			if (stageModifier[i] & MOD_FIRST) {
+				anyFirst = true;
+				if (i <= c) start = i;
+			}
+			if ((stageModifier[i] & MOD_LAST) && i >= c && end < 0) {
+				end = i;
+			}
+		}
+		if (!anyFirst) start = 0;
+		if (end < 0) end = NUM_STAGES - 1;
+		if (start < 0) return;
+
+		int count = 0, rank = 0;
+		for (int i = start; i <= end; i++) {
+			if ((i < c && (stageModifier[i] & MOD_LAST)) || (i > c && (stageModifier[i] & MOD_FIRST))) {
+				return;
+			}
+			if (!(stageModifier[i] & MOD_SKIP)) {
+				count++;
+				if (i < c) rank++;
+			}
+		}
+		phasorCount = count;
+		phasorRank = rank;
+	}
+
+	// Phasor 0-10V ueber einen Durchlauf der aktiven Stages (First bis Last ohne
+	// Skip). NACH process() aufrufen, nur bei belegtem Ausgang noetig. Jede
+	// aktive Stage bekommt den gleichen Hub, die Stage-Zeit bestimmt die
+	// Steigung. Slew-Kurve nur bei aktivem Slope, sonst Gerade. Basis ist
+	// elapsed statt slopeElapsed: der Phasor bleibt beim Anhalten stehen.
+	// Der Wert folgt direkt aus Stage und Zeit, es summiert sich nichts auf.
+	float phasorVoltage(const float stageTime[NUM_STAGES],
+	                    const int stageModifier[NUM_STAGES],
+	                    const float stageCurvePower[NUM_STAGES]) {
+		if (phasorDir == 0 || (!effectiveRunning && !advanceModeActive)) {
+			phasorDir = currentPhasorDir();
+		}
+		const bool falling = phasorDir < 0;
+		const int c = currentStage;
+
+		// Bei jedem Stage-Wechsel sofort, sonst nur alle 16 Samples: Aenderungen
+		// an First/Last/Skip mitten in der Stage wirken so nach hoechstens
+		// 16 Samples (0,3 ms bei 48 kHz).
+		if (c != phasorSegStage || ++phasorSegAge >= 16) {
+			updatePhasorSegment(stageModifier);
+		}
+		const int count = phasorCount, rank = phasorRank;
+		if (count == 0) {
+			return falling ? 10.f : 0.f;
+		}
+		if (stageModifier[c] & MOD_SKIP) {
+			return 10.f * rank / count;
+		}
+
+		float t = stageTime[c];
+		if (advanceModeActive && advanceInterval > 0.f) {
+			t = std::min(t, advanceInterval);
+		}
+		float p = t > 0.f ? rack::clamp(elapsed / t, 0.f, 1.f) : 0.f;
+		if (stageModifier[c] & MOD_SLOPED) {
+			p = applySlewCurve(p, stageModifier[c], stageCurvePower[c]);
+		}
+		return rack::clamp(10.f * (rank + (falling ? 1.f - p : p)) / count, 0.f, 10.f);
 	}
 
 	void process(float sampleTime,
@@ -1680,6 +1796,23 @@ struct Afg {
 		// ein Kabelziehen den Flanken-Zustand nicht verfaelscht.
 		advanceModeActive = advanceConnected;
 		bool advanceTriggered = advanceConnected && advanceTrigger.process(advanceVoltage);
+		// Taktabstand fuer den Phasor messen (siehe advanceInterval oben). Wirkt
+		// nur auf phasorVoltage(), nicht auf Stage-Wechsel, VOUT oder TOUT.
+		if (advanceConnected) {
+			if (advanceSince >= 0.f) {
+				advanceSince += sampleTime;
+			}
+			if (advanceTriggered) {
+				if (advanceSince > 0.f) {
+					advanceInterval = advanceSince;
+				}
+				advanceSince = 0.f;
+			}
+		}
+		else {
+			advanceSince = -1.f;
+			advanceInterval = 0.f;
+		}
 
 		bool stageIsStop = stageModifier[currentStage] & MOD_STOP;
 		bool stageIsSustain = stageModifier[currentStage] & MOD_SUSTAIN;
