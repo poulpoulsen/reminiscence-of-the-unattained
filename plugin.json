@@ -31,7 +31,7 @@
     {
       "slug": "Marf248CvExpander",
       "name": "Bianca",
-      "description": "Poly CV expander for Sofonisba: additive Stage Time/Curve/Warp CV and per-stage Gate A/B outputs",
+      "description": "Poly CV expander for Sofonisba: additive Stage Time/Curve/Warp CV, per-stage Gate A/B outputs and a phasor output per section",
       "tags": ["Expander", "Sequencer", "Utility", "Polyphonic"]
     },
     {
