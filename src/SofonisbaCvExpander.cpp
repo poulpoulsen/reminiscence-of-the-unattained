@@ -23,7 +23,7 @@ struct Marf248CvExpanderWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Zwei Spalten TIME / CURVE symmetrisch um die Panelmitte; Reihen:
-		// TIME/CURVE (CV, Attenuverter, Offset/Bias), RATCHET WARP, GATE A/B
+		// TIME/CURVE (CV, Attenuverter, Offset/Bias), RATCHET WARP, GATE/PHASOR je Section
 		namespace L = BiancaLayout;
 
 		// LINK-Licht unter dem Modulnamen, zwischen den Ueberschriften TIME und CURVE
@@ -45,9 +45,11 @@ struct Marf248CvExpanderWidget : ModuleWidget {
 		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_CENTER, L::ROW_WARP)), module, Marf248CvExpander::WARP_CV_ATTEN_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_CURVE, L::ROW_WARP)), module, Marf248CvExpander::WARP_GLOBAL_PARAM));
 
-		// GATE A / GATE B nebeneinander auf dunklen Ausgangsfeldern
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_TIME, L::ROW_GATE)), module, Marf248CvExpander::GATE_A_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_CURVE, L::ROW_GATE)), module, Marf248CvExpander::GATE_B_OUTPUT));
+		// Je Section GATE und PHASOR nebeneinander auf dunklem Ausgangsfeld
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_GATE_A, L::ROW_GATE)), module, Marf248CvExpander::GATE_A_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_PHASOR_A, L::ROW_GATE)), module, Marf248CvExpander::PHASOR_A_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_GATE_B, L::ROW_GATE)), module, Marf248CvExpander::GATE_B_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_PHASOR_B, L::ROW_GATE)), module, Marf248CvExpander::PHASOR_B_OUTPUT));
 	}
 
 	void appendContextMenu(Menu* menu) override {

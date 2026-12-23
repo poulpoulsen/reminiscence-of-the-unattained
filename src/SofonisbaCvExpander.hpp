@@ -92,6 +92,11 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 	enum OutputId {
 		GATE_A_OUTPUT,
 		GATE_B_OUTPUT,
+		// Phasor je Section (mono, 0-10V ueber einen Durchlauf der aktiven
+		// Stages), am Enum-Ende angehaengt, damit alte Patches ihre Kabel
+		// behalten. Rechnung: Afg::phasorVoltage() in Sofonisba.hpp.
+		PHASOR_A_OUTPUT,
+		PHASOR_B_OUTPUT,
 		OUTPUTS_LEN
 	};
 	enum LightId {
@@ -127,6 +132,8 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 		configInput(WARP_CV_INPUT, "Ratchet Warp Blend CV (poly, 16 = Stage 1-16)");
 		configOutput(GATE_A_OUTPUT, "Section A Gate (poly, 16 = Stage 1-16)");
 		configOutput(GATE_B_OUTPUT, "Section B Gate (poly, 16 = Stage 1-16)");
+		configOutput(PHASOR_A_OUTPUT, "Section A Phasor (0-10 V per pass of the active stages)");
+		configOutput(PHASOR_B_OUTPUT, "Section B Phasor (0-10 V per pass of the active stages)");
 	}
 
 	// Wie beim Trigger-Expander: eigenstaendige Nachbar-Pruefung jeden
@@ -143,6 +150,8 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 				outputs[GATE_A_OUTPUT].setVoltage(0.f, c);
 				outputs[GATE_B_OUTPUT].setVoltage(0.f, c);
 			}
+			outputs[PHASOR_A_OUTPUT].setVoltage(0.f);
+			outputs[PHASOR_B_OUTPUT].setVoltage(0.f);
 		}
 		lights[LINK_LIGHT].setBrightness(linked ? 1.f : 0.f);
 	}
