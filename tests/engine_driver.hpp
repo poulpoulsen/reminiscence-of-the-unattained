@@ -11,7 +11,7 @@
 
 #ifdef NEW_ENGINE
 #define LOOP_ARGS_CFG , flags, cfg
-#define LOOP_ARGS_OUT , &loopExit, &loopRest
+#define LOOP_ARGS_OUT , &loopExit, &loopRest, &loopDone
 #else
 #define LOOP_ARGS_CFG
 #define LOOP_ARGS_OUT
@@ -31,7 +31,7 @@ struct Rig {
 	float dt = 1e-3f;
 	// letzte Ausgaenge
 	float vOut = 0, tOut = 0, ap = 0, p1 = 0, p2 = 0, sc = 0, ec = 0, rg = 0, eos = 0;
-	float loopExit = 0, loopRest = 0;
+	float loopExit = 0, loopRest = 0, loopDone = 0;
 	// Steuer-Eingaenge fuer den naechsten Sample-Schritt
 	float runButton = 0;
 	float startV = 0, advV = 0;

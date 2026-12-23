@@ -4,7 +4,14 @@ All notable changes to the plugin "reminiscence of the unattained".
 
 ## Unreleased
 
+### Added
+- Bianca: new PHASOR output per section. It rises from 0 to 10 V over one pass
+  of the active stages (First to Last without Skip); stage time and slew curve
+  shape the slope. Works with Sofonisba and Lucia.
+
 ### Changed
+- Bianca: the two GATE jacks moved slightly to the left to make room for the
+  PHASOR jacks. Panel width and existing cables are unchanged.
 - Sofonisba/Lucia: slightly more space between the 12 preset buttons.
 - Sofonisba: the preset column no longer touches the lower right screw; the
   stage columns and section B moved slightly to the left. Panel width,

@@ -17,7 +17,7 @@ liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Aufbau (wie Sofonisba: Ueberschrift ueber dem Rahmen, kurze Beschriftung darin):
     TIME | CURVE        CV, Attenuverter, Offset bzw. Bias
     RATCHET WARP        CV, Attenuverter, Blend
-    GATE A | GATE B     dunkle Ausgangsfelder mit Section-Band
+    SECTION A | SECTION B   dunkle Ausgangsfelder mit Section-Band, je GATE und PHASOR
 
 Aufruf:
     python3 make_panel_bianca.py --font res/fonts/Nunito-Bold.ttf
@@ -40,7 +40,12 @@ FRAME_HALF = 11.0          # Spaltenrahmen 22 mm breit
 
 ROW_CV, ROW_ATTEN, ROW_OFFSET = 23.0, 40.5, 58.0   # TIME/CURVE
 ROW_WARP = 85.0                                    # RATCHET WARP
-ROW_GATE = 110.0                                   # GATE A/B
+ROW_GATE = 110.0                                   # GATE und PHASOR je Section
+
+# je Section zwei Buchsen, 10 mm Abstand, mittig im Feld
+OUT_HALF = 5.0
+COL_GATE_A, COL_PHASOR_A = COL_TIME - OUT_HALF, COL_TIME + OUT_HALF
+COL_GATE_B, COL_PHASOR_B = COL_CURVE - OUT_HALF, COL_CURVE + OUT_HALF
 
 LINK_X = COL_CENTER - 3.0
 LINK_Y = 10.0
@@ -51,7 +56,7 @@ LABEL_DY_KNOB = 6.6       # Reihen mit RoundBlackKnob (groesserer Durchmesser)
 # Werte, die der C++-Code braucht -> src/BiancaLayout.hpp
 LAYOUT = Layout("src/BiancaLayout.hpp", "BiancaLayout",
                 "COL_CENTER COL_TIME COL_CURVE ROW_CV ROW_ATTEN ROW_OFFSET ROW_WARP "
-                "ROW_GATE LINK_X LINK_Y",
+                "ROW_GATE COL_GATE_A COL_PHASOR_A COL_GATE_B COL_PHASOR_B LINK_X LINK_Y",
                 globals())
 
 
@@ -85,12 +90,17 @@ def build(te):
     for x, s in ((COL_TIME, "CV"), (COL_CENTER, "ATTEN"), (COL_CURVE, "BLEND")):
         p.text(x, ROW_WARP + LABEL_DY_KNOB, s, FS_LABEL, COL["stage"], valign="top")
 
-    # --- GATE A / GATE B: dunkle Ausgangsfelder mit Section-Band
+    # --- SECTION A / B: dunkle Ausgangsfelder mit Section-Band, je GATE und PHASOR
     gy0 = ROW_GATE - 8.0
     gy1 = ROW_GATE + 8.6
-    for x, s, band in ((COL_TIME, "GATE A", COL["sec_a"]), (COL_CURVE, "GATE B", COL["sec_b"])):
+    for x, s, band, xg, xp in (
+        (COL_TIME, "SECTION A", COL["sec_a"], COL_GATE_A, COL_PHASOR_A),
+        (COL_CURVE, "SECTION B", COL["sec_b"], COL_GATE_B, COL_PHASOR_B),
+    ):
         p.frame_box(x - FRAME_HALF, x + FRAME_HALF, gy0, gy1, fill=COL["plate"], band=band)
-        p.text(x, ROW_GATE + LABEL_DY, s, FS_LABEL, COL["plate_ink"], valign="top")
+        p.text(x, gy0 - 2.0, s, FS_HEAD, band)
+        p.text(xg, ROW_GATE + LABEL_DY, "GATE", FS_LABEL, COL["plate_ink"], valign="top")
+        p.text(xp, ROW_GATE + LABEL_DY, "PHASOR", FS_LABEL, COL["plate_ink"], valign="top")
 
     return p
 
@@ -110,8 +120,8 @@ def preview_layer():
     v.jack(COL_TIME, ROW_WARP)
     v.trim(COL_CENTER, ROW_WARP)
     v.knob(COL_CURVE, ROW_WARP, d=10.0)
-    v.jack(COL_TIME, ROW_GATE)
-    v.jack(COL_CURVE, ROW_GATE)
+    for x in (COL_GATE_A, COL_PHASOR_A, COL_GATE_B, COL_PHASOR_B):
+        v.jack(x, ROW_GATE)
     return v.layer()
 
 

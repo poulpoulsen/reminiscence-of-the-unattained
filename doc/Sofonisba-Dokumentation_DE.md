@@ -44,6 +44,7 @@ Stand: Alle in dieser Dokumentation beschriebenen Features wurden von mir im lau
    - [Ratcheting](#sec4-13) · [[#4.13 Ratcheting|Obsidian]]
    - [Stage-Number-Broadcast](#sec4-14) · [[#4.14 Stage-Number-Broadcast|Obsidian]]
    - [Slider-Anzeige in den Limited-Ranges](#sec4-15) · [[#4.15 Slider-Anzeige in den Limited-Ranges|Obsidian]]
+   - [Phasor-Ausgang (Bianca)](#sec4-16) · [[#4.16 Phasor-Ausgang (Bianca)|Obsidian]]
 5. [Sofonisba – Funktionsreferenz (C++)](#sec5) · [[#5. Sofonisba – Funktionsreferenz (C++)|Obsidian]]
 6. [Amilcare – Trigger-Expander](#sec6) · [[#6. Amilcare – Trigger-Expander|Obsidian]]
 7. [Bianca – CV-Expander](#sec7) · [[#7. Bianca – CV-Expander|Obsidian]]
@@ -73,7 +74,7 @@ Die kompakte Variante (53HP) nutzt dieselbe `struct Marf248` und damit dieselbe 
 Optionaler 42HP-Expander mit zusätzlichen Trigger- und Gate-Ein- und -Ausgängen: Clear, Presets, Scale/Key, Start/End-of-Cycle, Run-Gates, Advance, Adress-Speicher, Stage-Modifier-CV inklusive VOLT_EXT/TIME_EXT-Kanalwahl und SEXT.
 
 **Bianca** *(`SofonisbaCvExpander.hpp/.cpp`)*<br>
-Optionaler 12HP-Expander: polyphone CV-Modulation der Stage-Zeit und der Slew-Kurve sowie polyphone Gate-Ausgänge pro Stage.
+Optionaler 12HP-Expander: polyphone CV-Modulation der Stage-Zeit und der Slew-Kurve, polyphone Gate-Ausgänge pro Stage sowie ein Phasor-Ausgang pro Section.
 
 **Grundprinzip des Expander-Mechanismus:** Beide Expander besitzen selbst keine DSP-Logik – sie sind reine „Jack-Träger". `Marf248::process()` prüft bei jedem Sample, ob links oder rechts ein passendes Modul andockt (`getLeftExpander()`/`getRightExpander()`), und liest und schreibt dessen Parameter, Inputs und Outputs direkt. Das vermeidet Message-Passing und Doppelpufferung und ist nur zulässig, weil die Expander keine eigene, unabhängige Verarbeitung haben (siehe VCV-Rack-Plugin-API-Guide, Abschnitt „Expanders": „you can implement its entire DSP algorithm in the [primary] module"). Die Expander prüfen umgekehrt jeden Frame eigenständig, ob ein Sofonisba andockt, um ihre Outputs und Lichter beim Entfernen oder Verschieben sauber auf 0V zurückzusetzen.
 
@@ -689,6 +690,42 @@ Der Modus steht in `Marf248::limitedDisplayMode` (`LimitedDisplayMode` in `Sofon
 
 ---
 
+<a id="sec4-16"></a>
+
+### 4.16 Phasor-Ausgang (Bianca)
+*[↑ Zurück zum Inhaltsverzeichnis](#toc) · [[#Inhaltsverzeichnis|Obsidian]]*
+
+Bianca gibt je Section einen Phasor aus (`PHASOR_A/B_OUTPUT`): eine Rampe von 0 bis 10V über einen Durchlauf der aktiven Stages, danach springt sie auf 0V zurück. Damit lassen sich andere Module synchron zur Sequenz führen, z.B. Europa im Phasor-Modus.
+
+**Aufteilung:** Aktiv sind die Stages von First bis Last ohne Skip; Mute zählt mit. Jede aktive Stage bekommt den gleichen Anteil der 10V, bei 4 Stages also je 2,5V, bei 16 je 0,625V. Die Stage-Zeit bestimmt, wie steil die Rampe in dieser Stage verläuft: kurz = steil, lang = flach. Die eingestellten Spannungen der Stages spielen keine Rolle, auch bei gestuften Stages steigt der Phasor stetig.
+
+**Slew-Kurve:** Bei aktivem Slope formen Shape (Exp/Log), Curve und Normalize das Teilstück der Stage. Ohne Slope ist es eine Gerade. Quantized Glide wirkt nicht auf den Phasor, weil das Treppen ergäbe.
+
+| Situation | Verhalten des Phasors |
+|---|---|
+| Section gestoppt, Stop, Sustain, Enable | bleibt stehen und läuft von dort weiter |
+| Reverse | fällt von 10 auf 0V |
+| Pendulum | Dreieck 0–10–0V, ohne Rücksprung |
+| Umschalten von Reverse oder Pendulum im Lauf | wirkt ab der nächsten Stage |
+| Reset, Strobe, Continuous | springt auf die Position der neuen Stage |
+| Skip oder First/Last ändern sich im Lauf | springt auf die richtige Position |
+| Ritornello-Schleife | springt mit an den Schleifenanfang zurück |
+| Stage außerhalb des Segments (z.B. nach Strobe) | wartet auf 0V (Reverse: 10V), bis das Segment erreicht ist |
+| Alle Stages geskippt | 0V (Reverse: 10V) |
+
+**Advance und Taktmessung:** Bei gepatchtem Advance ([4.10](#sec4-10)) bestimmt der Takt den Stage-Wechsel. Kommt er später als die Stage-Zeit, wartet der Phasor am Ende der Stage. Ist er schneller, würde der Phasor ohne Gegenmaßnahme an jeder Stage-Grenze springen. `Afg` misst deshalb den Abstand der letzten beiden Advance-Trigger und rechnet mit dem kleineren Wert aus Taktabstand und Stage-Zeit. Bei gleichmäßigem Takt springt nur die erste Stage, bei Swing bleiben kleine Stufen. Wird das Kabel gezogen, verfällt die Messung. VOUT und TOUT bleiben davon unberührt.
+
+**Rechnung** (N = Anzahl aktiver Stages, r = Zahl der aktiven Stages vor der laufenden, p = Fortschritt in der Stage, 0–1):
+
+```
+steigend:  10V × (r + p) / N
+fallend:   10V × (r + 1 − p) / N
+```
+
+Zeitbasis ist `elapsed`, nicht die Rampenuhr `slopeElapsed`, die beim Anhalten weiterläuft ([4.4](#sec4-4)). Der Wert folgt direkt aus Stage und Zeit, es summiert sich also kein Fehler auf. Gerechnet wird nur, wenn die Buchse belegt ist.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Funktionsreferenz (C++)
@@ -770,6 +807,15 @@ Setzt die Flanken-Vorwerte für P1/P2/First/Last zurück (bei jedem Stage-(Wiede
 
 **`Afg::process(...)`**<br>
 Hauptverarbeitung einer Section pro Sample: Start/Stop, Run-Gate, Advance, Sustain/Enable/Stop-Logik, automatischer Zeitablauf, Voltage- und Zeit-Ausgabe, alle Puls-Ausgänge inklusive Ratcheting (siehe [4.13](#sec4-13)). Nimmt die bereits aufgelösten Stage-Arrays entgegen (Spannung, Zeit, Modifier, Curve-Power, Ratchet-Count, Warp-Blend, Ratchet-Offset) sowie Key/Scale und die Start/Stop/Run-Gate/Advance-Eingaben. Die Signatur ist um einen `float* outEos`-Ausgabeparameter erweitert (EOS-Pulsspannung, siehe [4.7](#sec4-7)). Zählt ganz am Anfang, vor jedem möglichen `advanceStage()`, die Rampenuhr `slopeElapsed` hoch (gecappt auf die Stage-Zeit) und berechnet die Slope-Phase daraus, siehe [4.4](#sec4-4).
+
+**`Afg::phasorVoltage(stageTime, mod, curvePower)`**<br>
+Neu: liefert den Phasor der Section (0–10V), siehe [4.16](#sec4-16). Wird nach `process()` aufgerufen und nur bei belegter Buchse; `process()` selbst ist dafür nur um die Taktmessung am Advance-Eingang erweitert (`advanceSince`, `advanceInterval`), seine Signatur ist unverändert.
+
+**`Afg::updatePhasorSegment(mod)`**<br>
+Neu: zählt die aktiven Stages des laufenden First/Last-Segments (`phasorCount`, `phasorRank`), bei jedem Stage-Wechsel sofort, sonst alle 16 Samples.
+
+**`Afg::currentPhasorDir()`**<br>
+Neu: Laufrichtung des Phasors (+1/−1) aus Reverse und Pendulum, inklusive der wiederholten Stage am Pendulum-Wendepunkt.
 
 ### `Sofonisba.cpp`
 
@@ -1039,13 +1085,16 @@ Globaler Blend-Bias (0..1, Anzeige in %): wirkt immer auf alle 16 Stages, auch o
 **`GATE_A_OUTPUT` / `GATE_B_OUTPUT`** (Poly, 16 Kanäle)<br>
 Kanal i ist high (10V), sobald Section A/B aktuell Stage i adressiert – unabhängig vom Run-Zustand. Optionale Retrigger-Lücke (Kontextmenü, `regateGapEnabled`, Default an): Zieht das Gate der aktuell adressierten Stage kurz auf 0V (ca. 5ms), wenn ein Wiedereintritt ohne Indexwechsel erkannt wird (Pendulum-Wendepunkt, Strobe auf dieselbe Adresse, Sustain/Enable-Freigabe), damit nachgeschaltete Hüllkurvengeneratoren zuverlässig neu triggern. Bleibt von Ratcheting unberührt: Auch bei aktivem Ratcheting bleibt das Gate für die volle Stage-Dauer high und pulst nicht mit den Sub-Triggern mit (bewusste Design-Entscheidung, damit das Stage-Gate unabhängig vom Ratcheting extern nutzbar bleibt; die eigentlichen Ratchet-Sub-Trigger liegen an P1OUT/P2OUT des Hauptmoduls, siehe [4.13](#sec4-13)). Fallstrick: Wegen der nahtlosen Kanalübergänge erzeugt die Poly-zu-Mono-Konvertierung dieser Gates einen durchgehend hohen Pegel (verifiziert mit Bogaudio MONO am Scope) – für Trigger-Zwecke ist APOUT die bessere Wahl, siehe [Abschnitt 10](#sec10).
 
+**`PHASOR_A_OUTPUT` / `PHASOR_B_OUTPUT`** (neu, Mono)<br>
+Rampe 0–10V über einen Durchlauf der aktiven Stages der Section, siehe [4.16](#sec4-16) · [[#4.16 Phasor-Ausgang (Bianca)|Obsidian]]. Ohne angedocktes Sofonisba oder Lucia 0V. Am Enum-Ende angehängt, Kabel in alten Patches bleiben erhalten.
+
 ### Kontextmenü
 
 Rechtsklick auf das Panel: „Retrigger-Lücke bei Stage-Wiedereintritt (~5ms)" (Checkbox, `regateGapEnabled`, persistiert per JSON).
 
 ### Panel-Layout
 
-Seit der Überarbeitung für die VCV Library kommen Rahmen, Ausgangsfelder und Beschriftung aus dem SVG-Panel `res/Bianca.svg` (erzeugt mit `make_panel_bianca.py`). Die Elemente stehen in zwei Spalten TIME und CURVE, symmetrisch um die Panelmitte (±15mm): oben je CV-Eingang, darunter Attenuverter und schließlich Offset (TIME) bzw. globaler Curve-Bias (CURVE, bewusst größerer Knopf). Darunter folgt die Zeile RATCHET WARP mit dem CV-Eingang unter TIME, dem Attenuverter in der Mitte und dem globalen Blend unter CURVE. Ganz unten liegen GATE A und GATE B nebeneinander auf dunklen Ausgangsfeldern. Das LINK-Licht sitzt unter dem Modulnamen. Das Layout ist im Rack geprüft.
+Seit der Überarbeitung für die VCV Library kommen Rahmen, Ausgangsfelder und Beschriftung aus dem SVG-Panel `res/Bianca.svg` (erzeugt mit `make_panel_bianca.py`). Die Elemente stehen in zwei Spalten TIME und CURVE, symmetrisch um die Panelmitte (±15mm): oben je CV-Eingang, darunter Attenuverter und schließlich Offset (TIME) bzw. globaler Curve-Bias (CURVE, bewusst größerer Knopf). Darunter folgt die Zeile RATCHET WARP mit dem CV-Eingang unter TIME, dem Attenuverter in der Mitte und dem globalen Blend unter CURVE. Ganz unten liegen zwei dunkle Ausgangsfelder, SECTION A und SECTION B, jeweils mit GATE links und PHASOR rechts (10mm Abstand). Das LINK-Licht sitzt unter dem Modulnamen. Das Layout ist im Rack geprüft.
 
 ---
 
@@ -1231,6 +1280,15 @@ Seit der Session „Strobe + Slope" hat die Slope-Rampe eine eigene Uhr (`slopeE
 
 Ohne Slope ändert sich nichts, und im freien Lauf, im Advance- und im Continuous-Betrieb ist der Ausgang bitgleich zum vorherigen Stand. (Code: `slopeElapsed` in `Afg`, Hochzählen am Anfang von `Afg::process()`, `Sofonisba.hpp`.)
 
+### 10.19 Phasor sieht aus wie eine Treppe oder läuft ohne Rücksprung
+
+Der Phasor-Ausgang ([4.16](#sec4-16)) steigt immer stetig, kann aber für andere Module ungewohnt aussehen:
+
+- **Curve nahe am Anschlag:** Bei Slope mit Exp und Curve ganz rechts sind 99% des Stage-Anteils schon nach rund 26% der Stage-Zeit erreicht (mit Normalize nach rund 70%). Das wirkt fast wie eine Treppe. Abhilfe: Curve zurücknehmen oder Slope ausschalten.
+- **Advance mit ungleichmäßigem Takt:** Die Messung kennt nur den letzten Taktabstand. Bei Swing oder zufälligen Triggern bleiben Stufen. Ganz ohne Stufen geht es, wenn die Stage-Zeiten kürzer sind als der kürzeste Taktabstand; der Phasor wartet dann am Ende jeder Stage.
+- **Pendulum:** Das Dreieck hat keinen Rücksprung. Module, die Zyklen am Sprung von 10 auf 0V zählen, erkennen hier keinen Zyklus.
+- **Haltende Stages:** Während Stop, Sustain oder Enable steht der Phasor, und mit ihm alles, was er steuert.
+
 ---
 
 <a id="sec11"></a>
@@ -1307,6 +1365,9 @@ Ohne Slope ändert sich nichts, und im freien Lauf, im Advance- und im Continuou
 - **Scacchi: 125 HP statt 123 HP**: Bei 123 HP verdeckten die unteren Schrauben die Ecken von Legende und Stage-16-Rahmen.
 - **Größere Legende und Stage-Nummern auf Scacchi und Lucia** (2026-12-22): Legendentexte 2,2 → 2,8mm, Stage-Nummern auf Scacchi 3,6mm, die Zahl in Lucias Auswahl-Knob 15 → 21px. Die alten Größen waren mir zu klein. Sofonisba bleibt unverändert.
 - **Undo für die Voltage- und Time-Slider** (2026-12-22): Beim Bau von Scacchi fiel auf, dass die Slider keinen Undo-Eintrag anlegten, die Drehregler schon. Nachgerüstet nach dem Muster von Racks Drehreglern: ein Zug = ein Eintrag. Gilt für Sofonisba, Lucia und Scacchi.
+- **Phasor-Ausgang auf Bianca** (2026-12-23, siehe [4.16](#sec4-16) · [[#4.16 Phasor-Ausgang (Bianca)|Obsidian]]): Bisher ließ sich ein zur Sequenz synchroner Phasor nur umständlich aus Gates und Reference zusammenbauen. Alle aktiven Stages bekommen den gleichen Hub; würde der Hub der Stage-Zeit folgen, wäre das Ergebnis immer dieselbe Gerade und die Stage-Zeiten wären im Phasor nicht mehr zu erkennen.
+- **Phasor: Position vor Stetigkeit**: Ändert sich im Lauf etwas (Skip, Reset, früher Advance), springt der Phasor auf die richtige Position. Die Alternative, den Rest auf die verbleibenden Stages zu verteilen, wäre ohne Sprung ausgekommen, hätte aber bis zum nächsten Durchlauf nicht mehr zur Stage gepasst.
+- **Phasor: Taktmessung nur bei Advance**: Bei einem Takt schneller als die Stage-Zeit hätte der Phasor sonst an jeder Stage-Grenze gesprungen. Gemessen wird nur für den Phasor; VOUT und TOUT folgen weiter der Stage-Zeit.
 
 ---
 
@@ -1397,4 +1458,4 @@ Referenziert aus [6.](#sec6) · [[#6. Amilcare – Trigger-Expander|Obsidian]]. 
 *[[#Abbildung 4 – Bianca Panel (12HP)|Obsidian]]*
 
 ![Bianca Panel](figures/SofonisbaCvExpander_Panel.svg)<br>
-Referenziert aus [7.](#sec7) · [[#7. Bianca – CV-Expander|Obsidian]]. Stage-Time-CV- und Slew-Curve-CV-Eingänge mit ihren Attenuvertern und Offset-/Bias-Reglern, die neue Ratchet-Warp-Blend-Zeile (CV, Attenuverter, globaler Bias) darunter sowie die Gate-A/B-Ausgänge (um zwei Zeilen nach unten verschoben).
+Referenziert aus [7.](#sec7) · [[#7. Bianca – CV-Expander|Obsidian]]. Stage-Time-CV- und Slew-Curve-CV-Eingänge mit ihren Attenuvertern und Offset-/Bias-Reglern, die neue Ratchet-Warp-Blend-Zeile (CV, Attenuverter, globaler Bias) darunter sowie die Gate-A/B-Ausgänge (um zwei Zeilen nach unten verschoben). Die Phasor-Ausgänge fehlen in dieser älteren Abbildung; sie sitzen jeweils rechts neben GATE, siehe `res/Bianca.svg`.

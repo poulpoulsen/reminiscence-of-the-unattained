@@ -2525,6 +2525,16 @@ struct Marf248 : Module, Marf248Host {
 				gateAOut.setVoltage(highA ? 10.f : 0.f, i);
 				gateBOut.setVoltage(highB ? 10.f : 0.f, i);
 			}
+
+			// Phasor je Section: nur rechnen, wenn die Buchse belegt ist.
+			Output& phasorAOut = cvExp->getOutput(Marf248CvExpander::PHASOR_A_OUTPUT);
+			Output& phasorBOut = cvExp->getOutput(Marf248CvExpander::PHASOR_B_OUTPUT);
+			if (phasorAOut.isConnected()) {
+				phasorAOut.setVoltage(afgA.phasorVoltage(resolvedTimeA, stageModifier, stageCurvePower));
+			}
+			if (phasorBOut.isConnected()) {
+				phasorBOut.setVoltage(afgB.phasorVoltage(resolvedTimeB, stageModifier, stageCurvePower));
+			}
 		}
 
 		// Dreifarbige Stage-Address-Statusanzeige (Manual "FUNCTION GENERATOR

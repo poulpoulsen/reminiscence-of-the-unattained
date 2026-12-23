@@ -33,5 +33,16 @@ struct PulseGenerator {
 	}
 };
 } // namespace dsp
+// Nur so viel Module/Expander, dass die Nachbarsuche in Sofonisba.hpp
+// uebersetzt; in den Engine-Tests wird sie nicht benutzt.
+struct Model {};
+struct Module {
+	struct Expander { Module* module = nullptr; };
+	Expander leftExpander, rightExpander;
+	Model* model = nullptr;
+	Expander& getLeftExpander() { return leftExpander; }
+	Expander& getRightExpander() { return rightExpander; }
+	virtual ~Module() = default;
+};
 } // namespace rack
 using namespace rack;
