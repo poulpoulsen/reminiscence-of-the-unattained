@@ -607,7 +607,23 @@ Since `rawPhase < 1` for all i<N, the last sub-trigger is guaranteed to fall bef
 
 **Target outputs – P1OUT/P2OUT, not unconditional:** Ratcheting only replaces the type of trigger on an output that is already enabled via `MOD_PULSE1`/`MOD_PULSE2`. If both bits are set, P1OUT and P2OUT fire synchronously; if only one is set, only that one fires; if both are cleared, the internal sub-trigger counter still runs along (for the case that the bits are set after the fact via CV during the stage dwell), but nothing is output. `MOD_MUTE` suppresses Ratcheting just like the normal pulse triggers (see [4.7](#sec4-7)).
 
-**Warp blend (Bianca, `WARP_CV_INPUT`/`WARP_CV_ATTEN_PARAM`/`WARP_GLOBAL_PARAM`):** continuously blends the linear sub-trigger distribution into a smootherstep-distorted distribution (`smootherstep01()`/`ratchetWarpPhase()` in `Sofonisba.hpp`), 0–100% (`WARP_GLOBAL_PARAM`; always acts, even without a patched CV cable, analogous to `CURVE_GLOBAL_PARAM`). Smootherstep has fixed points at `rawPhase=0` and `rawPhase=1` (derivative 0 at both ends). With ratchet count 1 and 2, Warp therefore has no audible effect: With Count=1 there is only `rawPhase=0` (fixed point), with Count=2 additionally `rawPhase=0.5`, which is likewise a fixed point under smootherstep (`smootherstep01(0.5)=0.5`). Warp only becomes audible from Count≥3, where true intermediate phases (not 0, not 1, not 0.5) are noticeably pulled toward the edge or the center by the S-curve.
+**Warp blend (Bianca, `WARP_CV_INPUT`/`WARP_CV_ATTEN_PARAM`/`WARP_GLOBAL_PARAM`):** shifts the evenly distributed sub-triggers to one side, toward the start or the end of the stage (`ratchetWarpPhase()` in `Sofonisba.hpp`). The control is bipolar, −100 to +100% (`WARP_GLOBAL_PARAM`; always acts, even without a patched CV cable, analogous to `CURVE_GLOBAL_PARAM`):
+
+- **Positive:** the sub-triggers sit close to the stage start, the gaps grow toward the end.
+- **0%:** evenly distributed.
+- **Negative:** the sub-triggers move toward the stage end, the largest gap is at the start.
+
+The calculation is `rawPhase ^ (8 ^ blend)`, i.e. an exponent between 1/8 and 8. Example with Count=4, times in percent of the stage time:
+
+| Blend | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| +100% | 0% | 0% | 0.4% | 10% |
+| +50% | 0% | 2% | 14.1% | 44.3% |
+| 0% | 0% | 25% | 50% | 75% |
+| −50% | 0% | 61.3% | 78.3% | 90.3% |
+| −100% | 0% | 84.1% | 91.7% | 96.5% |
+
+The first sub-trigger always stays at the stage start (`rawPhase=0`). With Count=1, Warp therefore has no effect; from Count=2 it is audible. The single pulse at Count=1 can only be shifted via the phase offset.
 
 **Phase offset (`STAGE_RATCHET_OFFSET_POLY_INPUT`, trigger expander):** direct linear 0–10V → 0–100% mapping (no zone grid as with the count), additive shift of the already warp-distorted phase toward the stage end, hard-capped at `RATCHET_OFFSET_PHASE_CEILING = 0.9995` (`ratchetTargetPhase()` in `Sofonisba.hpp`). Deliberately no wraparound back to phase 0: A wraparound would scramble the temporal order of multiple sub-triggers (N>1), since the target times would then no longer rise monotonically with the index – that would break the incremental "while (elapsed ≥ target) fire" logic in `Afg::process()` contrary to its assumptions. Instead, with a high offset and N>1, the later sub-triggers get compressed toward the stage end instead of jumping back to the start. With Count=1, the offset shifts the single pulse cleanly and continuously from the stage start to just before the stage end.
 
@@ -772,11 +788,8 @@ Converts a V/Oct tempo voltage into a BPM number according to `BPM = 120 × 2^Vo
 **`resolveRatchetCount(voltage)`**<br>
 New: resolves a 0–10V CV into a ratchet count 1–8 in eight equally sized zones (1.25V/zone), see [4.13](#sec4-13).
 
-**`smootherstep01(x)`**<br>
-New: Ken Perlin smootherstep (`x³(x(6x−15)+10)`), derivative 0 at both ends – basis for the ratchet warp, see [4.13](#sec4-13).
-
 **`ratchetWarpPhase(rawPhase, blendAmount)`**<br>
-New: blends between linear (`rawPhase`) and smootherstep-distorted phase, `blendAmount` 0–1.
+New: distorts the phase with the power function `rawPhase ^ (8 ^ blendAmount)`, `blendAmount` −1..+1: positive = close to the stage start, negative = close to the stage end, 0 = linear.
 
 **`ratchetTargetPhase(rawPhase, blendAmount, offset)`**<br>
 New: combines `ratchetWarpPhase()` with an additive phase offset, hard-capped at `RATCHET_OFFSET_PHASE_CEILING` (0.9995) instead of wraparound. Delivers the final target phase for a ratchet sub-trigger, see [4.13](#sec4-13).
@@ -1058,7 +1071,7 @@ Additive CV per stage on the resolved stage time – after the external/internal
 Additive CV per stage on the Curve knob position (curvature of the slew curve), added before the power computation. Own attenuverter (`CURVE_CV_ATTEN_PARAM`), ±5V reference span.
 
 **`WARP_CV_INPUT`** (new, poly, 16 channels)<br>
-Ratchet warp blend CV, see [4.13](#sec4-13). Added onto `WARP_GLOBAL_PARAM`, before the clamp to 0–1. Own attenuverter (`WARP_CV_ATTEN_PARAM`), ±5V reference span (analogous to the Curve CV, but with unipolar 0–100% target semantics instead of a bipolar curvature direction).
+Ratchet warp blend CV, see [4.13](#sec4-13). Added onto `WARP_GLOBAL_PARAM`, then limited to −1..+1. Own attenuverter (`WARP_CV_ATTEN_PARAM`), ±5V reference span as with the Curve CV: with the attenuverter fully up, ±5V correspond to a blend of ±100%.
 
 ### Parameters
 
@@ -1078,7 +1091,7 @@ Global bias knob (−1..+1): always acts on all 16 stages, even without a patche
 Attenuverter for Ratchet Warp Blend CV (−1..+1).
 
 **`WARP_GLOBAL_PARAM`** *(new)*<br>
-Global blend bias (0..1, displayed in %): always acts on all 16 stages, even without a patched cable at `WARP_CV_INPUT` – analogous to `CURVE_GLOBAL_PARAM`, but unipolar instead of bipolar (0% = purely linear, 100% = full smootherstep distortion), because the blend amount, unlike the Curve curvature direction, is not a bipolar concept.
+Global blend bias (−1..+1, displayed as −100..+100%): always acts on all 16 stages, even without a patched cable at `WARP_CV_INPUT` – analogous to `CURVE_GLOBAL_PARAM`. Positive = sub-triggers close to the stage start, negative = close to the stage end, 0% = evenly distributed, see [4.13](#sec4-13).
 
 ### Outputs
 

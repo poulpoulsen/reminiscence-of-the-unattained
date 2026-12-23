@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.4.0 - 2026-12
 
 ### Added
 - Bianca: new PHASOR output per section. It rises from 0 to 10 V over one pass
@@ -16,6 +16,8 @@ All notable changes to the plugin "reminiscence of the unattained".
 - Sofonisba: the preset column no longer touches the lower right screw; the
   stage columns and section B moved slightly to the left. Panel width,
   parameters, inputs and outputs are unchanged.
+- Documentation: the ratchet warp blend is now described as the bipolar control
+  it is (-100 to +100%).
 
 ## 2.3.0 - 2026-12
 
