@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "EnvGen4.hpp"
 #include "PhasorCore.hpp"
+#include "EuropaLayout.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -996,34 +997,20 @@ struct EuropaWidget : ModuleWidget {
 	EuropaWidget(Europa* module) {
 		setModule(module);
 		// 23 HP. Hintergrund, Rahmen, Platten und alle festen Beschriftungen
-		// kommen aus res/Europa.svg (make_panel_europa.py). Die Positionen
-		// unten stehen identisch im Generator - dort mitziehen, wenn sich
-		// hier etwas verschiebt.
+		// kommen aus res/Europa.svg (make_panel_europa.py). Die Positionen (mm)
+		// kommen aus EuropaLayout.hpp, das dasselbe Skript schreibt -
+		// Aenderungen nur dort vornehmen.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Europa.svg")));
-		const float HP = 23.f;
+		namespace L = EuropaLayout;
 
-		// --- Layout in mm (Panel 116.84 x 128.5; Hauptblock 101.6 breit, rechts OR-Streifen) ---
-		const float right = 99.3f;                         // Rahmen-Aussenkante rechts
-		const float stageX[ENV_NUM_STAGES] = {13.3f, 38.3f, 63.3f, 88.3f};
-		const float levelY = 42.5f;
-		const float timeY = 55.6f;
-		const float rangeY = 68.8f;
-		const float curveY = 76.3f;
-		const float headerY = 18.5f;
 		// Buchsen: Eingaenge links (T1/GATE, TRIG, TIME CV, LEVEL CV, HOLD CV,
 		// VCA IN), Ausgaenge rechts auf dunkler Platte (VCA OUT, ENV, EOC).
-		const float jackX[9] = {13.f, 23.f, 33.f, 43.f, 53.f, 63.f, 73.f, 83.f, 93.f};
-		const float jackY[EUROPA_NUM_GENS] = {93.f, 102.3f, 111.6f, 120.9f};
 
-		// Rechter Streifen (PHASOR oben, OR unten): Mitte der Spalte
-		const float orStripW = 10.f + 2.f * 1.5f;
-		const float orStripX = HP * 5.08f - 2.3f - orStripW;
-		const float orX = orStripX + orStripW / 2.f;
-		const float orBlockTop[2] = {85.4f, 105.4f};
+		// Rechter Streifen (PHASOR oben, OR unten), OR_X = Mitte der Spalte
 		for (int k = 0; k < 2; k++) {
-			float t = orBlockTop[k];
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(orX, t + 9.5f)), module, Europa::OR_OUTPUT + k));
-			addParam(createParamCentered<EuropaQuadButton>(mm2px(Vec(orX, t + 17.f)), module, Europa::QUAD_PARAM + k));
+			float t = L::OR_BLOCK_TOP[k];
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::OR_X, t + L::OR_JACK_DY)), module, Europa::OR_OUTPUT + k));
+			addParam(createParamCentered<EuropaQuadButton>(mm2px(Vec(L::OR_X, t + L::OR_QUAD_DY)), module, Europa::QUAD_PARAM + k));
 		}
 
 		// Blaues Band hinter der Buchsenzeile des angezeigten Generators
@@ -1031,44 +1018,39 @@ struct EuropaWidget : ModuleWidget {
 			EuropaRowHighlight* hl = new EuropaRowHighlight;
 			hl->module = module;
 			hl->gen = g;
-			hl->box.pos = mm2px(Vec(3.3f, jackY[g] - 4.6f));
-			hl->box.size = mm2px(Vec(right - 3.3f - 1.f, 9.2f));
+			hl->box.pos = mm2px(Vec(3.3f, L::JACK_Y[g] - 4.6f));
+			hl->box.size = mm2px(Vec(L::RIGHT - 3.3f - 1.f, 9.2f));
 			addChild(hl);
 		}
 
 		// --- GEN-Auswahlblock ---
 		GenSelectKnob* selKnob = new GenSelectKnob;
 		selKnob->module = module;
-		selKnob->box.pos = mm2px(Vec(14.f - 7.f, headerY - 7.f));
+		selKnob->box.pos = mm2px(Vec(L::GEN_X - 7.f, L::HEADER_Y - 7.f));
 		addChild(selKnob);
 
 		GenActivateButton* actBtn = new GenActivateButton;
 		actBtn->module = module;
-		actBtn->box.pos = mm2px(Vec(31.f - 4.f, headerY - 4.f));
+		actBtn->box.pos = mm2px(Vec(L::ACT_X - 4.f, L::HEADER_Y - 4.f));
 		addChild(actBtn);
 
 		// --- Gruene ON-Felder hinter den Schalterstellungen ---
 		// MODE und RETRIG D: zweistufig, Feld hinter der oberen Stellung.
-		const float swX[3] = {51.5f, 72.5f, 87.f};
-		const float posDy = 4.f;
 		static const char* topTxt[2] = {"SUSTAIN", "ON"};
 		static const int swParamBase[2] = {Europa::MODE_PARAM, Europa::RETRIG0_PARAM};
-		static const float onPillW[2] = {9.f, 4.f};
 		for (int k = 0; k < 2; k++) {
 			EuropaOnIndicator* on = new EuropaOnIndicator;
 			on->module = module;
 			on->paramBase = swParamBase[k];
 			on->text = topTxt[k];
-			on->box.size = mm2px(Vec(onPillW[k], 3.2f));
-			on->box.pos = mm2px(Vec(swX[k] + 3.8f, headerY - posDy - 1.6f));
+			on->box.size = mm2px(Vec(L::ON_W[k], L::ON_H));
+			on->box.pos = mm2px(Vec(L::SW_X[k] + L::ON_DX, L::HEADER_Y - L::POS_DY - L::ON_H / 2.f));
 			addChild(on);
 		}
 		// LOOP: dreistufig, oben FREE (Wert 2), Mitte GATE (Wert 1), unten OFF
 		// (ohne Feld). LOOP_DY = Abstand der Stellungen zur Schalter-Mitte.
-		const float LOOP_DY = 4.5f;
 		static const char* loopTxt[2] = {"FREE", "GATE"};
-		const float loopOffsetY[2] = {-LOOP_DY, 0.f};
-		const float loopPillW = 6.f;
+		const float loopOffsetY[2] = {-L::LOOP_DY, 0.f};
 		for (int k = 0; k < 2; k++) {
 			EuropaOnIndicator* on = new EuropaOnIndicator;
 			on->module = module;
@@ -1076,8 +1058,8 @@ struct EuropaWidget : ModuleWidget {
 			on->text = loopTxt[k];
 			on->lo = (k == 0) ? 1.5f : 0.5f;
 			on->hi = (k == 0) ? 1e9f : 1.5f;
-			on->box.size = mm2px(Vec(loopPillW, 3.2f));
-			on->box.pos = mm2px(Vec(swX[2] + 3.8f, headerY + loopOffsetY[k] - 1.6f));
+			on->box.size = mm2px(Vec(L::ON_W[2], L::ON_H));
+			on->box.pos = mm2px(Vec(L::SW_X[2] + L::ON_DX, L::HEADER_Y + loopOffsetY[k] - L::ON_H / 2.f));
 			addChild(on);
 		}
 
@@ -1088,66 +1070,66 @@ struct EuropaWidget : ModuleWidget {
 				genWidgets[g].push_back(w);
 			};
 
-			addGenParam(createParamCentered<CKSS>(mm2px(Vec(swX[0], headerY)), module, Europa::MODE_PARAM + g));
-			addGenParam(createParamCentered<CKSS>(mm2px(Vec(swX[1], headerY)), module, Europa::RETRIG0_PARAM + g));
-			addGenParam(createParamCentered<CKSSThree>(mm2px(Vec(swX[2], headerY)), module, Europa::LOOP_PARAM + g));
+			addGenParam(createParamCentered<CKSS>(mm2px(Vec(L::SW_X[0], L::HEADER_Y)), module, Europa::MODE_PARAM + g));
+			addGenParam(createParamCentered<CKSS>(mm2px(Vec(L::SW_X[1], L::HEADER_Y)), module, Europa::RETRIG0_PARAM + g));
+			addGenParam(createParamCentered<CKSSThree>(mm2px(Vec(L::SW_X[2], L::HEADER_Y)), module, Europa::LOOP_PARAM + g));
 
 			// Phasor-Streifen (x = Mitte der OR-Spalte)
-			addGenParam(createParamCentered<CKSS>(mm2px(Vec(orX, 21.f)), module, Europa::PHASOR_PARAM + g));
-			EuropaQuadButton* outBtn = createParamCentered<EuropaQuadButton>(mm2px(Vec(orX, 35.f)),
+			addGenParam(createParamCentered<CKSS>(mm2px(Vec(L::OR_X, L::PH_SW_Y)), module, Europa::PHASOR_PARAM + g));
+			EuropaQuadButton* outBtn = createParamCentered<EuropaQuadButton>(mm2px(Vec(L::OR_X, L::PH_OUT_Y)),
 				module, Europa::PHASOR_OUT_PARAM + g);
 			outBtn->historyName = "change phasor output mode";
 			addGenParam(outBtn);
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(orX, 48.f)), module, Europa::RATIO_P_PARAM + g));
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(orX, 61.f)), module, Europa::RATIO_Q_PARAM + g));
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(orX, 74.f)), module, Europa::PHASE_OFFSET_PARAM + g));
-			ModuleLightWidget* pendLed = createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(orX + 4.2f, 52.f)),
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::OR_X, L::PH_TRIM_Y[0])), module, Europa::RATIO_P_PARAM + g));
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::OR_X, L::PH_TRIM_Y[1])), module, Europa::RATIO_Q_PARAM + g));
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::OR_X, L::PH_TRIM_Y[2])), module, Europa::PHASE_OFFSET_PARAM + g));
+			ModuleLightWidget* pendLed = createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(L::OR_X + L::PEND_DX, L::PEND_Y)),
 				module, Europa::PENDING_LIGHT + g);
 			addChild(pendLed);
 			genWidgets[g].push_back(pendLed);
 
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(stageX[ENV_STAGE_DELAY], levelY)),
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::STAGE_X[ENV_STAGE_DELAY], L::LEVEL_Y)),
 				module, Europa::LEVEL_DELAY_PARAM + g));
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(stageX[ENV_STAGE_RELEASE], levelY)),
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::STAGE_X[ENV_STAGE_RELEASE], L::LEVEL_Y)),
 				module, Europa::LEVEL_RELEASE_PARAM + g));
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(stageX[ENV_STAGE_ATTACK], levelY)),
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::STAGE_X[ENV_STAGE_ATTACK], L::LEVEL_Y)),
 				module, Europa::LEVEL_ATTACK_PARAM + g));
-			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(stageX[ENV_STAGE_HOLD], levelY)),
+			addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::STAGE_X[ENV_STAGE_HOLD], L::LEVEL_Y)),
 				module, Europa::LEVEL_HOLD_PARAM + g));
 
 			for (int s = 0; s < ENV_NUM_STAGES; s++) {
 				int i = g * ENV_NUM_STAGES + s;
-				addGenParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(stageX[s], timeY)),
+				addGenParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(L::STAGE_X[s], L::TIME_Y)),
 					module, Europa::TIME_PARAM + i));
-				addGenParam(createParamCentered<EuropaRangeSwitch>(mm2px(Vec(stageX[s], rangeY)),
+				addGenParam(createParamCentered<EuropaRangeSwitch>(mm2px(Vec(L::STAGE_X[s], L::RANGE_Y)),
 					module, Europa::RANGE_PARAM + i));
-				addGenParam(createParamCentered<Trimpot>(mm2px(Vec(stageX[s], curveY)),
+				addGenParam(createParamCentered<Trimpot>(mm2px(Vec(L::STAGE_X[s], L::CURVE_Y)),
 					module, Europa::CURVE_PARAM + i));
 			}
 		}
 
 		// --- Buchsen (immer sichtbar) + LEDs ---
 		for (int g = 0; g < EUROPA_NUM_GENS; g++) {
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[0], jackY[g])), module, Europa::GATE_INPUT + g));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[1], jackY[g])), module, Europa::TRIG_INPUT + g));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[2], jackY[g])), module, Europa::TIMECV_INPUT + g));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[3], jackY[g])), module, Europa::LEVELCV_INPUT + g));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[4], jackY[g])), module, Europa::HOLDCV_INPUT + g));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[5], jackY[g])), module, Europa::SIGNAL_INPUT + g));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jackX[6], jackY[g])), module, Europa::VCA_OUTPUT + g));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jackX[7], jackY[g])), module, Europa::ENV_OUTPUT + g));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jackX[8], jackY[g])), module, Europa::EOC_OUTPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[0], L::JACK_Y[g])), module, Europa::GATE_INPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[1], L::JACK_Y[g])), module, Europa::TRIG_INPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[2], L::JACK_Y[g])), module, Europa::TIMECV_INPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[3], L::JACK_Y[g])), module, Europa::LEVELCV_INPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[4], L::JACK_Y[g])), module, Europa::HOLDCV_INPUT + g));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[5], L::JACK_Y[g])), module, Europa::SIGNAL_INPUT + g));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[6], L::JACK_Y[g])), module, Europa::VCA_OUTPUT + g));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[7], L::JACK_Y[g])), module, Europa::ENV_OUTPUT + g));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[8], L::JACK_Y[g])), module, Europa::EOC_OUTPUT + g));
 
-			addChild(createLightCentered<EuropaStatusLight>(mm2px(Vec(5.0f, jackY[g] - 2.4f)),
+			addChild(createLightCentered<EuropaStatusLight>(mm2px(Vec(L::LED_X, L::JACK_Y[g] + L::LED_RUN_DY)),
 				module, Europa::RUN_LIGHT + g * 3));
-			addChild(createLightCentered<EuropaSelectLight>(mm2px(Vec(5.0f, jackY[g] + 2.2f)),
+			addChild(createLightCentered<EuropaSelectLight>(mm2px(Vec(L::LED_X, L::JACK_Y[g] + L::LED_SEL_DY)),
 				module, Europa::SELECT_LIGHT + g));
 		}
 
 		// --- Schrauben in den vier Ecken (zuletzt eingefuegt, liegen oben) ---
-		// Horizontal weit aussen (Rand 1 mm statt 5.08 mm), damit sie in die
+		// Horizontal weit aussen (SCREW_MARGIN statt 5.08 mm), damit sie in die
 		// Rundung der Umrahmung / an den Panelrand ruecken.
-		const float screwMargin = mm2px(1.f);
+		const float screwMargin = mm2px(L::SCREW_MARGIN);
 		const float screwL = screwMargin;
 		const float screwR = box.size.x - screwMargin - RACK_GRID_WIDTH;
 		const float screwB = RACK_GRID_HEIGHT - RACK_GRID_WIDTH;

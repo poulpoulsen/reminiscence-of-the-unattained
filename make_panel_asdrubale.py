@@ -8,8 +8,9 @@ Sektionsrahmen, Ausgangsplatten und alle Beschriftungen. Regler, Buchsen,
 der INT/EXT-Schalter sowie Kanalwahl und ACTIVATE zeichnet weiterhin der
 C++-Code darueber.
 
-Alle Positionen stehen identisch in AsdrubaleWidget (Asdrubale.cpp). Aendert
-sich dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/AsdrubaleLayout.hpp, und AsdrubaleWidget (Asdrubale.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Beschriftungen sind hier MITTIG an der jeweiligen y-Position verankert
@@ -23,10 +24,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAME,
-                          Panel, Preview, run, panel_width)
+                          Layout, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in AsdrubaleWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an AsdrubaleWidget)
 # ---------------------------------------------------------------------------
 HP = 20
 W = panel_width(HP)        # 101,6 mm
@@ -78,6 +79,14 @@ BM_OUT_X = (68.0, 86.0)
 BM_OUT_LABELS = ("RING", "VAR")
 
 PLATE_UP, PLATE_DOWN = 5.0, 8.5         # Platte relativ zur Ausgangsreihe
+
+
+# Werte, die der C++-Code braucht -> src/AsdrubaleLayout.hpp
+LAYOUT = Layout("src/AsdrubaleLayout.hpp", "AsdrubaleLayout",
+                "SEL_X ACT_X SEL_Y KNOB_DY FS_TOP FS_KNOB_X REF_SRC_X FS_JACK_DY "
+                "FS_JACK_X FS_OUT_DY FS_OUT_X BM_TOP BM_KNOB_X BM_JACK_DY BM_JACK_X "
+                "BM_OUT_X",
+                globals())
 
 
 def build(te):
@@ -158,4 +167,4 @@ def preview_layer():
 
 
 if __name__ == "__main__":
-    run("Asdrubale", "res/Asdrubale.svg", build, preview_layer)
+    run("Asdrubale", "res/Asdrubale.svg", build, preview_layer, LAYOUT)

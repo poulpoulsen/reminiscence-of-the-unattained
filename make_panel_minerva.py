@@ -8,8 +8,9 @@ Rahmen, Ausgangsplatten und alle Beschriftungen. Regler, Buchsen, der
 "+5 Vb"-Schalter sowie Kanalwahl und ACTIVATE zeichnet weiterhin der
 C++-Code darueber.
 
-Alle Positionen stehen identisch in MinervaWidget (Minerva.cpp). Aendert
-sich dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/MinervaLayout.hpp, und MinervaWidget (Minerva.cpp) liest sie von dort.
+Position aendern: hier, Skript ausfuehren, Plugin neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Aufruf:
@@ -18,10 +19,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAME,
-                          Panel, Preview, run, panel_width)
+                          Layout, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in MinervaWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an MinervaWidget)
 # ---------------------------------------------------------------------------
 HP = 14
 W = panel_width(HP)        # 71,12 mm
@@ -55,8 +56,14 @@ JACK_X = (9.5, 22.5, CX, W - 22.5, W - 9.5)
 PLATE_W = 11.0
 PLATE_DY0, PLATE_DY1 = 24.0, 40.5
 
+# Werte, die Minerva.cpp braucht -> src/MinervaLayout.hpp
+LAYOUT = Layout("src/MinervaLayout.hpp", "MinervaLayout",
+                "SEL_X ACT_X SEL_Y SEC_TOP HEAD_DY KNOB_DY KNOB_X PLUS5_X JACK_DY JACK_X",
+                globals())
+
 SECTIONS = (("SECTION A", "sec_a"), ("SECTION B", "sec_b"))
 KNOB_LABELS = ("K", "M", "OSET")
+KNOB_VALUES = (0.5, 0.5, 0.0)   # Grundstellung (0 = Linksanschlag), nur Vorschau
 JACK_LABELS = ("Va", "Vb", "M CV", "Vc")
 
 
@@ -97,16 +104,16 @@ def build(te):
 def preview_layer():
     v = Preview()
     v.screws(W)
-    v.knob(SEL_X, SEL_Y, d=14.0)
-    v.rect(ACT_X - 4, SEL_Y - 4, 8, 8, "#5ad86e", r=0.5)
+    v.select(SEL_X, SEL_Y)
+    v.activate(ACT_X, SEL_Y)
     for top in SEC_TOP:
-        v.rect(PLUS5_X - 6.5, top + HEAD_DY - 2.5, 13, 5, "#cdcdc8", r=0.5)
-        for x in KNOB_X:
-            v.knob(x, top + KNOB_DY, d=8.0)
+        v.toggle(PLUS5_X, top + HEAD_DY, 13, 5, "+5 Vb")
+        for x, value in zip(KNOB_X, KNOB_VALUES):
+            v.knob(x, top + KNOB_DY, d=8.0, value=value)
         for x in JACK_X:
             v.jack(x, top + JACK_DY)
     return v.layer()
 
 
 if __name__ == "__main__":
-    run("Minerva", "res/Minerva.svg", build, preview_layer)
+    run("Minerva", "res/Minerva.svg", build, preview_layer, LAYOUT)

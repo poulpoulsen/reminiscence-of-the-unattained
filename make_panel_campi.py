@@ -7,8 +7,9 @@ Erzeugt res/Campi.svg als Hintergrund-Panel fuer VCV Rack: Grundflaeche,
 Rahmen, Ausgangsplatte und alle Beschriftungen. Regler, Buchsen und das
 LINK-Licht zeichnet weiterhin der C++-Code darueber.
 
-Alle Positionen stehen identisch in CampiWidget (Campi.cpp). Aendert sich
-dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/CampiLayout.hpp, und CampiWidget (Campi.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Beschriftungen sind MITTIG an der jeweiligen y-Position verankert (wie
@@ -21,10 +22,10 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, FS_CTRL,
-                          PLUGIN_NAME, Panel, Preview, run, panel_width)
+                          PLUGIN_NAME, Layout, Panel, Preview, run, panel_width)
 
 # ---------------------------------------------------------------------------
-# Geometrie, identisch in CampiWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an CampiWidget)
 # ---------------------------------------------------------------------------
 HP = 16
 W = panel_width(HP)        # 81,28 mm
@@ -68,6 +69,13 @@ BW_COLHEAD_Y = 26.5
 ROW_Y0, ROW_STEP = 33.5, 11.5
 NUM_BW = 8
 BAND_B = 1
+
+
+# Werte, die der C++-Code braucht -> src/CampiLayout.hpp
+LAYOUT = Layout("src/CampiLayout.hpp", "CampiLayout",
+                "LINK_LIGHT_X LINK_Y COL_ODD COL_EVEN KNOB_Y OUT_Y0 OUT_STEP KNOB_X "
+                "CV_X ROW_Y0 ROW_STEP",
+                globals())
 
 
 def is_odd(b):
@@ -134,4 +142,4 @@ def preview_layer():
 
 
 if __name__ == "__main__":
-    run("Campi", "res/Campi.svg", build, preview_layer)
+    run("Campi", "res/Campi.svg", build, preview_layer, LAYOUT)

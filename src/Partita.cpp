@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "PartitaCore.hpp"
 #include "Campi.hpp"
+#include "PartitaLayout.hpp"
 #include <history.hpp>
 #include <vector>
 
@@ -637,57 +638,50 @@ struct PartitaWidget : ModuleWidget {
 
 		// Panel-SVG (22 HP) setzt auch box.size; Rahmen der Panelkante zeichnet SvgPanel selbst.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Partita.svg")));
-		const float W_MM = 111.76f; // 22 HP
-		const float CX = W_MM / 2.f;
+		// Alle Positionen (mm) kommen aus PartitaLayout.hpp, das make_panel_partita.py
+		// zusammen mit dem Panel schreibt - Aenderungen nur dort vornehmen.
+		namespace L = PartitaLayout;
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Kanalwahl, Mitte y = 19 mm (wie Minerva).
-		const float selX = CX - 18.f, actX = CX + 18.f, selY = 19.f;
+		// Kanalwahl (wie Minerva)
 		PartitaSelectKnob* sel = new PartitaSelectKnob;
 		sel->module = module;
-		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
+		sel->box.pos = mm2px(Vec(L::SEL_X, L::SEL_Y)) - sel->box.size / 2.f;
 		addChild(sel);
 		PartitaActivateButton* act = new PartitaActivateButton;
 		act->module = module;
-		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
+		act->box.pos = mm2px(Vec(L::ACT_X, L::SEL_Y)) - act->box.size / 2.f;
 		addChild(act);
 
-		// Zehn Spalten A-J, Raster 10 mm (Buchstabe/Frequenz im SVG, ODD-Baender
+		// Zehn Spalten A-J (Buchstabe/Frequenz im SVG, ODD-Baender
 		// in der Farbe von Section A, EVEN in der von Section B).
-		const float colX0 = (W_MM - 9.f * 10.f) / 2.f;
-		const float knobY = 44.f, cvY = 60.f, outY = 76.f;
-
 		for (int b = 0; b < NUM_BANDS; b++) {
-			float x = colX0 + b * 10.f;
+			float x = L::COL_X0 + b * L::COL_STEP;
 			for (int c = 0; c < NUM_CH; c++) {
 				PartitaLevelKnob* k = createParamCentered<PartitaLevelKnob>(
-					mm2px(Vec(x, knobY)), module, gainParam(b, c));
+					mm2px(Vec(x, L::KNOB_Y)), module, gainParam(b, c));
 				k->band = b;
 				k->channel = c;
 				knobs[b][c] = k;
 				addParam(k);
 			}
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, cvY)), module, Partita::CV_INPUT + b));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, outY)), module, Partita::BAND_OUTPUT + b));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, L::CV_Y)), module, Partita::CV_INPUT + b));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, L::OUT_Y)), module, Partita::BAND_OUTPUT + b));
 		}
 
 		// Untere Reihe: IN und LEVEL POLY links, BANDS / ODD / EVEN / SUM rechts
 		// (Rahmen, Platte und Beschriftung im SVG).
-		const float ioY = 100.f;
-		const float inX = 11.f, lvlX = 27.f;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inX, ioY)), module, Partita::IN_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(lvlX, ioY)), module, Partita::LEVEL_POLY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::IN_X, L::IO_Y)), module, Partita::IN_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::LVL_X, L::IO_Y)), module, Partita::LEVEL_POLY_INPUT));
 
-		const float bandsX = W_MM - 63.f;
-		const float oddX = W_MM - 47.f, evenX = W_MM - 31.f, sumX = W_MM - 15.f;
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(bandsX, ioY)), module, Partita::BANDS_POLY_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(oddX, ioY)), module, Partita::ODD_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(evenX, ioY)), module, Partita::EVEN_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(sumX, ioY)), module, Partita::SUM_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::BANDS_X, L::IO_Y)), module, Partita::BANDS_POLY_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::ODD_X, L::IO_Y)), module, Partita::ODD_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::EVEN_X, L::IO_Y)), module, Partita::EVEN_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::SUM_X, L::IO_Y)), module, Partita::SUM_OUTPUT));
 	}
 
 	void step() override {

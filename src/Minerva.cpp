@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "VoltageProc.hpp"
 #include "DcBlock.hpp"
+#include "MinervaLayout.hpp"
 #include <history.hpp>
 
 // ---------------------------------------------------------------------
@@ -470,8 +471,8 @@ struct MinervaWidget : ModuleWidget {
 		mod = module;
 		// Panel-Hintergrund: res/Minerva.svg, erzeugt mit make_panel_minerva.py
 		// (Rahmen, Ausgangsplatten, alle Beschriftungen). setPanel setzt auch
-		// box.size (14 HP). Alle Positionen unten stehen identisch im Skript -
-		// aendert sich hier eine, dort mitziehen (und umgekehrt).
+		// box.size (14 HP). Alle Positionen (mm) kommen aus MinervaLayout.hpp,
+		// das dasselbe Skript schreibt - Aenderungen nur dort vornehmen.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Minerva.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -479,37 +480,29 @@ struct MinervaWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		const float W_MM = 71.12f; // 14 HP
-		const float CX = W_MM / 2.f;
+		namespace L = MinervaLayout;
 
-		// Kanalwahl (gemeinsam fuer beide Sektionen): SEL_X, ACT_X, SEL_Y
-		const float selX = 22.f, actX = 49.f, selY = 20.f;
+		// Kanalwahl (gemeinsam fuer beide Sektionen)
 		MinervaSelectKnob* sel = new MinervaSelectKnob;
 		sel->module = module;
-		sel->box.pos = mm2px(Vec(selX, selY)) - sel->box.size / 2.f;
+		sel->box.pos = mm2px(Vec(L::SEL_X, L::SEL_Y)) - sel->box.size / 2.f;
 		addChild(sel);
 		MinervaActivateButton* act = new MinervaActivateButton;
 		act->module = module;
-		act->box.pos = mm2px(Vec(actX, selY)) - act->box.size / 2.f;
+		act->box.pos = mm2px(Vec(L::ACT_X, L::SEL_Y)) - act->box.size / 2.f;
 		addChild(act);
 
-		// Zwei Sektionen, je 42 mm hoch: A ab y = 33, B ab y = 78 (SEC_TOP).
-		// Elemente relativ zur Rahmenoberkante: HEAD_DY, KNOB_DY, JACK_DY.
-		const float frameTop[2] = {33.f, 78.f};
-		const float headDy = 5.f, knobDy = 14.5f, jackDy = 31.f;
-		const float knobX[3] = {15.f, CX, W_MM - 15.f};
-		const float plus5X = knobX[2]; // PLUS5_X: ueber der rechten Reglerspalte
-		const float jackX[5] = {9.5f, 22.5f, CX, W_MM - 22.5f, W_MM - 9.5f};
-
+		// Zwei Sektionen (SEC_TOP = Rahmenoberkanten), Elemente relativ dazu:
+		// HEAD_DY, KNOB_DY, JACK_DY.
 		for (int s = 0; s < 2; s++) {
-			float f = frameTop[s];
+			float f = L::SEC_TOP[s];
 
 			// Reglerreihe: K, M, Oset - je 16 uebereinanderliegende Knobs.
-			float knobY = f + knobDy;
+			float knobY = f + L::KNOB_DY;
 			for (int t = 0; t < NUM_PT; t++) {
 				for (int c = 0; c < NUM_CH; c++) {
 					MinervaParamKnob* k = createParamCentered<MinervaParamKnob>(
-						mm2px(Vec(knobX[t], knobY)), module, paramIndex(s, t, c));
+						mm2px(Vec(L::KNOB_X[t], knobY)), module, paramIndex(s, t, c));
 					k->baseParamId = paramIndex(s, t, 0);
 					knobs[s][t][c] = k;
 					addParam(k);
@@ -519,7 +512,7 @@ struct MinervaWidget : ModuleWidget {
 			// "+.5"-Schalter (5 V auf Vb) in der Kopfzeile der Sektion - je Kanal
 			// ein eigener Param, sichtbar ist nur der des angezeigten Kanals.
 			for (int c = 0; c < NUM_CH; c++) {
-				MinervaToggle* t = createParamCentered<MinervaToggle>(mm2px(Vec(plus5X, f + headDy)), module, plus5Param(s, c));
+				MinervaToggle* t = createParamCentered<MinervaToggle>(mm2px(Vec(L::PLUS5_X, f + L::HEAD_DY)), module, plus5Param(s, c));
 				t->baseParamId = plus5Param(s, 0);
 				t->textOff = "+5 Vb";
 				t->textOn = "+5 Vb";
@@ -529,12 +522,12 @@ struct MinervaWidget : ModuleWidget {
 
 			// Buchsenreihe in Reihenfolge des Originals: Va, Vb, M CV, Vc, Vout
 			// (Vout auf der dunklen Ausgangsplatte).
-			float jackY = f + jackDy;
+			float jackY = f + L::JACK_DY;
 			for (int j = 0; j < 4; j++) {
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jackX[j], jackY)), module,
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[j], jackY)), module,
 				                                         Minerva::VA_A_INPUT + s * 4 + j));
 			}
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(jackX[4], jackY)), module,
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::JACK_X[4], jackY)), module,
 			                                           Minerva::OUT_A_OUTPUT + s));
 		}
 	}

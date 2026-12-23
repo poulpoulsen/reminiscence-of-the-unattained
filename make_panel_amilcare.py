@@ -10,9 +10,9 @@ Buchsen und LINK-Licht zeichnet weiterhin der C++-Code darueber.
 Stil, Farben, Schriftgroessen und Hilfsklassen kommen aus panel_common.py
 (gleicher Ordner), damit alle Panels gleich aussehen.
 
-Alle Positionen muessen mit Marf248TriggerExpanderWidget
-(SofonisbaTriggerExpander.cpp) uebereinstimmen: COL_X, ROW_Y, LINK_X/LINK_Y.
-Aendert sich dort eine Position, muss sie hier mitgezogen werden.
+Dieses Skript ist die einzige Quelle der Positionen: es schreibt sie auch nach
+src/AmilcareLayout.hpp, und Marf248TriggerExpanderWidget (SofonisbaTriggerExpander.cpp)
+liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 
 Raster: 7 Spalten (A-G) im 27-mm-Abstand, symmetrisch um die Panelmitte,
 7 Reihen ab y = 20 mm im 15-mm-Abstand; die Ausgangsreihen 3 und 4 haben
@@ -25,11 +25,11 @@ Aufruf:
 
 """
 
-from panel_common import (COL, FS_TITLE, FS_LABEL, FS_SMALL, FS_TINY, LABEL_DY,
-                          PLUGIN_NAME, Panel, Preview, run)
+from panel_common import (COL, FS_TITLE, FS_LABEL, FS_SMALL, FS_BRAND, LABEL_DY,
+                          PLUGIN_NAME, Layout, Panel, Preview, run)
 
 # ---------------------------------------------------------------------------
-# Geometrie, 1:1 aus Marf248TriggerExpanderWidget
+# Geometrie (Bauteilpositionen gehen ueber LAYOUT an Marf248TriggerExpanderWidget)
 # ---------------------------------------------------------------------------
 HP = 42
 W = HP * 5.08
@@ -40,6 +40,11 @@ ROW_Y = [20.0, 35.0, 51.5, 68.0, 83.0, 98.0, 113.0]          # Reihen 1-7
 
 LINK_X = W / 2.0 - 3.0    # LINK-Licht unter dem Modulnamen
 LINK_Y = 10.0
+
+# Werte, die der C++-Code braucht -> src/AmilcareLayout.hpp
+LAYOUT = Layout("src/AmilcareLayout.hpp", "AmilcareLayout",
+                "COL_X ROW_Y LINK_X LINK_Y",
+                globals())
 
 CELL_HALF = 12.5          # halbe Rahmenbreite um eine Spalte (2 mm Luft zum Nachbarn)
 SEP_DY = 9.0              # Trennlinie 9 mm unter einer Reihe (zwischen Label und naechster Buchse)
@@ -118,8 +123,8 @@ def build(te):
 
     # --- Kopfzeile wie Sofonisba: Modulname, Pluginname, Untertitel, LINK
     p.text(W / 2.0, 3.5, "AMILCARE", FS_TITLE, COL["ink"])
-    p.text(13.0, 6.3, PLUGIN_NAME, FS_TINY, COL["ink_soft"], anchor="start")
-    p.text(W - 13.0, 6.3, "trigger & modifier expander", FS_TINY, COL["ink_soft"], anchor="end")
+    p.text(13.0, 6.3, PLUGIN_NAME, FS_BRAND, COL["ink_soft"], anchor="start")
+    p.text(W - 13.0, 6.3, "trigger & modifier expander", FS_BRAND, COL["ink_soft"], anchor="end")
     p.text(LINK_X + 1.8, LINK_Y, "LINK", FS_SMALL, COL["ink"], anchor="start")
 
     top = 12.0
@@ -171,4 +176,4 @@ def preview_layer():
 
 
 if __name__ == "__main__":
-    run("Amilcare", "res/Amilcare.svg", build, preview_layer)
+    run("Amilcare", "res/Amilcare.svg", build, preview_layer, LAYOUT)

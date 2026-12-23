@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "AnnaMariaLpg.hpp"
+#include "AnnaMariaLayout.hpp"
 #include <history.hpp>
 
 #include <algorithm>
@@ -1078,17 +1079,17 @@ struct AnnaMariaWidget : ModuleWidget {
 
 		const float HP = 31.f;   // Breite kommt aus dem SVG (157,48 mm)
 		box.size = Vec(HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
-		const float ALLW = 21.92f;           // Spalte ALL
-		const float CHW = 33.89f;            // je Kanalspalte (ALLW + 4 x CHW = 157,48 mm)
+		namespace L = AnnaMariaLayout;
+		// ALLW = Breite der Spalte ALL, CHW = je Kanalspalte (ALLW + 4 x CHW = 157,48 mm),
+		// SUBX = Abstand der Unterspalten-Mitte vom Spaltenrand.
 		// Seitenabstand wie in der ALL-Spalte: dort sind es 2,96 mm zwischen Rahmen und Schalter
 		// (Rahmen 1 mm vom Spaltenrand, Schalter 14 mm in 21,92 mm). In den Kanalspalten haben die
 		// Schalter 11,4 mm; die Unterspalten-Mitten liegen so, dass derselbe Abstand entsteht.
-		const float SUBX = 1.f + 2.96f + 11.4f / 2.f;   // Abstand der Unterspalten-Mitte vom Spaltenrand
 
 		// Hintergrund, Spaltenrahmen, Kopfbaender und alle festen Beschriftungen
-		// kommen aus res/AnnaMaria.svg (make_panel_annamaria.py). Die Positionen
-		// unten stehen identisch im Generator - dort mitziehen, wenn sich hier
-		// etwas verschiebt.
+		// kommen aus res/AnnaMaria.svg (make_panel_annamaria.py). Die Positionen (mm)
+		// kommen aus AnnaMariaLayout.hpp, das dasselbe Skript schreibt -
+		// Aenderungen nur dort vornehmen.
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/AnnaMaria.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -1100,16 +1101,15 @@ struct AnnaMariaWidget : ModuleWidget {
 		// Reihen in mm: Beschriftung (Oberkante) steht ueber dem Element, Element (Mitte) darunter.
 		// Sieben Reihen je Kanal; Knopf/CV-Paare sind eng gruppiert, zwischen den Gruppen mehr Luft.
 		// Untergrenze: Buchsenunterkante ca. 122,3 mm, darunter liegen die Schrauben (ab 123,4 mm).
-		// Die Beschriftungs-Werte lR1, lR3, lR4 werden nur noch im Generator gebraucht
-		// (dort LR[1], LR[3], LR[4] = 20,5 / 51 / 68 mm).
-		const float yR1 = 28.f;                   // IN | OUT (Buchsen); ALL: ALL OUT
-		const float lR2 = 37.f,   yR2 = 45.f;     // ATT | VEL (Knoepfe); ALL: MODE (Schalter)
-		const float yR3 = 58.3f;                  // CV | CV (Buchsen);   ALL: MODE CV
-		const float yR4 = 76.f;                   // THRESH | FEEDBACK (Knoepfe); ALL: DRIVE
-		const float lR5 = 82.f,   yR5 = 89.3f;    // CV | CV (Buchsen);   ALL: VACTROL (Knopf, y = lR5 + 8)
-		const float lR6 = 95.5f;                  // FB NL (Schalter, Mitte der Kanalspalte)
-		const float lR7 = 108.f;                 // MODE | DEEP (Schalter); ALL: DEEP
-		const float togDy = 6.8f - 0.f;           // Schalter steht 6,8 mm unter seiner Beschriftung
+		// L::LR[n] = Beschriftung, L::YR[n] = Element der Reihe n (1-7):
+		//   1  IN | OUT (Buchsen); ALL: ALL OUT
+		//   2  ATT | VEL (Knoepfe); ALL: MODE (Schalter)
+		//   3  CV | CV (Buchsen); ALL: MODE CV
+		//   4  THRESH | FEEDBACK (Knoepfe); ALL: DRIVE
+		//   5  CV | CV (Buchsen); ALL: VACTROL (Knopf, LR[5] + VACTROL_DY)
+		//   6  FB NL (Schalter) | V/OCT (Buchse); ALL: DRY | WET (LR[6] + DRYWET_DY)
+		//   7  MODE | DEEP (Schalter); ALL: WET CV
+		// In Reihe 6 und 7 steht das Element TOG_DY unter der Beschriftung.
 
 		// Schalter mit frei waehlbarer Breite, mittig auf (centerMM) gesetzt.
 		auto addToggle = [&](Vec centerMM, int paramId, float wMM, int baseParamId,
@@ -1125,68 +1125,68 @@ struct AnnaMariaWidget : ModuleWidget {
 
 		// ---- Spalte 1: ALL-Ausgang, MODE (global), MODE-CV, DRIVE, VACTROL, WET, WET-CV ----
 		{
-			const float x = ALLW * 0.5f;
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, yR1)), module, AnnaMaria::ALL_OUTPUT));
+			const float x = L::ALLW * 0.5f;
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, L::YR[1])), module, AnnaMaria::ALL_OUTPUT));
 
-			addToggle(Vec(x, lR2 + togDy), AnnaMaria::MODE_ALL_PARAM, 14.f, -1, {"LOWPASS", "BOTH", "VCA"}, 99);
+			addToggle(Vec(x, L::LR[2] + L::TOG_DY), AnnaMaria::MODE_ALL_PARAM, L::TOG_W_ALL, -1, {"LOWPASS", "BOTH", "VCA"}, 99);
 
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, yR3)), module, AnnaMaria::MODE_CV_INPUT));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, L::YR[3])), module, AnnaMaria::MODE_CV_INPUT));
 
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, yR4)), module, AnnaMaria::DRIVE_PARAM));
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, lR5 + 8.f)), module, AnnaMaria::VACTROL_PARAM));
+			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, L::YR[4])), module, AnnaMaria::DRIVE_PARAM));
+			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, L::LR[5] + L::VACTROL_DY)), module, AnnaMaria::VACTROL_PARAM));
 
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x - 4.8f, lR6 + 7.5f)), module, AnnaMaria::DRY_PARAM));
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x + 4.8f, lR6 + 7.5f)), module, AnnaMaria::WET_PARAM));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, lR7 + togDy)), module, AnnaMaria::WET_CV_INPUT));
+			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x - L::DRYWET_DX, L::LR[6] + L::DRYWET_DY)), module, AnnaMaria::DRY_PARAM));
+			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x + L::DRYWET_DX, L::LR[6] + L::DRYWET_DY)), module, AnnaMaria::WET_PARAM));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, L::LR[7] + L::TOG_DY)), module, AnnaMaria::WET_CV_INPUT));
 		}
 
 		// ---- Spalten 2-5: je ein Kanal, zwei Unterspalten (links / rechts) ----
 		for (int c = 0; c < NUM_LPG; c++) {
-			const float left = ALLW + c * CHW;
-			const float xl = left + SUBX;
-			const float xr = left + CHW - SUBX;
+			const float left = L::ALLW + c * L::CHW;
+			const float xl = left + L::SUBX;
+			const float xr = left + L::CHW - L::SUBX;
 
 			// Reihe 1: IN | OUT
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR1)), module, AnnaMaria::audioIn(c)));
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xr, yR1)), module, AnnaMaria::outId(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, L::YR[1])), module, AnnaMaria::audioIn(c)));
+			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(xr, L::YR[1])), module, AnnaMaria::outId(c)));
 
 			// Reihe 2: ATT | VEL
 			AnnaMariaParamKnob* att = createParamCentered<AnnaMariaParamKnob>(
-				mm2px(Vec(xl, yR2)), module, paramIndex(PT_CVATT, c));
+				mm2px(Vec(xl, L::YR[2])), module, paramIndex(PT_CVATT, c));
 			att->baseParamId = paramIndex(PT_CVATT, 0);
 			addParam(att);
 			AnnaMariaParamKnob* vel = createParamCentered<AnnaMariaParamKnob>(
-				mm2px(Vec(xr, yR2)), module, AnnaMaria::CVBIAS_PARAM + c);
+				mm2px(Vec(xr, L::YR[2])), module, AnnaMaria::CVBIAS_PARAM + c);
 			vel->baseParamId = AnnaMaria::CVBIAS_PARAM;
 			addParam(vel);
 
 			// Reihe 3: zugehoerige CV-Eingaenge
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR3)), module, AnnaMaria::cvIn(c)));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, yR3)), module, AnnaMaria::velCvIn(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, L::YR[3])), module, AnnaMaria::cvIn(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, L::YR[3])), module, AnnaMaria::velCvIn(c)));
 
 			// Reihe 4: THRESH | FEEDBACK
 			AnnaMariaParamKnob* thr = createParamCentered<AnnaMariaParamKnob>(
-				mm2px(Vec(xl, yR4)), module, paramIndex(PT_THRESHOLD, c));
+				mm2px(Vec(xl, L::YR[4])), module, paramIndex(PT_THRESHOLD, c));
 			thr->baseParamId = paramIndex(PT_THRESHOLD, 0);
 			addParam(thr);
 			AnnaMariaParamKnob* fb = createParamCentered<AnnaMariaParamKnob>(
-				mm2px(Vec(xr, yR4)), module, paramIndex(PT_FEEDBACK, c));
+				mm2px(Vec(xr, L::YR[4])), module, paramIndex(PT_FEEDBACK, c));
 			fb->baseParamId = paramIndex(PT_FEEDBACK, 0);
 			addParam(fb);
 
 			// Reihe 5: CV-Eingaenge fuer THRESH und FEEDBACK
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, yR5)), module, AnnaMaria::thrCvIn(c)));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, yR5)), module, AnnaMaria::fbCvIn(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xl, L::YR[5])), module, AnnaMaria::thrCvIn(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, L::YR[5])), module, AnnaMaria::fbCvIn(c)));
 
 			// Reihe 6: FB NL (links) | V/OCT (rechts, Buchse in Hoehe des Schalters)
-			addToggle(Vec(xl, lR6 + togDy), paramIndex(PT_NL, c), 11.4f, paramIndex(PT_NL, 0),
+			addToggle(Vec(xl, L::LR[6] + L::TOG_DY), paramIndex(PT_NL, c), L::TOG_W, paramIndex(PT_NL, 0),
 			          {"OFF", "ON"}, 1);
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, lR6 + togDy)), module, AnnaMaria::pitchIn(c)));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(xr, L::LR[6] + L::TOG_DY)), module, AnnaMaria::pitchIn(c)));
 
 			// Reihe 7: MODE | DEEP
-			addToggle(Vec(xl, lR7 + togDy), paramIndex(PT_MODE, c), 11.4f, paramIndex(PT_MODE, 0),
+			addToggle(Vec(xl, L::LR[7] + L::TOG_DY), paramIndex(PT_MODE, c), L::TOG_W, paramIndex(PT_MODE, 0),
 			          {"LOWPASS", "BOTH", "VCA"}, 99);
-			addToggle(Vec(xr, lR7 + togDy), AnnaMaria::DEEP_PARAM + c, 11.4f, AnnaMaria::DEEP_PARAM,
+			addToggle(Vec(xr, L::LR[7] + L::TOG_DY), AnnaMaria::DEEP_PARAM + c, L::TOG_W, AnnaMaria::DEEP_PARAM,
 			          {"OFF", "ON"}, 1);
 		}
 	}

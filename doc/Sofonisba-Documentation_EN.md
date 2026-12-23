@@ -44,6 +44,7 @@ Status: All features described in this documentation were tested and confirmed l
    - [Ratcheting](#sec4-13) · [[#4.13 Ratcheting|Obsidian]]
    - [Stage Number Broadcast](#sec4-14) · [[#4.14 Stage Number Broadcast|Obsidian]]
    - [Slider Display in the Limited Ranges](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]
+   - [Phasor Output (Bianca)](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]
 5. [Sofonisba – Function Reference (C++)](#sec5) · [[#5. Sofonisba – Function Reference (C++)|Obsidian]]
 6. [Amilcare – Trigger Expander](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]
 7. [Bianca – CV Expander](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]
@@ -73,7 +74,7 @@ The compact variant (53HP) uses the same `struct Marf248` and thus the same DSP 
 Optional 42HP expander with additional trigger and gate inputs and outputs: Clear, Presets, Scale/Key, Start/End of Cycle, Run Gates, Advance, Address Memory, Stage Modifier CV including VOLT_EXT/TIME_EXT channel selection, and SEXT.
 
 **Bianca** *(`SofonisbaCvExpander.hpp/.cpp`)*<br>
-Optional 12HP expander: polyphonic CV modulation of stage time and slew curve, plus polyphonic gate outputs per stage.
+Optional 12HP expander: polyphonic CV modulation of stage time and slew curve, polyphonic gate outputs per stage, and one phasor output per section.
 
 **Basic principle of the expander mechanism:** Both expanders have no DSP logic of their own – they are pure "jack carriers". `Marf248::process()` checks on every sample whether a matching module is docked on the left or right (`getLeftExpander()`/`getRightExpander()`), and reads and writes its parameters, inputs, and outputs directly. This avoids message passing and double buffering and is only permissible because the expanders have no independent processing of their own (see the VCV Rack Plugin API Guide, section "Expanders": "you can implement its entire DSP algorithm in the [primary] module"). Conversely, the expanders check on their own every frame whether a Sofonisba is docked, so that they cleanly reset their outputs and lights to 0V when removed or moved.
 
@@ -172,7 +173,7 @@ The panel is 136HP wide (previously 120HP, then 126HP for the new output column,
 - **Preset column** (far right): Load/Save, Scale/Key, 12 preset slots.
 - In the header, to the right of the centered module name: **Global Clear**, **Reset Values**, and **Auto-Fill**.
 
-Since the rework for the VCV Library, the background, column frames, dark output plates, divider lines, the stage legend and all labels come from the SVG panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`, Scacchi: `res/Scacchi.svg`). The Python script `make_panel_sofonisba.py` (or `make_panel_lucia.py`, `make_panel_scacchi.py`) generates it from the same positions as the widget; the part shared by all panels (colours, font sizes, text as paths) is in `panel_common.py`. The former NanoVG widgets `StageFrame`, `HDivider` and `PanelLabel` are gone. Anyone who moves a position in the widget has to update the script and regenerate the SVG. The controls of the control column sit 2.5mm and the jacks of the jacks column 1.5mm towards the unlabelled side, so that component and label form a centred group within the frame.
+Since the rework for the VCV Library, the background, column frames, dark output plates, divider lines, the stage legend and all labels come from the SVG panel `res/Sofonisba.svg` (Lucia: `res/Lucia.svg`, Scacchi: `res/Scacchi.svg`). The Python script `make_panel_sofonisba.py` (or `make_panel_lucia.py`, `make_panel_scacchi.py`) generates it and also writes the positions of all components to `src/SofonisbaLayout.hpp` (or `src/LuciaLayout.hpp`, `src/ScacchiLayout.hpp`), where the widget reads them; the part shared by all panels (colours, font sizes, text as paths) is in `panel_common.py`. The former NanoVG widgets `StageFrame`, `HDivider` and `PanelLabel` are gone. A position is therefore only changed in the script: run the script, recompile, and component and label move together. The controls of the control column sit 2.5mm and the jacks of the jacks column 1.5mm towards the unlabelled side, so that component and label form a centred group within the frame.
 
 <a id="sec3-2"></a>
 
@@ -289,7 +290,7 @@ Section A and B are built identically, just mirrored:
 ### 3.6 Lucia – Compact Version
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is 53HP wide (computed from the column spacings in the widget; `make_panel_lucia.py` computes the same) instead of 136HP. Both versions can sit in the same patch at the same time.
+**Lucia** is the compact variant of Sofonisba, named after the Anguissola sister regarded as the most talented painter of the family. It uses the same `struct Marf248` and thus the same DSP engine, but has its own panel (`Marf248CompactWidget`, second model `modelMarf248Compact`, slug `Marf248Compact`) with only one visible stage slot instead of 16 parallel stage columns. It is 53HP wide (computed from the column spacings in `make_panel_lucia.py`) instead of 136HP. Both versions can sit in the same patch at the same time.
 
 **Panel layout**<br>
 From left to right: External CV column (EXT A–D), Section A controls, Section A jacks, Section A outputs (with STAGE selection), the single stage slot, Section B outputs, Section B jacks, Section B controls, and the preset column. All elements except the stage slot correspond to the full version.
@@ -606,7 +607,23 @@ Since `rawPhase < 1` for all i<N, the last sub-trigger is guaranteed to fall bef
 
 **Target outputs – P1OUT/P2OUT, not unconditional:** Ratcheting only replaces the type of trigger on an output that is already enabled via `MOD_PULSE1`/`MOD_PULSE2`. If both bits are set, P1OUT and P2OUT fire synchronously; if only one is set, only that one fires; if both are cleared, the internal sub-trigger counter still runs along (for the case that the bits are set after the fact via CV during the stage dwell), but nothing is output. `MOD_MUTE` suppresses Ratcheting just like the normal pulse triggers (see [4.7](#sec4-7)).
 
-**Warp blend (Bianca, `WARP_CV_INPUT`/`WARP_CV_ATTEN_PARAM`/`WARP_GLOBAL_PARAM`):** continuously blends the linear sub-trigger distribution into a smootherstep-distorted distribution (`smootherstep01()`/`ratchetWarpPhase()` in `Sofonisba.hpp`), 0–100% (`WARP_GLOBAL_PARAM`; always acts, even without a patched CV cable, analogous to `CURVE_GLOBAL_PARAM`). Smootherstep has fixed points at `rawPhase=0` and `rawPhase=1` (derivative 0 at both ends). With ratchet count 1 and 2, Warp therefore has no audible effect: With Count=1 there is only `rawPhase=0` (fixed point), with Count=2 additionally `rawPhase=0.5`, which is likewise a fixed point under smootherstep (`smootherstep01(0.5)=0.5`). Warp only becomes audible from Count≥3, where true intermediate phases (not 0, not 1, not 0.5) are noticeably pulled toward the edge or the center by the S-curve.
+**Warp blend (Bianca, `WARP_CV_INPUT`/`WARP_CV_ATTEN_PARAM`/`WARP_GLOBAL_PARAM`):** shifts the evenly distributed sub-triggers to one side, toward the start or the end of the stage (`ratchetWarpPhase()` in `Sofonisba.hpp`). The control is bipolar, −100 to +100% (`WARP_GLOBAL_PARAM`; always acts, even without a patched CV cable, analogous to `CURVE_GLOBAL_PARAM`):
+
+- **Positive:** the sub-triggers sit close to the stage start, the gaps grow toward the end.
+- **0%:** evenly distributed.
+- **Negative:** the sub-triggers move toward the stage end, the largest gap is at the start.
+
+The calculation is `rawPhase ^ (8 ^ blend)`, i.e. an exponent between 1/8 and 8. Example with Count=4, times in percent of the stage time:
+
+| Blend | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| +100% | 0% | 0% | 0.4% | 10% |
+| +50% | 0% | 2% | 14.1% | 44.3% |
+| 0% | 0% | 25% | 50% | 75% |
+| −50% | 0% | 61.3% | 78.3% | 90.3% |
+| −100% | 0% | 84.1% | 91.7% | 96.5% |
+
+The first sub-trigger always stays at the stage start (`rawPhase=0`). With Count=1, Warp therefore has no effect; from Count=2 it is audible. The single pulse at Count=1 can only be shifted via the phase offset.
 
 **Phase offset (`STAGE_RATCHET_OFFSET_POLY_INPUT`, trigger expander):** direct linear 0–10V → 0–100% mapping (no zone grid as with the count), additive shift of the already warp-distorted phase toward the stage end, hard-capped at `RATCHET_OFFSET_PHASE_CEILING = 0.9995` (`ratchetTargetPhase()` in `Sofonisba.hpp`). Deliberately no wraparound back to phase 0: A wraparound would scramble the temporal order of multiple sub-triggers (N>1), since the target times would then no longer rise monotonically with the index – that would break the incremental "while (elapsed ≥ target) fire" logic in `Afg::process()` contrary to its assumptions. Instead, with a high offset and N>1, the later sub-triggers get compressed toward the stage end instead of jumping back to the start. With Count=1, the offset shifts the single pulse cleanly and continuously from the stage start to just before the stage end.
 
@@ -689,6 +706,42 @@ The mode lives in `Marf248::limitedDisplayMode` (`LimitedDisplayMode` in `Sofoni
 
 ---
 
+<a id="sec4-16"></a>
+
+### 4.16 Phasor Output (Bianca)
+*[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
+
+Bianca outputs one phasor per section (`PHASOR_A/B_OUTPUT`): a ramp from 0 to 10V over one pass of the active stages, after which it jumps back to 0V. It can keep other modules in sync with the sequence, e.g. Europa in phasor mode.
+
+**Division:** Active stages are those from First to Last without Skip; Mute still counts. Every active stage gets the same share of the 10V, i.e. 2.5V each with 4 stages and 0.625V each with 16. The stage time determines how steep the ramp is within that stage: short = steep, long = shallow. The programmed stage voltages do not matter; the phasor rises continuously even with stepped stages.
+
+**Slew curve:** With Slope active, Shape (Exp/Log), Curve and Normalize form the stage's segment. Without Slope it is a straight line. Quantized Glide does not affect the phasor, because that would create steps.
+
+| Situation | Phasor behavior |
+|---|---|
+| Section stopped, Stop, Sustain, Enable | holds and continues from there |
+| Reverse | falls from 10 to 0V |
+| Pendulum | triangle 0–10–0V, no jump back |
+| Switching Reverse or Pendulum while running | takes effect from the next stage |
+| Reset, Strobe, Continuous | jumps to the position of the new stage |
+| Skip or First/Last change while running | jumps to the correct position |
+| Ritornello loop | jumps back to the start of the loop as well |
+| Stage outside the segment (e.g. after Strobe) | waits at 0V (Reverse: 10V) until the segment is reached |
+| All stages skipped | 0V (Reverse: 10V) |
+
+**Advance and clock measurement:** With Advance patched ([4.10](#sec4-10)), the clock determines the stage change. If it arrives later than the stage time, the phasor waits at the end of the stage. If it is faster, the phasor would jump at every stage boundary without a countermeasure. `Afg` therefore measures the interval between the last two Advance triggers and uses the smaller of clock interval and stage time. With a steady clock only the first stage jumps; with swing, small steps remain. Pulling the cable discards the measurement. VOUT and TOUT are not affected.
+
+**Calculation** (N = number of active stages, r = number of active stages before the current one, p = progress within the stage, 0–1):
+
+```
+rising:   10V × (r + p) / N
+falling:  10V × (r + 1 − p) / N
+```
+
+The time base is `elapsed`, not the ramp clock `slopeElapsed`, which keeps running during a hold ([4.4](#sec4-4)). The value follows directly from stage and time, so no error accumulates. It is only computed while the jack is patched.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Function Reference (C++)
@@ -735,11 +788,8 @@ Converts a V/Oct tempo voltage into a BPM number according to `BPM = 120 × 2^Vo
 **`resolveRatchetCount(voltage)`**<br>
 New: resolves a 0–10V CV into a ratchet count 1–8 in eight equally sized zones (1.25V/zone), see [4.13](#sec4-13).
 
-**`smootherstep01(x)`**<br>
-New: Ken Perlin smootherstep (`x³(x(6x−15)+10)`), derivative 0 at both ends – basis for the ratchet warp, see [4.13](#sec4-13).
-
 **`ratchetWarpPhase(rawPhase, blendAmount)`**<br>
-New: blends between linear (`rawPhase`) and smootherstep-distorted phase, `blendAmount` 0–1.
+New: distorts the phase with the power function `rawPhase ^ (8 ^ blendAmount)`, `blendAmount` −1..+1: positive = close to the stage start, negative = close to the stage end, 0 = linear.
 
 **`ratchetTargetPhase(rawPhase, blendAmount, offset)`**<br>
 New: combines `ratchetWarpPhase()` with an additive phase offset, hard-capped at `RATCHET_OFFSET_PHASE_CEILING` (0.9995) instead of wraparound. Delivers the final target phase for a ratchet sub-trigger, see [4.13](#sec4-13).
@@ -770,6 +820,15 @@ Resets the edge previous-values for P1/P2/First/Last (on every stage (re-)entry)
 
 **`Afg::process(...)`**<br>
 Main processing of a section per sample: Start/Stop, Run Gate, Advance, Sustain/Enable/Stop logic, automatic sequencing, voltage and time output, all pulse outputs including Ratcheting (see [4.13](#sec4-13)). Takes the already resolved stage arrays (voltage, time, modifier, curve power, ratchet count, warp blend, ratchet offset) as well as Key/Scale and the Start/Stop/Run Gate/Advance inputs. The signature is extended by a `float* outEos` output parameter (EOS pulse voltage, see [4.7](#sec4-7)). At the very beginning, before any possible `advanceStage()`, it advances the ramp clock `slopeElapsed` (capped at the stage time) and computes the slope phase from it, see [4.4](#sec4-4).
+
+**`Afg::phasorVoltage(stageTime, mod, curvePower)`**<br>
+New: returns the section's phasor (0–10V), see [4.16](#sec4-16). Called after `process()` and only while the jack is patched; `process()` itself is only extended by the clock measurement at the Advance input (`advanceSince`, `advanceInterval`), its signature is unchanged.
+
+**`Afg::updatePhasorSegment(mod)`**<br>
+New: counts the active stages of the current First/Last segment (`phasorCount`, `phasorRank`), immediately on every stage change, otherwise every 16 samples.
+
+**`Afg::currentPhasorDir()`**<br>
+New: direction of the phasor (+1/−1) derived from Reverse and Pendulum, including the repeated stage at the Pendulum turning point.
 
 ### `Sofonisba.cpp`
 
@@ -1012,7 +1071,7 @@ Additive CV per stage on the resolved stage time – after the external/internal
 Additive CV per stage on the Curve knob position (curvature of the slew curve), added before the power computation. Own attenuverter (`CURVE_CV_ATTEN_PARAM`), ±5V reference span.
 
 **`WARP_CV_INPUT`** (new, poly, 16 channels)<br>
-Ratchet warp blend CV, see [4.13](#sec4-13). Added onto `WARP_GLOBAL_PARAM`, before the clamp to 0–1. Own attenuverter (`WARP_CV_ATTEN_PARAM`), ±5V reference span (analogous to the Curve CV, but with unipolar 0–100% target semantics instead of a bipolar curvature direction).
+Ratchet warp blend CV, see [4.13](#sec4-13). Added onto `WARP_GLOBAL_PARAM`, then limited to −1..+1. Own attenuverter (`WARP_CV_ATTEN_PARAM`), ±5V reference span as with the Curve CV: with the attenuverter fully up, ±5V correspond to a blend of ±100%.
 
 ### Parameters
 
@@ -1032,12 +1091,15 @@ Global bias knob (−1..+1): always acts on all 16 stages, even without a patche
 Attenuverter for Ratchet Warp Blend CV (−1..+1).
 
 **`WARP_GLOBAL_PARAM`** *(new)*<br>
-Global blend bias (0..1, displayed in %): always acts on all 16 stages, even without a patched cable at `WARP_CV_INPUT` – analogous to `CURVE_GLOBAL_PARAM`, but unipolar instead of bipolar (0% = purely linear, 100% = full smootherstep distortion), because the blend amount, unlike the Curve curvature direction, is not a bipolar concept.
+Global blend bias (−1..+1, displayed as −100..+100%): always acts on all 16 stages, even without a patched cable at `WARP_CV_INPUT` – analogous to `CURVE_GLOBAL_PARAM`. Positive = sub-triggers close to the stage start, negative = close to the stage end, 0% = evenly distributed, see [4.13](#sec4-13).
 
 ### Outputs
 
 **`GATE_A_OUTPUT` / `GATE_B_OUTPUT`** (poly, 16 channels)<br>
 Channel i is high (10V) as soon as Section A/B is currently addressing stage i – independent of the run state. Optional retrigger gap (context menu, `regateGapEnabled`, default on): Pulls the gate of the currently addressed stage briefly to 0V (about 5ms) when a re-entry without an index change is detected (Pendulum turning point, Strobe to the same address, Sustain/Enable release), so that downstream envelope generators retrigger reliably. Unaffected by Ratcheting: Even with Ratcheting active, the gate stays high for the full stage duration and does not pulse along with the sub-triggers (deliberate design decision so that the stage gate remains externally usable independent of Ratcheting; the actual ratchet sub-triggers are at P1OUT/P2OUT of the main module, see [4.13](#sec4-13)). Pitfall: Because of the seamless channel transitions, the poly-to-mono conversion of these gates produces a continuously high level (verified with Bogaudio MONO on the scope) – for trigger purposes, APOUT is the better choice, see [Section 10](#sec10).
+
+**`PHASOR_A_OUTPUT` / `PHASOR_B_OUTPUT`** (new, mono)<br>
+Ramp 0–10V over one pass of the section's active stages, see [4.16](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]. 0V without a docked Sofonisba or Lucia. Appended at the end of the enum, so cables in old patches are preserved.
 
 ### Context Menu
 
@@ -1045,7 +1107,7 @@ Right-click on the panel: "Retrigger gap on stage re-entry (~5ms)" (checkbox, `r
 
 ### Panel Layout
 
-Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in two columns TIME and CURVE, symmetric around the panel centre (±15mm): at the top the CV input, below it the attenuverter and finally the offset (TIME) or the global curve bias (CURVE, deliberately a larger knob). Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter in the middle and the global blend under CURVE. At the bottom, GATE A and GATE B sit side by side on dark output fields. The LINK light sits below the module name. The layout has been checked in Rack.
+Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in two columns TIME and CURVE, symmetric around the panel centre (±15mm): at the top the CV input, below it the attenuverter and finally the offset (TIME) or the global curve bias (CURVE, deliberately a larger knob). Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter in the middle and the global blend under CURVE. At the bottom there are two dark output fields, SECTION A and SECTION B, each with GATE on the left and PHASOR on the right (10mm spacing). The LINK light sits below the module name. The layout has been checked in Rack.
 
 ---
 
@@ -1231,6 +1293,15 @@ Since the "Strobe + Slope" session, the slope ramp has its own clock (`slopeElap
 
 Without Slope nothing changes, and in free running, Advance, and Continuous operation the output is bit-identical to the previous state. (Code: `slopeElapsed` in `Afg`, advanced at the beginning of `Afg::process()`, `Sofonisba.hpp`.)
 
+### 10.19 Phasor Looks Like a Staircase or Runs Without a Jump Back
+
+The phasor output ([4.16](#sec4-16)) always rises continuously, but it can look unusual to other modules:
+
+- **Curve near its end stop:** With Slope, Exp and Curve fully clockwise, 99% of the stage's share is already reached after about 26% of the stage time (after about 70% with Normalize). This looks almost like a staircase. Remedy: turn Curve back or switch Slope off.
+- **Advance with an uneven clock:** The measurement only knows the last clock interval. With swing or random triggers, steps remain. To avoid them completely, keep the stage times shorter than the shortest clock interval; the phasor then waits at the end of every stage.
+- **Pendulum:** The triangle has no jump back. Modules that count cycles by the jump from 10 to 0V do not detect a cycle here.
+- **Holding stages:** During Stop, Sustain or Enable the phasor stands still, and so does everything it controls.
+
 ---
 
 <a id="sec11"></a>
@@ -1307,6 +1378,9 @@ Without Slope nothing changes, and in free running, Advance, and Continuous oper
 - **Scacchi: 125 HP instead of 123 HP**: At 123 HP the bottom screws covered the corners of the legend and of the stage 16 frame.
 - **Larger legend and stage numbers on Scacchi and Lucia** (2026-12-22): legend text 2.2 → 2.8mm, stage numbers on Scacchi 3.6mm, the number in Lucia's selection knob 15 → 21px. The old sizes were too small for me. Sofonisba stays unchanged.
 - **Undo for the Voltage and Time sliders** (2026-12-22): While building Scacchi it turned out that the sliders created no undo entry, while the knobs did. Added following the pattern of Rack's knobs: one drag = one entry. Applies to Sofonisba, Lucia and Scacchi.
+- **Phasor output on Bianca** (2026-12-23, see [4.16](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]): Until now, a phasor in sync with the sequence could only be assembled awkwardly from the gates and Reference. All active stages get the same share of the range; if the share followed the stage time, the result would always be the same straight line and the stage times would no longer show in the phasor.
+- **Phasor: position before continuity**: If something changes while running (Skip, Reset, an early Advance), the phasor jumps to the correct position. The alternative, spreading the rest over the remaining stages, would have avoided the jump but would no longer have matched the stage until the next pass.
+- **Phasor: clock measurement only with Advance**: With a clock faster than the stage time, the phasor would otherwise have jumped at every stage boundary. The measurement is used for the phasor only; VOUT and TOUT still follow the stage time.
 
 ---
 
@@ -1397,4 +1471,4 @@ Referenced from [6.](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]. A
 *[[#Figure 4 – Bianca Panel (12HP)|Obsidian]]*
 
 ![Bianca Panel](figures/SofonisbaCvExpander_Panel.svg)<br>
-Referenced from [7.](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]. Stage Time CV and Slew Curve CV inputs with their attenuverters and offset/bias controls, the new Ratchet Warp Blend row (CV, attenuverter, global bias) below them, and the Gate A/B outputs (moved down by two rows).
+Referenced from [7.](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]. Stage Time CV and Slew Curve CV inputs with their attenuverters and offset/bias controls, the new Ratchet Warp Blend row (CV, attenuverter, global bias) below them, and the Gate A/B outputs (moved down by two rows). The phasor outputs are missing from this older figure; they sit to the right of each GATE, see `res/Bianca.svg`.
