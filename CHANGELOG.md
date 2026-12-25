@@ -2,6 +2,22 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
+## Unreleased
+
+### Added
+- **Azzardo** – random voltage source (20 HP), polyphonic, every channel with
+  its own randomness:
+  - Quantized: random voltages on 2 to 64 steps, even or bell-shaped
+    distribution, number of steps by knob and CV.
+  - Stored: random voltages with an even or a bell-shaped distribution; the
+    bell can be shifted by knob and CV.
+  - Fluctuating 1 and 2: random voltage from smooth to hard steps (SHAPE) with
+    its own clock (0.05 to 50 Hz) or an external one, which RATE then divides
+    or multiplies (/16 to x16). Pulse output, gate output with adjustable
+    length, probability for both.
+  - Sample & Hold with alternating outputs A and B, Integrator, and three
+    noise colors.
+
 ## 2.4.0 - 2026-12
 
 ### Added

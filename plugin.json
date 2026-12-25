@@ -96,7 +96,7 @@
     {
       "slug": "Azzardo",
       "name": "Azzardo",
-      "description": "Random voltage source: stepped random voltages with selectable number of states and distribution, two smoothly fluctuating voltages with pulse outputs and probability, alternating sample and hold, integrator and three noise colors, polyphonic",
+      "description": "Random voltage source: stepped random voltages with selectable number of states and distribution, two fluctuating voltages from smooth to stepped with internal or external clock, clock division and multiplication, pulse and gate outputs with probability, alternating sample and hold, integrator and three noise colors, polyphonic",
       "tags": ["Random", "Sample and hold", "Noise", "Slew limiter", "Polyphonic"]
     }
   ]
