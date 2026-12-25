@@ -18,4 +18,5 @@ void init(Plugin* p) {
 	p->addModel(modelPartita);
 	p->addModel(modelCampi);
 	p->addModel(modelScacchi);
+	p->addModel(modelAzzardo);
 }
