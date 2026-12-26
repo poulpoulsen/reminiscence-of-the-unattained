@@ -2,7 +2,7 @@
 
 This is the technical documentation of the VCV Rack C++ implementation of a multiple arbitrary function generator, heavily inspired by the wonderful Buchla world of modules. It describes the main module **Sofonisba**, its compact variant **Lucia** with the stage panel **Scacchi**, and the two expansion modules **Amilcare** (trigger expander, 42HP) and **Bianca** (CV expander, 12HP): every control, every input and output, the internal signal processing, the most important C++ functions, and the known pitfalls in how the features interact.
 
-The plugin comprises thirteen modules in total. The eight others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
+The plugin comprises fourteen modules in total. The nine others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), the random voltage source **Azzardo** (`Azzardo-Dokumentation_DE.md` / `Azzardo-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Sources: publicly available user documentation and community resources on the hardware that inspired this module family.
 
@@ -62,7 +62,7 @@ Status: All features described in this documentation were tested and confirmed l
 ## 1. Architecture Overview
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The plugin consists of thirteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the eight others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi) have their own documentation.
+The plugin consists of fourteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the nine others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi, Azzardo) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 The main module (136HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
@@ -107,7 +107,10 @@ Twelfth module: expander (16HP) for Partita with one envelope follower per band 
 **Scacchi** *(`Sofonisba.cpp`, `ScacchiDock.hpp`, `modelScacchi`)*<br>
 Thirteenth module: stage panel (125HP) for Lucia. It shows all 16 stages at once and is placed directly above or below Lucia. A pure remote control without parameters, jacks or DSP of its own (see [3.7](#sec3-7) · [[#3.7 Scacchi – All 16 Stages for Lucia|Obsidian]]).
 
-All thirteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`).
+**Azzardo** *(`Azzardo.cpp`, `AzzardoRandom.hpp`, `AzzardoHold.hpp`, `AzzardoFluct.hpp`, `modelAzzardo`)*<br>
+Fourteenth module: random voltage source (20HP) with the sections Quantized, Stored, Fluctuating 1/2, Sample & Hold, Integrator and Noise; polyphonic with its own randomness per channel. Own engine, technically independent of Sofonisba (see `Azzardo-Documentation_EN.md`).
+
+All fourteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`).
 
 ---
 

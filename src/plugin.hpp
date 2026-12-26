@@ -60,3 +60,7 @@ extern Model* modelCampi;
 // Liegt in Sofonisba.cpp, weil es die dortigen Regler-Klassen mitbenutzt;
 // Andockregel in src/ScacchiDock.hpp.
 extern Model* modelScacchi;
+// "Azzardo": polyphone Zufallsquelle (Quantized, Stored, Fluctuating, Sample &
+// Hold, Integrator, Noise), eigene Datei src/Azzardo.cpp, Engine in
+// src/AzzardoRandom.hpp, AzzardoHold.hpp und AzzardoFluct.hpp.
+extern Model* modelAzzardo;
