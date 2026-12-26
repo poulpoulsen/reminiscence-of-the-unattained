@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.5.0 - 2026-12
 
 ### Added
 - **Azzardo** – random voltage source (20 HP), polyphonic, every channel with
