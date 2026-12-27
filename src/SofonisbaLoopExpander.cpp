@@ -135,6 +135,21 @@ struct Marf248LoopExpanderWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_B, L::Y_BEGIN_END)), module, Marf248LoopExpander::LOOP_END_POLY_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::CX, L::Y_COUNT)), module, Marf248LoopExpander::LOOP_COUNT_POLY_INPUT));
 	}
+
+	void appendContextMenu(Menu* menu) override {
+		Marf248LoopExpander* m = dynamic_cast<Marf248LoopExpander*>(module);
+		if (!m)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createSubmenuItem("Count channel", m->countAtBegin ? "Begin stage" : "End stage", [m](Menu* sub) {
+			sub->addChild(createCheckMenuItem("Begin stage (End can move freely, mono = all loops)", "",
+				[m]() { return m->countAtBegin; },
+				[m]() { m->countAtBegin = true; }));
+			sub->addChild(createCheckMenuItem("End stage", "",
+				[m]() { return !m->countAtBegin; },
+				[m]() { m->countAtBegin = false; }));
+		}));
+	}
 };
 
 

@@ -1063,6 +1063,31 @@ struct Afg {
 	dsp::PulseGenerator loopDoneGen;
 	bool loopDonePending = false;  // in loopCountPass gesetzt, in advanceStage ausgewertet
 
+	// "Count an Begin-Stage" (Ritornello-Kontextmenue, dort Voreinstellung; von
+	// Marf248::process() vor jedem Aufruf gesetzt). false = Count am Kanal der
+	// End-Stage. true = der Count gehoert zur Begin-Stage:
+	//   - gelesen wird loopCfg[Begin] statt loopCfg[End], das End laesst sich
+	//     also verschieben, ohne dass der Count mitwandern muss;
+	//   - auch der laufende Restzaehler haengt am Begin und ueberlebt eine
+	//     Aenderung der Paarung (rebuildLoopPairing()).
+	bool loopCountAtBegin = false;
+	// Restzaehler je Begin-Stage ohne aktuell passende Schleife (0 = keiner):
+	// das End wird gerade umgesteckt (kurz kein End), oder es wurde vor die
+	// laufende Stage geschoben. Siehe rebuildLoopPairing()/onStageEntered().
+	int loopHeldRest[NUM_STAGES] = {};
+	bool loopHeldAny = false;
+	int loopLastStage = 0;  // zuletzt betretene Stage, nur fuer loopHeldRest
+
+	int loopCountIndex(int endStage) const {
+		return loopCountAtBegin ? loopBeginP1[endStage] - 1 : endStage;
+	}
+
+	void clearLoopHeld() {
+		for (int i = 0; i < NUM_STAGES; i++)
+			loopHeldRest[i] = 0;
+		loopHeldAny = false;
+	}
+
 	void updateInnerLoop() {
 		loopInnerEnd = -1;
 		if (loopCount == 0)
@@ -1081,6 +1106,16 @@ struct Afg {
 		int stack[NUM_STAGES];
 		int sp = 0;
 		loopCount = 0;
+		// Count an Begin: laufende Restzaehler vor dem Neuaufbau an ihrem Begin
+		// ablegen. Endlose (Rest 0) brauchen das nicht, sie lesen ohnehin nach.
+		if (loopCountAtBegin) {
+			for (int e = 0; e < NUM_STAGES; e++) {
+				int b = loopBeginP1[e] - 1;
+				if (b >= 0 && loopLoadedArr[e] && loopRestArr[e] > 0)
+					loopHeldRest[b] = loopRestArr[e];
+			}
+			loopLastStage = currentStage;
+		}
 		for (int i = 0; i < NUM_STAGES; i++) {
 			loopBeginP1[i] = 0;
 			loopEndP1[i] = 0;
@@ -1099,6 +1134,28 @@ struct Afg {
 			}
 			loopFlagsCache[s] = f;
 		}
+		if (loopCountAtBegin) {
+			// Abgelegte Restzaehler der neuen Schleife ihres Begins uebergeben,
+			// sofern die laufende Stage darin liegt. Sonst bleiben sie bis zum
+			// naechsten Stage-Eintritt liegen; ohne Begin-Markierung verfallen sie.
+			loopHeldAny = false;
+			for (int b = 0; b < NUM_STAGES; b++) {
+				if (loopHeldRest[b] == 0)
+					continue;
+				int e = loopEndP1[b] - 1;
+				if (!(loopFlags[b] & LOOPFLAG_BEGIN)) {
+					loopHeldRest[b] = 0;
+				}
+				else if (e >= 0 && b <= currentStage && currentStage <= e) {
+					loopRestArr[e] = loopHeldRest[b];
+					loopLoadedArr[e] = true;
+					loopHeldRest[b] = 0;
+				}
+				else {
+					loopHeldAny = true;
+				}
+			}
+		}
 		loopPairValid = true;
 		updateInnerLoop();
 	}
@@ -1106,6 +1163,9 @@ struct Afg {
 	// Am Anfang von process(): Paarung neu aufbauen, falls sich Flags geaendert
 	// haben (16 Integer-Vergleiche pro Sample).
 	void ensureLoopPairing() {
+		if (loopHeldAny && !loopCountAtBegin) {
+			clearLoopHeld();
+		}
 		bool same = loopPairValid;
 		for (int i = 0; same && i < NUM_STAGES; i++) {
 			if (loopFlagsCache[i] != loopFlags[i])
@@ -1121,6 +1181,7 @@ struct Afg {
 	void resetLoopCounter() {
 		for (int i = 0; i < NUM_STAGES; i++)
 			loopLoadedArr[i] = false;
+		clearLoopHeld();
 		loopPairValid = false;
 		loopInnerEnd = -1;
 	}
@@ -1130,6 +1191,24 @@ struct Afg {
 	// Bereich die neue Stage nicht enthaelt (forceReload = Reset: alle).
 	// Liest bewusst keine Konfiguration.
 	void onStageEntered(bool forceReload) {
+		if (loopHeldAny) {
+			// Abgelegte Restzaehler (Count an Begin): hat das Begin wieder ein
+			// End, lag die Stage beim Verschieben ausserhalb - die Schleife ist
+			// verlassen, der Zaehler verfaellt. Ohne End (Umstecken) bleibt er,
+			// solange der Ablauf in Laufrichtung weitergeht und nicht vor dem
+			// Begin landet; Ruecksprung, Wrap oder Reset beenden den Besuch.
+			bool onward = reverseMode ? currentStage < loopLastStage : currentStage > loopLastStage;
+			loopHeldAny = false;
+			for (int b = 0; b < NUM_STAGES; b++) {
+				if (loopHeldRest[b] == 0)
+					continue;
+				if (forceReload || !onward || currentStage < b || loopEndP1[b] > 0)
+					loopHeldRest[b] = 0;
+				else
+					loopHeldAny = true;
+			}
+			loopLastStage = currentStage;
+		}
 		if (loopCount == 0)
 			return;
 		for (int e = 0; e < NUM_STAGES; e++) {
@@ -1142,6 +1221,7 @@ struct Afg {
 	}
 
 	void ensureLoopLoaded(int endStage) {
+		int cfgIdx = loopCountIndex(endStage);
 		if (loopLoadedArr[endStage]) {
 			// Endlosschleife (Rest 0; ein geladener Zaehler ist sonst immer >= 1,
 			// siehe loopCountPass): die Konfiguration bleibt im Blick. Wird fuer
@@ -1152,13 +1232,13 @@ struct Afg {
 			// bevor der Zaehler neu gelesen wird (Live-Betrieb, Rack-Test).
 			// Gezaehlte Schleifen sind nicht betroffen: ihr Zaehler wird weiter
 			// erst beim naechsten Laden gelesen.
-			if (loopRestArr[endStage] == 0 && loopCfg && loopCfg[endStage] > 0) {
-				loopRestArr[endStage] = rack::clamp(loopCfg[endStage], 0, 10);
+			if (loopRestArr[endStage] == 0 && loopCfg && loopCfg[cfgIdx] > 0) {
+				loopRestArr[endStage] = rack::clamp(loopCfg[cfgIdx], 0, 10);
 			}
 			return;
 		}
 		loopLoadedArr[endStage] = true;
-		int n = loopCfg ? loopCfg[endStage] : 0;
+		int n = loopCfg ? loopCfg[cfgIdx] : 0;
 		loopRestArr[endStage] = rack::clamp(n, 0, 10);
 	}
 
@@ -1735,7 +1815,8 @@ struct Afg {
 	             // stageWarpBlend.
 	             const float stageRatchetOffset[NUM_STAGES],
 	             // Loop-Schleifen (siehe oben): Flags je Stage (LOOPFLAG_BEGIN/
-	             // LOOPFLAG_END) und Zaehler je End-Stage (0 = endlos, 1..10 Durchlaeufe).
+	             // LOOPFLAG_END) und Zaehler je End-Stage (0 = endlos, 1..10 Durchlaeufe),
+	             // bei loopCountAtBegin je Begin-Stage.
 	             const int stageLoopFlags[NUM_STAGES],
 	             const int stageLoopCount[NUM_STAGES],
 	             int quantKey, int quantScaleMode,

@@ -199,7 +199,7 @@ static void test_misc() {
 	{
 		Rig r; r.setLoop(2, 4, 15); r.begin();
 		for (int i = 0; i < 20 && r.afg.currentStage != 1; i++) r.step();
-		CHECK(r.loopRest == 9.f, "Wert > 9 wird auf 9 geklemmt");
+		CHECK(r.loopRest == 10.f, "Wert > 10 wird auf 10 geklemmt");
 	}
 	{
 		Rig r; r.setLoop(2, 4, 0); r.begin();
@@ -211,6 +211,119 @@ static void test_misc() {
 	}
 }
 
+// Count an der Begin-Stage: End verschieben, Restzaehler laeuft weiter.
+static void moveEnd(Rig& r, int from1, int to1) {
+	if (from1) r.flags[from1 - 1] &= ~LOOPFLAG_END;
+	if (to1) r.flags[to1 - 1] |= LOOPFLAG_END;
+}
+static void loopB(Rig& r, int begin1, int end1, int count) {
+	r.flags[begin1 - 1] |= LOOPFLAG_BEGIN;
+	r.flags[end1 - 1] |= LOOPFLAG_END;
+	r.cfg[begin1 - 1] = count;
+}
+// Laeuft bis Stage stage1 mit Restwert want (oder Abbruch).
+static bool until(Rig& r, int stage1, int want) {
+	for (int i = 0; i < 400; i++) {
+		if (r.afg.currentStage == stage1 - 1 && rest(r) == want) return true;
+		r.step();
+	}
+	return false;
+}
+
+static void test_count_at_begin() {
+	printf("M Count an Begin-Stage\n");
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 3); r.begin();
+		Trace t = run(r, 400);
+		CHECK_EQ_STR(seq(t.stages, 0, 12), "1 2 3 4 2 3 4 2 3 4 5 6", "Count wird am Begin gelesen");
+		CHECK_EQ_STR(ex(t.exitAt, 2), "9 31", "Austritt wie bisher");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 4); r.begin();
+		CHECK(until(r, 3, 3), "Rest 3 auf Stage 3");
+		moveEnd(r, 4, 6);
+		Trace t = run(r, 60);
+		CHECK_EQ_STR(seq(t.stages, 0, 16), "3 4 5 6 2 3 4 5 6 2 3 4 5 6 7 8", "End 4->6: Restzaehler laeuft weiter");
+		CHECK_EQ_STR(seq(t.restAtEntry, 1, 16, 0), "3 3 3 2 2 2 2 2 1 1 1 1 1 0 0", "Restwerte 3,2,1");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 6, 3); r.begin();
+		CHECK(until(r, 3, 2), "Rest 2 auf Stage 3");
+		moveEnd(r, 6, 4);
+		Trace t = run(r, 40);
+		CHECK_EQ_STR(seq(t.stages, 0, 7), "3 4 2 3 4 5 6", "End 6->4: Restzaehler laeuft weiter");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 3); r.begin();
+		CHECK(until(r, 3, 2), "Rest 2");
+		moveEnd(r, 4, 0);
+		CHECK(until(r, 5, 0), "ohne End linear weiter bis Stage 5");
+		moveEnd(r, 0, 8); r.step();
+		CHECK(rest(r) == 2, "End kurz weg, neu auf 8: Rest 2 bleibt");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 3); r.begin();
+		CHECK(until(r, 3, 2), "Rest 2");
+		moveEnd(r, 4, 0);
+		CHECK(until(r, 1, 0), "ohne End bis zum Wrap auf Stage 1");
+		moveEnd(r, 0, 4);
+		CHECK(until(r, 2, 3), "neuer Besuch: Zaehler voll");
+	}
+	{
+		Rig r; clearMods(r); r.mod[1] = MOD_FIRST; r.mod[7] = MOD_LAST;
+		r.afg.loopCountAtBegin = true; loopB(r, 2, 6, 3); r.time[5] = 10e-3f; r.afg.jumpToStage(1, r.mod); r.begin();
+		CHECK(until(r, 6, 2), "Rest 2 auf Stage 6");
+		moveEnd(r, 6, 4); r.step();
+		CHECK(rest(r) == 0, "End vor die laufende Stage: ausserhalb");
+		moveEnd(r, 4, 6); r.step();
+		CHECK(rest(r) == 2, "sofort zurueck: Rest bleibt");
+		CHECK(until(r, 6, 2), "wieder auf Stage 6");
+		moveEnd(r, 6, 4);
+		Trace t = run(r, 40);
+		CHECK_EQ_STR(seq(t.stages, 0, 13), "6 7 8 2 3 4 2 3 4 2 3 4 5", "draussen geblieben: linear, naechster Besuch voll");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 3); loopB(r, 6, 8, 2); r.begin();
+		CHECK(until(r, 7, 1), "zweite Schleife, Rest 1");
+		moveEnd(r, 4, 5); // andere Schleife aendert sich
+		r.step();
+		CHECK(rest(r) == 1, "Aenderung an anderer Schleife laesst den Zaehler in Ruhe");
+		moveEnd(r, 5, 9); // End der ersten an dem der zweiten vorbei: jetzt verschachtelt
+		r.step();
+		CHECK(rest(r) == 1, "Ends kreuzen sich: Zaehler bleibt bei Begin 6");
+		CHECK(until(r, 9, 3), "aeussere Schleife (Begin 2) mit ihrem eigenen Count");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 5, 8, 3); r.afg.reverseMode = true;
+		r.afg.jumpToStage(7, r.mod, true); r.begin();
+		CHECK(until(r, 6, 2), "Reverse: Rest 2 auf Stage 6");
+		moveEnd(r, 8, 10);
+		Trace t = run(r, 40);
+		CHECK_EQ_STR(seq(t.stages, 0, 10), "6 5 10 9 8 7 6 5 4 3", "Reverse: End 8->10, Restzaehler laeuft weiter");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 1, 4, 3); r.begin();
+		CHECK(until(r, 3, 2), "Rest 2");
+		moveEnd(r, 4, 0); r.step();
+		r.step(false, 0, false, true);
+		moveEnd(r, 0, 4); r.step();
+		CHECK(rest(r) == 3, "Reset verwirft auch den abgelegten Zaehler");
+	}
+	{
+		Rig r; r.afg.loopCountAtBegin = true; loopB(r, 2, 4, 0); r.begin();
+		run(r, 30);
+		r.cfg[1] = 2;
+		r.step();
+		CHECK(until(r, 5, 0), "endlose Schleife nimmt Count am Begin live auf");
+	}
+	{
+		Rig r; r.setLoop(2, 4, 3); r.begin();
+		CHECK(until(r, 3, 2), "Rest 2 (Count an End)");
+		moveEnd(r, 4, 6); r.cfg[5] = 3; r.step();
+		CHECK(rest(r) == 3, "Voreinstellung: End verschieben laedt neu (bisheriges Verhalten)");
+	}
+}
+
 int main() {
 	test_simple();
 	test_endless();
@@ -219,6 +332,7 @@ int main() {
 	test_jumps();
 	test_skip();
 	test_misc();
+	test_count_at_begin();
 	printf("\n%d Pruefungen ok, %d Fehler\n", g_ok, g_fail);
 	return g_fail ? 1 : 0;
 }
