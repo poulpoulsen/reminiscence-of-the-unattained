@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.5.1 - 2026-12
 
 ### Changed
 - Ritornello: the Count now belongs to the stage where the loop begins, so the
