@@ -2,6 +2,13 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
+## Unreleased
+
+### Added
+- Azzardo: width of the bell distribution at BELL selectable in the context
+  menu (BELL width: Original, 75%, 50%). The narrower settings also suppress
+  outliers. Existing patches are unchanged.
+
 ## 2.5.1 - 2026-12
 
 ### Changed
