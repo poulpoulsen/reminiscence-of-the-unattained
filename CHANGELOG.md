@@ -8,6 +8,14 @@ All notable changes to the plugin "reminiscence of the unattained".
 - Azzardo: width of the bell distribution at BELL selectable in the context
   menu (BELL width: Original, 75%, 50%). The narrower settings also suppress
   outliers. Existing patches are unchanged.
+- Azzardo: output STEP for both Fluctuating channels. It always carries the
+  sampled random value as hard steps, whatever the position of SHAPE, so a
+  smooth and a stepped version of the same movement are available together.
+
+### Changed
+- Azzardo is now 24 HP wide (previously 20 HP) to make room for STEP. Cables
+  and settings in existing patches are kept, but the module needs 4 HP more
+  space to its right.
 
 ## 2.5.1 - 2026-12
 

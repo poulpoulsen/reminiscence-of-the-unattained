@@ -14,7 +14,7 @@
 // polyphone CV. Jeder Kanal hat eigenen Zufall. Deshalb keine Kanalwahl wie
 // bei Minerva oder Asdrubale.
 //
-// Panel 20 HP: res/Azzardo.svg und src/AzzardoLayout.hpp, beide erzeugt von
+// Panel 24 HP: res/Azzardo.svg und src/AzzardoLayout.hpp, beide erzeugt von
 // make_panel_azzardo.py.
 //
 // Alles im anonymen Namespace, nur das Model ist exportiert.
@@ -163,6 +163,8 @@ struct Azzardo : Module {
 		DARK_OUTPUT,
 		F1_GATE_OUTPUT,
 		F2_GATE_OUTPUT,
+		F1_STEP_OUTPUT,
+		F2_STEP_OUTPUT,
 		NUM_OUTPUTS
 	};
 	// LEDs, jeweils Kanal 1 (Rack-Test 2026-12-23: reine Spannungsanzeige
@@ -276,6 +278,8 @@ struct Azzardo : Module {
 		configOutput(DARK_OUTPUT, "Dark noise (low frequencies)");
 		configOutput(F1_GATE_OUTPUT, "Fluctuating 1 gate");
 		configOutput(F2_GATE_OUTPUT, "Fluctuating 2 gate");
+		configOutput(F1_STEP_OUTPUT, "Fluctuating 1 steps (independent of SHAPE)");
+		configOutput(F2_STEP_OUTPUT, "Fluctuating 2 steps (independent of SHAPE)");
 		configBypass(INT_IN_INPUT, INT_OUTPUT);
 
 		lightDivider.setDivision(64);
@@ -426,6 +430,7 @@ struct Azzardo : Module {
 					const int o = f * (F2_OUTPUT - F1_OUTPUT);
 					outputs[F1_PULSE_OUTPUT + o].setVoltage(high ? 10.f : 0.f, c);
 					outputs[F1_GATE_OUTPUT + f].setVoltage(fluct[f][c].gate ? 10.f : 0.f, c);
+					outputs[F1_STEP_OUTPUT + f].setVoltage(fluct[f][c].step(), c);
 					outputs[F1_OUTPUT + o].setVoltage(fluct[f][c].out(), c);
 				}
 			}
@@ -434,8 +439,10 @@ struct Azzardo : Module {
 			outputs[o].setChannels(nNoise);
 		for (int o = F1_PULSE_OUTPUT; o <= F2_OUTPUT; o++)
 			outputs[o].setChannels(nFluct);
-		for (int f = 0; f < 2; f++)
+		for (int f = 0; f < 2; f++) {
 			outputs[F1_GATE_OUTPUT + f].setChannels(nFluct);
+			outputs[F1_STEP_OUTPUT + f].setChannels(nFluct);
+		}
 	}
 
 	void processHold(float dt) {
@@ -616,6 +623,7 @@ struct AzzardoWidget : ModuleWidget {
 			in(L::FL_CLOCK_X[f], L::FL_JACK_Y, M::F1_CLOCK_INPUT + f);
 			out(L::FL_GATE_X[f], L::FL_JACK_Y, M::F1_GATE_OUTPUT + f);
 			out(L::FL_PULSE_X[f], L::FL_JACK_Y, M::F1_PULSE_OUTPUT + o);
+			out(L::FL_STEP_X[f], L::FL_JACK_Y, M::F1_STEP_OUTPUT + f);
 			out(L::FL_OUT_X[f], L::FL_JACK_Y, M::F1_OUTPUT + o, M::F1_LIGHT + f, L::FL_LED_DX);
 		}
 

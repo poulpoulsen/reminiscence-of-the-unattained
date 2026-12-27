@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Panel-Generator fuer Azzardo (Zufallsgenerator, 20 HP).
+Panel-Generator fuer Azzardo (Zufallsgenerator, 24 HP).
 
 Erzeugt res/Azzardo.svg als Hintergrund-Panel fuer VCV Rack: Grundflaeche,
 Sektionsrahmen, Ausgangsplatten und alle Beschriftungen. Regler, Buchsen und
@@ -23,8 +23,8 @@ from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAM
 # ---------------------------------------------------------------------------
 # Geometrie (Bauteilpositionen gehen ueber LAYOUT an AzzardoWidget)
 # ---------------------------------------------------------------------------
-HP = 20
-W = panel_width(HP)        # 101,6 mm
+HP = 24                    # bis 2.5.1: 20, verbreitert fuer die STEP-Buchsen
+W = panel_width(HP)        # 121,92 mm
 CX = W / 2.0
 
 Y_TITLE = 3.5
@@ -33,8 +33,8 @@ Y_SUBTITLE = 9.3
 
 # Zwei Spalten, drei Reihen. Reihe 1 und 2 gleich hoch, Reihe 3 hoeher
 # (drei Noise-Buchsen untereinander).
-COL_X = (3.0, 51.8)        # linke Rahmenkante
-COL_W = 46.8
+COL_X = (3.0, 62.0)        # linke Rahmenkante
+COL_W = 56.9
 ROW_Y = (12.0, 47.4, 82.8)
 ROW_H = (34.6, 34.6, 39.2)
 
@@ -46,11 +46,11 @@ JACK_DY = 26.4
 LBL_BIG = 7.2              # Reglerbeschriftung unter der Reglermitte
 LBL_TRIM = 4.9
 JACK_LBL = 5.6             # Rack-Test 2026-12-23: 5,0 mm lag zu eng an der Buchse
-IN1, IN2 = 6.8, 17.8       # zwei Eingaenge
-OUT1, OUT2 = 29.0, 39.4    # zwei Ausgaenge auf der dunklen Platte
+IN1, IN2 = 8.3, 21.3       # zwei Eingaenge
+OUT1, OUT2 = 36.0, 48.0    # zwei Ausgaenge auf der dunklen Platte
 MID = 0.5 * (OUT1 + OUT2)
-PLATE_X = (23.6, COL_W - 1.4)
-FL_PLATE_X0 = 19.1         # Fluctuating: Platte breiter, drei Ausgaenge
+PLATE_X = (29.8, COL_W - 1.4)
+FL_PLATE_X0 = 19.2         # Fluctuating: Platte breiter, vier Ausgaenge
 PLATE_UP, PLATE_DOWN = 5.6, 7.6
 LED_DX, LED_DY = 4.5, -4.3  # LED rechts oben neben der Ausgangsbuchse
 
@@ -69,11 +69,12 @@ TOP_CV_X = xs(0, IN2) + xs(1, IN2)
 Q_OUT_X = xs(0, OUT1, OUT2)
 S_OUT_X = xs(1, OUT1, OUT2)
 
-# Fluctuating 1 und 2: fuenf Regler genau ueber fuenf Buchsen
-# ATT/CV, RATE/CLOCK, GATE/GATE, PROB/PULSE, SHAPE/OUT
+# Fluctuating 1 und 2: fuenf Regler genau ueber ihren Buchsen
+# ATT/CV, RATE/CLOCK, GATE/GATE, PROB/PULSE, -/STEP, SHAPE/OUT
+# (STEP haengt von keinem Regler ausser RATE ab, darum bleibt der Platz darueber frei)
 FL_KNOB_Y = ROW_Y[1] + KNOB_DY
 FL_JACK_Y = ROW_Y[1] + JACK_DY
-ATT_DX, RATE_DX, GLEN_DX, PROB_DX, SHAPE_DX = 5.4, 14.2, 23.8, 32.4, 41.0
+ATT_DX, RATE_DX, GLEN_DX, PROB_DX, STEP_DX, SHAPE_DX = 5.4, 14.6, 23.8, 33.0, 42.2, 51.2
 FL_LED_DX = 3.1            # enger als LED_DX, OUT sitzt nah am Rahmen
 FL_ATT_X = xs(0, ATT_DX) + xs(1, ATT_DX)
 FL_RATE_X = xs(0, RATE_DX) + xs(1, RATE_DX)
@@ -84,22 +85,23 @@ FL_CV_X = xs(0, ATT_DX) + xs(1, ATT_DX)
 FL_CLOCK_X = xs(0, RATE_DX) + xs(1, RATE_DX)
 FL_GATE_X = xs(0, GLEN_DX) + xs(1, GLEN_DX)
 FL_PULSE_X = xs(0, PROB_DX) + xs(1, PROB_DX)
+FL_STEP_X = xs(0, STEP_DX) + xs(1, STEP_DX)
 FL_OUT_X = xs(0, SHAPE_DX) + xs(1, SHAPE_DX)
 
 # Sample & Hold: oben Eingaenge und ALL, unten vier Ausgaenge
 SH_Y1 = ROW_Y[2] + 11.8
 SH_Y2 = ROW_Y[2] + 29.8
 SH_IN_X = xs(0, IN1, IN2)
-SH_ALL_X = COL_X[0] + 40.2
-SH_OUT_X = xs(0, 7.2, 18.0, 29.4, 40.2)   # A, B, PULSE A, PULSE B
+SH_ALL_X = COL_X[0] + 49.3
+SH_OUT_X = xs(0, IN1, IN2, 36.0, 49.3)   # A, B, PULSE A, PULSE B
 
 # Integrator und Noise teilen sich die rechte Spalte
-INT_W = 33.2
+INT_W = 40.8
 NOISE_X0 = COL_X[1] + INT_W + 0.9
 NOISE_X = 0.5 * (NOISE_X0 + COL_X[1] + COL_W)
 INT_KNOB_Y = ROW_Y[2] + 12.4
 INT_JACK_Y = ROW_Y[2] + 29.8
-INT_IN_X, INT_CV_X, INT_OUT_X = xs(1, 5.8, 15.8, 27.0)
+INT_IN_X, INT_CV_X, INT_OUT_X = xs(1, 6.8, 19.3, 33.1)
 INT_ATT_X = INT_CV_X
 INT_TIME_X = INT_OUT_X
 NOISE_Y = tuple(ROW_Y[2] + d for d in (9.3, 20.2, 31.1))
@@ -108,7 +110,7 @@ NOISE_Y = tuple(ROW_Y[2] + d for d in (9.3, 20.2, 31.1))
 LAYOUT = Layout("src/AzzardoLayout.hpp", "AzzardoLayout",
                 "TOP_KNOB_Y TOP_JACK_Y TOP_KNOB_X TOP_ATT_X TOP_PULSE_X TOP_CV_X "
                 "Q_OUT_X S_OUT_X FL_KNOB_Y FL_JACK_Y FL_ATT_X FL_RATE_X FL_GLEN_X FL_PROB_X FL_SHAPE_X "
-                "FL_CV_X FL_CLOCK_X FL_GATE_X FL_PULSE_X FL_OUT_X SH_Y1 SH_Y2 SH_IN_X SH_ALL_X SH_OUT_X "
+                "FL_CV_X FL_CLOCK_X FL_GATE_X FL_PULSE_X FL_STEP_X FL_OUT_X SH_Y1 SH_Y2 SH_IN_X SH_ALL_X SH_OUT_X "
                 "INT_KNOB_Y INT_JACK_Y INT_IN_X INT_CV_X INT_OUT_X INT_ATT_X INT_TIME_X "
                 "NOISE_X NOISE_Y LED_DX LED_DY FL_LED_DX",
                 globals())
@@ -166,6 +168,7 @@ def build(te):
         plate(x0 + FL_PLATE_X0, x0 + PLATE_X[1], FL_JACK_Y)
         lab(FL_GATE_X[c], FL_JACK_Y + JACK_LBL, "GATE", pl)
         lab(FL_PULSE_X[c], FL_JACK_Y + JACK_LBL, "PULSE", pl)
+        lab(FL_STEP_X[c], FL_JACK_Y + JACK_LBL, "STEP", pl)
         lab(FL_OUT_X[c], FL_JACK_Y + JACK_LBL, "OUT", pl)
 
     # --- Sample & Hold
@@ -222,7 +225,7 @@ def preview_layer():
         v.trim(FL_GLEN_X[c], FL_KNOB_Y, value=0.707)
         v.trim(FL_PROB_X[c], FL_KNOB_Y, value=1.0)
         v.trim(FL_SHAPE_X[c], FL_KNOB_Y, value=0.0)
-        for x in (FL_CV_X[c], FL_CLOCK_X[c], FL_GATE_X[c], FL_PULSE_X[c], FL_OUT_X[c]):
+        for x in (FL_CV_X[c], FL_CLOCK_X[c], FL_GATE_X[c], FL_PULSE_X[c], FL_STEP_X[c], FL_OUT_X[c]):
             v.jack(x, FL_JACK_Y)
         out_led(FL_OUT_X[c], FL_JACK_Y, FL_LED_DX)
     for x in SH_IN_X + (SH_ALL_X,):

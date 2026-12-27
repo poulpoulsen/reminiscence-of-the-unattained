@@ -433,6 +433,12 @@ struct Fluctuating {
 		return float(v < 0.0 ? 0.0 : (v > 10.0 ? 10.0 : v));
 	}
 
+	// Abtastwert vor dem Filter, 0..10 V: harte Stufen, unabhaengig von SHAPE.
+	// Wechselt bei jedem Takt, auch wenn PROB den Puls ausfallen laesst.
+	float step() const {
+		return float(held < 0.0 ? 0.0 : (held > 10.0 ? 10.0 : held));
+	}
+
 private:
 	static double GATE_MIN() { return 1e-3; }  // Sekunden, Gate und Pause
 

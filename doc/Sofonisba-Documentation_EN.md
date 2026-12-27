@@ -108,7 +108,7 @@ Twelfth module: expander (16HP) for Partita with one envelope follower per band 
 Thirteenth module: stage panel (125HP) for Lucia. It shows all 16 stages at once and is placed directly above or below Lucia. A pure remote control without parameters, jacks or DSP of its own (see [3.7](#sec3-7) · [[#3.7 Scacchi – All 16 Stages for Lucia|Obsidian]]).
 
 **Azzardo** *(`Azzardo.cpp`, `AzzardoRandom.hpp`, `AzzardoHold.hpp`, `AzzardoFluct.hpp`, `modelAzzardo`)*<br>
-Fourteenth module: random voltage source (20HP) with the sections Quantized, Stored, Fluctuating 1/2, Sample & Hold, Integrator and Noise; polyphonic with its own randomness per channel. Own engine, technically independent of Sofonisba (see `Azzardo-Documentation_EN.md`).
+Fourteenth module: random voltage source (24HP) with the sections Quantized, Stored, Fluctuating 1/2, Sample & Hold, Integrator and Noise; polyphonic with its own randomness per channel. Own engine, technically independent of Sofonisba (see `Azzardo-Documentation_EN.md`).
 
 All fourteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`).
 

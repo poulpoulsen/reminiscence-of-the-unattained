@@ -1,6 +1,6 @@
 # Azzardo – Zufallsspannungen
 
-Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-27
+Modul im Plugin *reminiscence of the unattained* · 24 HP · polyphon bis 16 Kanäle · Stand 2026-12-27
 
 > **Hinweis:** Azzardo ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren Schaltpläne eines analogen Zufallsspannungsmoduls aus der Mitte der 1970er-Jahre (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -76,7 +76,7 @@ Eingänge sitzen auf hellem Grund, Ausgänge auf dunklen Platten.
 | `SHAPE` | Verlauf von `OUT`, links weich, rechts harte Stufen |
 | `CV` | steuert `RATE`, addiert sich zum Regler |
 | `CLOCK` | Eingang für eine externe Clock |
-| `GATE` (Buchse), `PULSE`, `OUT` | Ausgänge |
+| `GATE` (Buchse), `PULSE`, `STEP`, `OUT` | Ausgänge; `STEP` springt immer in harten Stufen, unabhängig von `SHAPE` |
 
 ### 2.3 Sample & Hold, Integrator, Noise
 
@@ -108,6 +108,7 @@ Azzardo hat zwei Arten von Anschlüssen. **Pulse** bestimmen, *wann* etwas passi
 | Fluctuating `CLOCK` | Eingang, Puls | gibt den Takt des Kanals vor (optional) |
 | Fluctuating `PULSE` | Ausgang, Puls | meldet jeden Takt des Kanals |
 | Fluctuating `GATE` | Ausgang, Gate | beginnt mit dem Puls, Länge am Regler `GATE` |
+| Fluctuating `STEP`, `OUT` | Ausgang, Spannung | aktueller Zufallswert als Stufe bzw. mit dem Verlauf von `SHAPE` |
 | Quantized `PULSE` | Eingang, Puls | erzeugt neue Zufallswerte |
 | Quantized `2^N`, `N+1` | Ausgang, Spannung | aktueller Zufallswert |
 | Stored `PULSE` | Eingang, Puls | erzeugt neue Zufallswerte |
@@ -249,7 +250,7 @@ Bei jedem Takt gibt `PULSE` einen Trigger von 1 ms aus. Bei fester `RATE` ist de
 
 ### 6.2 PROB
 
-`PROB` legt fest, wie wahrscheinlich Puls und Gate kommen: bei 100 % jedes Mal, bei 50 % im Mittel bei jedem zweiten Takt, bei 0 % nie. Puls und Gate fallen immer gemeinsam aus. Die Spannung an `OUT` läuft davon unbeeinflusst weiter.
+`PROB` legt fest, wie wahrscheinlich Puls und Gate kommen: bei 100 % jedes Mal, bei 50 % im Mittel bei jedem zweiten Takt, bei 0 % nie. Puls und Gate fallen immer gemeinsam aus. Die Spannungen an `OUT` und `STEP` laufen davon unbeeinflusst weiter.
 
 ### 6.3 GATE
 
@@ -269,7 +270,7 @@ Der untere Bereich ist gespreizt, damit sich kurze Gates fein einstellen lassen:
 
 Ändert sich `RATE`, bleibt der Anteil gleich, das Gate wird also mit dem Takt kürzer oder länger. Das kürzeste Gate dauert 1 ms. Der Tooltip zeigt den Anteil am Takt.
 
-### 6.4 OUT und SHAPE
+### 6.4 OUT, SHAPE und STEP
 
 Bei jedem Takt wählt Fluctuating einen neuen Zufallswert. `SHAPE` bestimmt, wie `OUT` dorthin kommt:
 
@@ -279,7 +280,9 @@ Bei jedem Takt wählt Fluctuating einen neuen Zufallswert. `SHAPE` bestimmt, wie
 
 `OUT` nutzt in jeder Stellung nahezu den ganzen Bereich von 0 bis 10 V. Ab der Mitte schwingt die Spannung nicht über den Zielwert hinaus, das ist günstig für Tonhöhen. Oberhalb von etwa 17 Hz wird `OUT` auch in der weichen Stellung unruhiger.
 
-Lässt `PROB` einen Puls ausfallen, wechselt `OUT` trotzdem zum neuen Wert.
+**`STEP`** gibt denselben Zufallswert immer als harte Stufe aus, egal wie `SHAPE` steht. So sind weicher und harter Verlauf gleichzeitig verfügbar: `STEP` springt mit dem Takt, `OUT` folgt nach. In der weichen Stellung holt `OUT` den Wert oft nicht ganz ein, bevor der nächste kommt; beide bewegen sich ähnlich, treffen aber nicht dieselben Spannungen. Steht `SHAPE` ganz rechts, sind `STEP` und `OUT` gleich.
+
+Lässt `PROB` einen Puls ausfallen, wechseln `OUT` und `STEP` trotzdem zum neuen Wert.
 
 ### 6.5 CLOCK: externe Clock
 
@@ -298,7 +301,7 @@ Steckt ein Kabel in `CLOCK`, gibt die externe Clock den Takt vor. Jeder Kanal ha
 
 **`GATE`, `PROB` und `SHAPE`** wirken wie gewohnt. Der Takt, auf den sich `GATE` und `SHAPE` beziehen, wird aus dem Abstand der letzten beiden Clock-Pulse gemessen. Bis zum zweiten Puls rechnet Azzardo mit 0,5 s.
 
-**Die Clock stoppt:** Es kommen keine Pulse und Gates mehr. `OUT` läuft noch zu seinem letzten Wert und bleibt dort stehen.
+**Die Clock stoppt:** Es kommen keine Pulse und Gates mehr. `STEP` hält den letzten Wert, `OUT` läuft noch dorthin und bleibt dann stehen.
 
 **Auf welchen Schlag fällt der geteilte Takt?** Gezählt wird ab dem ersten Clock-Puls, der ankommt. Nach einer Pause von mehr als vier Clock-Abständen beginnt die Zählung neu. Stoppt und startet ein Sequenzer, liegt der geteilte Takt also wieder auf dem ersten Puls. Einen eigenen Reset-Eingang gibt es nicht.
 
@@ -414,6 +417,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **Fluctuating:** Beide Kanäle tasten dieselbe verrauschte Dreieckschwingung ab, jeder mit eigenem Takt. Danach folgt ein Tiefpass 2. Ordnung, dessen Grenze mit dem Takt wandert; die Verhältnisse stammen aus Datenblattwerten der Optokoppler des Originals. Änderungen der `RATE` wirken leicht träge (2,5 ms aufwärts, 35 ms abwärts).
 - **Externe Clock:** Mit Kabel an `CLOCK` zieht jeder Kanal eigene, gleichverteilte Zufallswerte, statt das Dreieck abzutasten. Sonst wären beide Kanäle an derselben Clock identisch. Die Trägheit der `RATE` entfällt.
 - **`SHAPE`:** öffnet das Filter exponentiell bis zum Hundertfachen des Takts. Ganz rechts wird der Abtastwert direkt ausgegeben.
+- **`STEP`:** der Abtastwert vor dem Filter, 0 bis 10 V. Im Original gibt es diese Spannung nur im Inneren der Schaltung.
 - **Spannungsbereich von `OUT`:** Je weicher das Filter, desto kleiner würde die Schwankung. Eine Verstärkung um 5 V gleicht das aus und läuft zu 0 und 10 V hin sanft in die Grenze. Berechnet liegt `OUT` in der weichen Stellung bis etwa 17 Hz 90 % der Zeit zwischen 0,8 und 9,3 V.
 - **`GATE`:** Springt `RATE` per CV plötzlich stark nach oben, kann ein Gate bis zu 1 ms nach dem Puls beginnen, damit die Pause erhalten bleibt.
 - **Speichern:** Mit dem Patch werden die Registerstände von Quantized und Stored, die Werte von Sample & Hold und der Stand des Integrators gespeichert. Nach dem Laden geht es dort weiter. Fluctuating und Noise starten jedes Mal neu.
@@ -427,6 +431,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 ## 13. Patch-Ideen
 
 - **Wandernde Stage-Adresse:** Fluctuating `OUT` (`SHAPE` links, langsame `RATE`) auf den Stage-Address-CV-Eingang von Sofonisba, dazu schnelle Pulse auf Strobe und alle Stages auf Slope. Die Adresse wandert über alle 16 Stages, die Tonhöhe gleitet zwischen benachbarten Stages – ein organischer, streicherartiger Verlauf.
+- **Weich und hart aus einer Quelle:** `SHAPE` links, `STEP` über einen Quantizer auf die Tonhöhe, `OUT` auf Filter oder Raumposition. Die Klangfarbe wandert der Melodie hinterher.
 - **Zwei Stimmen im Wechsel:** siehe Beispiel in [Pulse und Spannungen: Was löst was aus?](#az-pulse) ([[#3. Pulse und Spannungen: Was löst was aus?|Obsidian]]).
 - **Zufallsmelodie mit Artikulation:** Fluctuating `OUT` mit `SHAPE` ab der Mitte über einen Quantizer auf die Tonhöhe, `GATE` auf die Hüllkurve. `GATE` regelt von staccato bis legato, `PROB` setzt Pausen. Die Tonhöhe wechselt auch in den Pausen.
 - **Tonhöhe und Hüllkurve gemeinsam aussetzen:** Statt `OUT` den Puls auf Stored `PULSE` und `EVEN` auf die Tonhöhe legen. Fällt ein Puls aus, bleibt auch der Ton stehen.
@@ -473,6 +478,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **`GATE` mit eigenem Regler.** Die Länge ist unabhängig von `RATE` einstellbar, als Anteil am Takt statt in Millisekunden. So passt das Gate bei jedem Tempo, und am Ende bleibt immer eine Triggerbreite Pause.
 - **Puls und Gate fallen gemeinsam aus.** `PROB` bestimmt nur die Dichte, nicht die Länge.
 - **`SHAPE` von weich bis hart.** Weich ist der Standard; für andere Zwecke wollte ich auch Stufen.
+- **`STEP` als eigener Ausgang.** Im Original nicht nach außen geführt, angeregt durch ein anderes Rack-Modul. Weicher und harter Verlauf lassen sich so gleichzeitig verwenden. Dafür ist das Panel von 20 auf 24 HP gewachsen.
 - **Voller Spannungsbereich in der weichen Stellung.** Ohne Ausgleich lag `OUT` meist nur zwischen 2 und 8 V. Als Stage-Adresse für Sofonisba erreichte das die äußeren Stages kaum.
 - **Abtastfenster von 7 ms wie im Original.** In Rack gleicht es nebenbei die Verzögerung aus, mit der ein neuer Wert über ein Kabel ankommt.
 - **`DISTRIBUTION` mit etwas größerem Bereich,** damit die mittige Glocke in der Reglermitte liegt.
