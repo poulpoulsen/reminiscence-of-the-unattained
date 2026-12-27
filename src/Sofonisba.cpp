@@ -2270,6 +2270,10 @@ struct Marf248 : Module, Marf248Host {
 		// endlos, 2..10), die Umrechnung geschieht hier. Nur Kanaele bis
 		// getChannels() werden gelesen (getPolyVoltage() wuerde ein Mono-Kabel
 		// auf alle 16 Stages kopieren). Gemeinsam fuer Section A und B.
+		// Count an Begin-Stage (Kontextmenue von Ritornello, countAtBegin): der
+		// Count-Kanal gehoert zur Begin- statt zur End-Stage (Auswertung in
+		// Afg::loopCountIndex()), und ein Mono-Kabel an COUNT gilt fuer alle
+		// Schleifen.
 		// (loopExp wird am Anfang von process() per Kettensuche ermittelt.)
 		static const int zeroLoopFlags[NUM_STAGES] = {};
 		static const int zeroLoopCount[NUM_STAGES] = {};
@@ -2277,6 +2281,9 @@ struct Marf248 : Module, Marf248Host {
 		int loopCountBuf[NUM_STAGES];
 		const int* stageLoopFlags = zeroLoopFlags;
 		const int* stageLoopCount = zeroLoopCount;
+		const bool countAtBegin = loopExp && loopExp->countAtBegin;
+		afgA.loopCountAtBegin = countAtBegin;
+		afgB.loopCountAtBegin = countAtBegin;
 		if (loopExp) {
 			Input& loopBeginIn = loopExp->getInput(Marf248LoopExpander::LOOP_BEGIN_POLY_INPUT);
 			Input& loopEndIn = loopExp->getInput(Marf248LoopExpander::LOOP_END_POLY_INPUT);
@@ -2285,6 +2292,7 @@ struct Marf248 : Module, Marf248Host {
 				int beginCh = loopBeginIn.getChannels();
 				int endCh = loopEndIn.getChannels();
 				int countCh = loopCountIn.isConnected() ? loopCountIn.getChannels() : 0;
+				const bool countMono = countAtBegin && countCh == 1;
 				for (int i = 0; i < NUM_STAGES; i++) {
 					int f = 0;
 					if (i < beginCh && loopBeginIn.getVoltage(i) >= ADDR_GATE_THRESHOLD) {
@@ -2294,8 +2302,8 @@ struct Marf248 : Module, Marf248Host {
 						f |= LOOPFLAG_END;
 					}
 					loopFlagsBuf[i] = f;
-					int loopRepeats = (i < countCh)
-						? (int) rack::clamp(std::floor(loopCountIn.getVoltage(i)), 0.f, 9.f)
+					int loopRepeats = (countMono || i < countCh)
+						? (int) rack::clamp(std::floor(loopCountIn.getVoltage(countMono ? 0 : i)), 0.f, 9.f)
 						: 0;
 					loopCountBuf[i] = (loopRepeats > 0) ? loopRepeats + 1 : 0;
 				}
