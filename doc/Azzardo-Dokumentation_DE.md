@@ -1,6 +1,6 @@
 # Azzardo – Zufallsspannungen
 
-Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-25
+Modul im Plugin *reminiscence of the unattained* · 20 HP · polyphon bis 16 Kanäle · Stand 2026-12-27
 
 > **Hinweis:** Azzardo ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Modulwelt. Es besteht keine Verbindung zu Herstellern; alle Marken gehören ihren Inhabern. Grundlage waren Schaltpläne eines analogen Zufallsspannungsmoduls aus der Mitte der 1970er-Jahre (im Folgenden „Referenzdokumentation“ bzw. „Original“).
 >
@@ -182,6 +182,20 @@ Ein Puls an `PULSE` erzeugt einen neuen Zufallswert, gleichzeitig für `EVEN` un
 | 100 % | 7,6 V | 5,1 und 9,6 V |
 
 Die größte Wirkung hat der Regler zwischen 25 und 75 %. Die Spannung an `CV` wird mit `ATT` gewichtet und addiert; 12 V entsprechen dem ganzen Regelweg.
+
+**Breite der Glocke:** In der Grundeinstellung ist die Glocke so breit wie beim Original. In der Mittelstellung streuen die Werte fast über den ganzen Bereich, nur wenig enger als an `EVEN`. Wer eine deutlichere Häufung möchte, wählt im [Kontextmenü](#az-menu) ([[#11. Kontextmenü|Obsidian]]) unter *BELL width* 75 % oder 50 %. Der Schwerpunkt bleibt dabei in der Mitte, und `DISTRIBUTION` behält seinen vollen Weg. 80 % der Werte liegen dann zwischen:
+
+| `DISTRIBUTION` | Original | 75 % | 50 % |
+|---|---|---|---|
+| 0 % | 0,3 und 4,9 V | 0,2 und 3,8 V | 0,2 und 3,0 V |
+| 25 % | 0,3 und 5,0 V | 0,2 und 3,9 V | 0,2 und 3,2 V |
+| 50 % | 1,6 und 8,2 V | 2,6 und 7,2 V | 3,4 und 6,5 V |
+| 75 % | 4,8 und 9,6 V | 5,9 und 9,7 V | 6,7 und 9,7 V |
+| 100 % | 5,1 und 9,6 V | 6,2 und 9,7 V | 7,0 und 9,7 V |
+
+Bei 75 % und 50 % werden außerdem seltene Ausreißer weich zur Mitte herangezogen. In der Mittelstellung bleiben dadurch alle Werte zwischen 0,8 und 9,2 V (75 %) bzw. 2,2 und 7,8 V (50 %).
+
+Die Umstellung wirkt sofort, auch ohne neuen Puls.
 
 ### Was zeigt BELL, wenn sich DISTRIBUTION ohne Puls bewegt?
 
@@ -380,6 +394,7 @@ Ein Mono-Kabel wirkt auf alle Kanäle. Hat ein polyphones Kabel weniger Kanäle,
 
 | Eintrag | Optionen | Standard |
 |---|---|---|
+| **BELL width** | Original / 75% / 50% | Original |
 | **Sample & hold window** | 7 ms / 0.1 ms | 7 ms |
 | **Channels quantized** | Auto / 1–16 | Auto |
 | **Channels stored** | Auto / 1–16 | Auto |
@@ -395,7 +410,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 ## 12. Technische Details
 
 - **Zufall aus Schieberegistern:** Quantized und Stored rechnen wie das Original mit rückgekoppelten Schieberegistern (17 und 15 Bit). Die Folge wiederholt sich nach 131.071 bzw. 32.767 Pulsen, bei einem Puls pro Sekunde nach gut 36 bzw. 9 Stunden. Weil Bits einige Pulse später an anderer Stelle wieder auftauchen, hängen aufeinanderfolgende Werte leicht zusammen. Das gehört zum Charakter.
-- **`BELL`:** gewichtete Summe aller 15 Registerstufen, durch eine Faltung wie im Original im Bereich gehalten: Werte jenseits der Grenze werden zurückgeklappt, nicht abgeschnitten.
+- **`BELL`:** gewichtete Summe aller 15 Registerstufen, durch eine Faltung wie im Original im Bereich gehalten: Werte jenseits der Grenze werden zurückgeklappt, nicht abgeschnitten. *BELL width* staucht die Summe vor der Faltung um ihren Mittelwert und begrenzt große Abweichungen weich.
 - **Fluctuating:** Beide Kanäle tasten dieselbe verrauschte Dreieckschwingung ab, jeder mit eigenem Takt. Danach folgt ein Tiefpass 2. Ordnung, dessen Grenze mit dem Takt wandert; die Verhältnisse stammen aus Datenblattwerten der Optokoppler des Originals. Änderungen der `RATE` wirken leicht träge (2,5 ms aufwärts, 35 ms abwärts).
 - **Externe Clock:** Mit Kabel an `CLOCK` zieht jeder Kanal eigene, gleichverteilte Zufallswerte, statt das Dreieck abzutasten. Sonst wären beide Kanäle an derselben Clock identisch. Die Trägheit der `RATE` entfällt.
 - **`SHAPE`:** öffnet das Filter exponentiell bis zum Hundertfachen des Takts. Ganz rechts wird der Abtastwert direkt ausgegeben.
@@ -461,4 +476,5 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **Voller Spannungsbereich in der weichen Stellung.** Ohne Ausgleich lag `OUT` meist nur zwischen 2 und 8 V. Als Stage-Adresse für Sofonisba erreichte das die äußeren Stages kaum.
 - **Abtastfenster von 7 ms wie im Original.** In Rack gleicht es nebenbei die Verzögerung aus, mit der ein neuer Wert über ein Kabel ankommt.
 - **`DISTRIBUTION` mit etwas größerem Bereich,** damit die mittige Glocke in der Reglermitte liegt.
+- **Breite der Glocke wählbar.** Die Glocke des Originals war mir zu breit. Standard bleibt das Original, damit bestehende Patches gleich klingen.
 - **LEDs blitzen, statt die Spannung zu zeigen.** Quantized und Stored halten ihren Wert, eine reine Spannungsanzeige leuchtete dauernd.

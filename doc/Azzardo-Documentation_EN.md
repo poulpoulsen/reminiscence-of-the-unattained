@@ -1,6 +1,6 @@
 # Azzardo – Random Voltages
 
-Module in the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-25
+Module in the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-27
 
 > **Note:** Azzardo is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their owners. It is based on the schematics of an analogue random voltage module from the mid-1970s (referred to below as the "reference documentation" or "original").
 >
@@ -182,6 +182,20 @@ A pulse at `PULSE` generates a new random value, for `EVEN` and `BELL` at the sa
 | 100 % | 7.6 V | 5.1 and 9.6 V |
 
 The knob has most effect between 25 and 75 %. The voltage at `CV` is scaled by `ATT` and added; 12 V correspond to the full knob travel.
+
+**Width of the bell:** By default the bell is as wide as in the original. In the middle position the values spread over almost the whole range, only slightly narrower than at `EVEN`. For a more pronounced cluster, choose 75 % or 50 % under *BELL width* in the [context menu](#az-menu) ([[#11. Context menu|Obsidian]]). The centre of the bell stays in the middle, and `DISTRIBUTION` keeps its full travel. 80 % of the values then lie between:
+
+| `DISTRIBUTION` | Original | 75 % | 50 % |
+|---|---|---|---|
+| 0 % | 0.3 and 4.9 V | 0.2 and 3.8 V | 0.2 and 3.0 V |
+| 25 % | 0.3 and 5.0 V | 0.2 and 3.9 V | 0.2 and 3.2 V |
+| 50 % | 1.6 and 8.2 V | 2.6 and 7.2 V | 3.4 and 6.5 V |
+| 75 % | 4.8 and 9.6 V | 5.9 and 9.7 V | 6.7 and 9.7 V |
+| 100 % | 5.1 and 9.6 V | 6.2 and 9.7 V | 7.0 and 9.7 V |
+
+At 75 % and 50 %, rare outliers are also drawn gently towards the middle. In the middle position all values therefore stay between 0.8 and 9.2 V (75 %) or 2.2 and 7.8 V (50 %).
+
+The change takes effect immediately, even without a new pulse.
 
 ### What does BELL show when DISTRIBUTION moves without a pulse?
 
@@ -380,6 +394,7 @@ A mono cable acts on all channels. If a polyphonic cable carries fewer channels 
 
 | Entry | Options | Default |
 |---|---|---|
+| **BELL width** | Original / 75% / 50% | Original |
 | **Sample & hold window** | 7 ms / 0.1 ms | 7 ms |
 | **Channels quantized** | Auto / 1–16 | Auto |
 | **Channels stored** | Auto / 1–16 | Auto |
@@ -395,7 +410,7 @@ The settings are saved with the patch.
 ## 12. Technical details
 
 - **Randomness from shift registers:** Like the original, Quantized and Stored use shift registers with feedback (17 and 15 bits). The sequence repeats after 131,071 and 32,767 pulses; at one pulse per second that is a good 36 and 9 hours. Because bits reappear in other positions a few pulses later, successive values are slightly related. That is part of the character.
-- **`BELL`:** weighted sum of all 15 register stages, kept in range by folding as in the original: values beyond the limit are folded back, not cut off.
+- **`BELL`:** weighted sum of all 15 register stages, kept in range by folding as in the original: values beyond the limit are folded back, not cut off. *BELL width* compresses the sum around its mean before folding and gently limits large deviations.
 - **Fluctuating:** Both channels sample the same noisy triangle oscillation, each with its own clock. A second-order lowpass follows whose cutoff moves with the clock; the ratios come from datasheet values of the original's optocouplers. Changes of `RATE` respond with a slight lag (2.5 ms upwards, 35 ms downwards).
 - **External clock:** With a cable in `CLOCK` each channel draws its own evenly distributed random values instead of sampling the triangle. Otherwise both channels would be identical on the same clock. The lag of `RATE` does not apply.
 - **`SHAPE`:** opens the filter exponentially up to one hundred times the clock. Fully right, the sampled value is output directly.
@@ -461,4 +476,5 @@ The settings are saved with the patch.
 - **Full voltage range in the smooth position.** Without compensation `OUT` mostly stayed between 2 and 8 V. As a stage address for Sofonisba it hardly reached the outer stages.
 - **Sampling window of 7 ms as in the original.** In Rack it also makes up for the delay with which a new value arrives over a cable.
 - **`DISTRIBUTION` with a slightly larger range,** so that the centred bell sits in the middle of the knob.
+- **Selectable width of the bell.** The bell of the original was too wide for me. The original remains the default so that existing patches sound the same.
 - **LEDs flash instead of showing the voltage.** Quantized and Stored hold their value, so a plain voltage display was lit all the time.
