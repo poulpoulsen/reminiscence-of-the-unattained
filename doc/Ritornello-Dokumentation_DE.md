@@ -1,6 +1,6 @@
 # Ritornello – Dokumentation
 
-*Stand: 2026-11-09 · Loop-Expander für Sofonisba und Lucia · 12 HP · Plugin „reminiscence of the unattained“*
+*Stand: 2026-12-27 · Loop-Expander für Sofonisba und Lucia · 12 HP · Plugin „reminiscence of the unattained“*
 
 > **Hinweis:** Das Plugin ist ein eigenständiges Werk, stark inspiriert von der wunderbaren Buchla-Welt der Module. Es steht in keiner Verbindung zu Buchla, Tiptop Audio oder einem anderen Hersteller. Alle Marken gehören ihren jeweiligen Inhabern. Die Umsetzung ist eigenständig; Quelle der Idee ist eine öffentlich zugängliche Referenzdokumentation.
 
@@ -61,7 +61,7 @@ Poly-Gate-Eingang, Kanal 1–16 = Stage 1–16. Ein High (ab 2 V) markiert die e
 Poly-Gate-Eingang, Kanal 1–16 = Stage 1–16. Ein High (ab 2 V) markiert die letzte Stage einer Schleife.
 
 **LOOP COUNT**<br>
-Poly-CV-Eingang, Kanal 1–16 = Stage 1–16, wirksam am Kanal der End-Stage. 1 V pro Wiederholung, 0 V = endlos.
+Poly-CV-Eingang, Kanal 1–16 = Stage 1–16, wirksam am Kanal der End-Stage, per Kontextmenü wahlweise am Kanal der Begin-Stage, siehe [Abschnitt 5](#ritornello-zaehler) ([[#5. Der Zähler|Obsidian]]). 1 V pro Wiederholung, 0 V = endlos.
 
 <a id="ritornello-schleifen"></a>
 
@@ -92,7 +92,7 @@ Jedes End schließt das zuletzt geöffnete, noch offene Begin. Daraus folgt:
 
 ## 5. Der Zähler
 
-Der Zähler liegt an der **End-Stage** der Schleife: Der Count-Wert am Kanal der End-Stage gilt für die Schleife, die dort endet.
+Der Zähler liegt an der **End-Stage** der Schleife: Der Count-Wert am Kanal der End-Stage gilt für die Schleife, die dort endet. Das ist die Voreinstellung; im Kontextmenü lässt sich der Count stattdessen an die Begin-Stage legen (siehe unten).
 
 **Spannung = Wiederholungen**<br>
 1 V entspricht einer Wiederholung. Eine Wiederholung bedeutet einen zusätzlichen Durchlauf.
@@ -111,13 +111,24 @@ Faustregel: Durchläufe = floor(V) + 1, Wiederholungen = floor(V). Eine Schleife
 Ist LOOP COUNT nicht gepatcht oder trägt das Kabel diesen Kanal nicht, ist die Schleife endlos. Begin und End allein ergeben also eine Endlosschleife.
 
 **Mono-Kabel**<br>
-Ein Mono-Kabel an LOOP COUNT wirkt nur auf Stage 1. Für mehrere Schleifen brauchst du ein Poly-Kabel mit mindestens so vielen Kanälen, wie die letzte End-Stage hoch liegt.
+In der Voreinstellung wirkt ein Mono-Kabel an LOOP COUNT nur auf Stage 1. Für mehrere Schleifen brauchst du ein Poly-Kabel mit mindestens so vielen Kanälen, wie die letzte End-Stage hoch liegt.
 
 **Lesezeitpunkt**<br>
 Gezählte Schleifen lesen den Wert, wenn der Zähler geladen wird. Eine Änderung während des Laufs wirkt erst beim nächsten Laden. **Endlose Schleifen lesen den Wert laufend nach.** Wird nachträglich ein Wert ab 1 V angelegt, gilt er sofort, und der gerade laufende Durchlauf zählt als erster. So kannst du eine endlose Schleife im Live-Betrieb in eine gezählte verwandeln.
 
 **End-Stage verschoben**<br>
-Verschiebst du ein End auf eine andere Stage, muss der Count-Wert mitwandern. Sonst liegt am neuen End-Kanal 0 V, und die Schleife läuft endlos.
+Verschiebst du ein End auf eine andere Stage, muss der Count-Wert mitwandern. Sonst liegt am neuen End-Kanal 0 V, und die Schleife läuft endlos. Auch der laufende Zähler beginnt dabei neu. Mit dem Count an der Begin-Stage entfällt beides.
+
+**Count an der Begin-Stage**<br>
+Rechtsklick auf das Modul, **Count channel → Begin stage**. Die Einstellung wird im Patch gespeichert; alte Patches bleiben auf „End stage“. Sie ist für den Live-Betrieb gedacht: Du verschiebst nur noch das End, der Count bleibt dran.
+
+- **Kanal:** Der Count-Wert am Kanal der Begin-Stage gilt für die Schleife, die dort beginnt. Beispiel: Begin auf Stage 5, Count am Kanal 5. Das End darf auf 8, 12 oder 6 liegen, gelesen wird immer Kanal 5.
+- **Mono-Kabel:** Ein Mono-Kabel an LOOP COUNT gilt für alle Schleifen, egal auf welcher Stage sie beginnen. Für eine einzelne Schleife genügt damit ein Regler.
+- **Mehrere Schleifen:** Eine neue Schleife hat ihr eigenes Begin und damit ihren eigenen Kanal. Die Counts der anderen verändern sich nicht.
+- **Restzähler läuft weiter:** Verschiebst du das End während des Laufs, bleibt die Zahl der verbleibenden Durchläufe stehen, nur die Länge der Schleife ändert sich. Das gilt auch, wenn beim Umstecken kurz kein End anliegt.
+- **End vor die laufende Stage geschoben:** Die Sektion liegt dann außerhalb der Schleife und läuft linear weiter, ohne EXIT und DONE. Schiebst du das End noch während derselben Stage zurück, läuft der Zähler weiter; mit der nächsten Stage verfällt er.
+- **Begin verschoben:** Der Count-Wert muss mitwandern (bei Mono-Kabel nicht), und der Zähler lädt neu.
+- **End an einem anderen Begin oder End vorbeigeschoben:** Die Klammerung ordnet Begin und End neu zu. Jeder Count bleibt dabei bei seinem Begin.
 
 <a id="ritornello-beispiel"></a>
 
@@ -190,7 +201,7 @@ Mute unterdrückt nur die Pulse P1/P2/APOUT der Stage. Schleifen, EXIT und DONE 
 Ihre Vorrangregeln bleiben unverändert. Eine Schleife springt, wenn die End-Stage verlassen wird, egal ob durch Zeitablauf oder durch einen Advance-Trigger.
 
 **Reverse**<br>
-Begin und End tauschen die Rollen. Verlassen wird die Begin-Stage, der Sprung geht zur End-Stage, der Zähler bleibt der der End-Stage. Das Verhalten ist im Rack bestätigt und bleibt so.
+Begin und End tauschen die Rollen. Verlassen wird die Begin-Stage, der Sprung geht zur End-Stage, der Zähler bleibt der der End-Stage. Liegt der Count an der Begin-Stage, gilt auch im Reverse der Kanal der mit Begin markierten Stage. Das Verhalten ist im Rack bestätigt und bleibt so.
 
 **Pendulum**<br>
 Schleifen sind bei Pendulum inaktiv. REST liefert 0 V, die Anzeige „–“.
@@ -206,7 +217,7 @@ Begin, End und Count liegen nur an den Kabeln an. Sie werden weder in den Preset
 ## 9. Stolperfallen
 
 **Schleife läuft endlos**<br>
-Die häufigste Ursache: Count nicht gepatcht, ein Mono-Kabel an LOOP COUNT (wirkt nur auf Stage 1), Count am falschen Kanal (er gehört an die **End**-Stage) oder weniger als 1 V am Kanal. Siehe [Abschnitt 5](#ritornello-zaehler) ([[#5. Der Zähler|Obsidian]]).
+Die häufigste Ursache: Count nicht gepatcht, ein Mono-Kabel an LOOP COUNT (wirkt in der Voreinstellung nur auf Stage 1), Count am falschen Kanal (er gehört an die **End**-Stage, bei „Count channel → Begin stage“ an die **Begin**-Stage) oder weniger als 1 V am Kanal. Siehe [Abschnitt 5](#ritornello-zaehler) ([[#5. Der Zähler|Obsidian]]).
 
 **Es springt gar nichts**<br>
 Begin und End müssen beide gepatcht sein. Eine fehlende Buchse lässt den Ablauf linear.
@@ -263,6 +274,7 @@ Entscheidungen von mir, in der Reihenfolge der Umsetzung:
 13. **Kettensuche** (bis zu drei Expander je Seite): Amilcare, Bianca und Ritornello arbeiten gleichzeitig an einer Sofonisba. Im Rack geprüft, ohne Fehler.
 14. **Zweistellige Anzeige „10“** (bei 9 V und mehr): passt auf das Display, im Rack geprüft.
 15. **Ausgang DONE „Gesamtschleife fertig“**: feuert nur beim regulären Austritt aus der äußersten Schleife, Endlosschleifen bleiben still, 1-ms-Trigger wie EXIT, unabhängig von MOD_MUTE, zwei neue Buchsen (A/B) in einer eigenen Reihe unter EXIT (Raster 44/56/68 mm; neben EXIT ist bei 12 HP kein Platz). Neue Ausgänge hinten an die Enum angehängt, damit bestehende Patches nicht verrutschen.
+16. **Count wahlweise an der Begin-Stage** (2026-12-27, Kontextmenü, Voreinstellung End-Stage): Beim Verschieben des End soll der Count live mitgehen, eine Count-Änderung aber das End nicht bewegen. Verworfen: Kanal nach Reihenfolge der Schleifen, weil die Counts tauschen, sobald eine Schleife dazukommt oder sich zwei Ends kreuzen – das könnte Kompositionen durcheinanderbringen. Der Restzähler läuft beim Verschieben weiter.
 
 **Offen**
 - Ob die Zähler-Konfiguration später zusätzlich per Regler im Expander möglich sein soll.

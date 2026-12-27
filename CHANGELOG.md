@@ -2,6 +2,14 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
+## Unreleased
+
+### Added
+- Ritornello: context menu "Count channel". With "Begin stage", the Count
+  belongs to the stage where the loop begins, so the End can be moved live
+  without moving the Count. The remaining passes carry on, and a mono cable
+  applies to all loops. The default is "End stage", as before.
+
 ## 2.5.0 - 2026-12
 
 ### Added
