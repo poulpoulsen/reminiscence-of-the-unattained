@@ -2270,7 +2270,7 @@ struct Marf248 : Module, Marf248Host {
 		// endlos, 2..10), die Umrechnung geschieht hier. Nur Kanaele bis
 		// getChannels() werden gelesen (getPolyVoltage() wuerde ein Mono-Kabel
 		// auf alle 16 Stages kopieren). Gemeinsam fuer Section A und B.
-		// Count an Begin-Stage (Kontextmenue von Ritornello, countAtBegin): der
+		// Count an Begin-Stage (Voreinstellung von Ritornello, countAtBegin): der
 		// Count-Kanal gehoert zur Begin- statt zur End-Stage (Auswertung in
 		// Afg::loopCountIndex()), und ein Mono-Kabel an COUNT gilt fuer alle
 		// Schleifen.

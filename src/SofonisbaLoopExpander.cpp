@@ -142,12 +142,12 @@ struct Marf248LoopExpanderWidget : ModuleWidget {
 			return;
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createSubmenuItem("Count channel", m->countAtBegin ? "Begin stage" : "End stage", [m](Menu* sub) {
-			sub->addChild(createCheckMenuItem("End stage", "",
-				[m]() { return !m->countAtBegin; },
-				[m]() { m->countAtBegin = false; }));
 			sub->addChild(createCheckMenuItem("Begin stage (End can move freely, mono = all loops)", "",
 				[m]() { return m->countAtBegin; },
 				[m]() { m->countAtBegin = true; }));
+			sub->addChild(createCheckMenuItem("End stage", "",
+				[m]() { return !m->countAtBegin; },
+				[m]() { m->countAtBegin = false; }));
 		}));
 	}
 };

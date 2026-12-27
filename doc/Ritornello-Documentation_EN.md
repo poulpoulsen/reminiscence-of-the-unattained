@@ -61,7 +61,7 @@ Poly gate input, channel 1–16 = stage 1–16. A high (from 2 V) marks the firs
 Poly gate input, channel 1–16 = stage 1–16. A high (from 2 V) marks the last stage of a loop.
 
 **LOOP COUNT**<br>
-Poly CV input, channel 1–16 = stage 1–16, effective on the channel of the End stage or, if selected in the context menu, of the Begin stage, see [Section 5](#ritornello-counter) ([[#5. The Counter|Obsidian]]). 1 V per repetition, 0 V = endless.
+Poly CV input, channel 1–16 = stage 1–16, effective on the channel of the Begin stage or, if selected in the context menu, of the End stage, see [Section 5](#ritornello-counter) ([[#5. The Counter|Obsidian]]). 1 V per repetition, 0 V = endless.
 
 <a id="ritornello-loops"></a>
 
@@ -92,12 +92,12 @@ Each End closes the most recently opened Begin that is still open. It follows th
 
 ## 5. The Counter
 
-The counter sits on the loop's **End stage**: the Count value on the End stage's channel applies to the loop that ends there. This is the default; the context menu can place the Count on the Begin stage instead (see below).
+The Count sits on the loop's **Begin stage**: the value on the Begin stage's channel applies to the loop that begins there. This is the default; the context menu can place the Count on the End stage instead (see below).
 
 **Voltage = repetitions**<br>
 1 V corresponds to one repetition. One repetition means one additional pass.
 
-| Voltage on the End stage's channel | Repetitions | Passes |
+| Voltage on the Begin stage's channel | Repetitions | Passes |
 |---|---|---|
 | below 1 V (also negative, not patched) | – | endless |
 | 1 V to below 2 V | 1 | 2 |
@@ -111,30 +111,32 @@ Rule of thumb: passes = floor(V) + 1, repetitions = floor(V). A loop with exactl
 If LOOP COUNT is not patched or the cable does not carry this channel, the loop is endless. Begin and End alone therefore yield an endless loop.
 
 **Mono cable**<br>
-By default, a mono cable on LOOP COUNT only affects stage 1. For several loops you need a poly cable with at least as many channels as the last End stage is high.
+A mono cable on LOOP COUNT applies to all loops, no matter which stage they begin on. A single knob is therefore enough for a single loop. If several loops need their own values, use a poly cable with at least as many channels as the last Begin stage is high.
 
 **Read time**<br>
 Counted loops read the value when the counter is loaded. A change during playback only takes effect on the next load. **Endless loops keep re-reading the value.** If a value of 1 V or more is applied later, it takes effect immediately, and the pass currently running counts as the first. This lets you turn an endless loop into a counted one during live play.
 
-**End stage moved**<br>
-If you move an End to another stage, the Count value has to move with it. Otherwise the new End channel carries 0 V, and the loop runs endlessly. The running counter also starts over. With the Count on the Begin stage, neither happens.
+**Moving the End**<br>
+The Count stays with the loop when you move the End. Changing the Count does not move the End. That is one setting less during live play. Example: Begin on stage 5, Count on channel 5. The End may be on 8, 12, or 6; channel 5 is always the one that is read.
 
-**Count on the Begin stage**<br>
-Right-click the module, **Count channel → Begin stage**. The setting is saved with the patch; old patches stay on "End stage". It is meant for live play: you only move the End, and the Count stays with the loop.
-
-- **Channel:** The Count value on the Begin stage's channel applies to the loop that begins there. Example: Begin on stage 5, Count on channel 5. The End may be on 8, 12, or 6; channel 5 is always the one that is read.
-- **Mono cable:** A mono cable on LOOP COUNT applies to all loops, no matter which stage they begin on. A single knob is therefore enough for a single loop.
-- **Several loops:** A new loop has its own Begin and therefore its own channel. The Counts of the others do not change.
 - **The remaining count carries on:** If you move the End during playback, the number of remaining passes stays as it is; only the length of the loop changes. This also holds if there is briefly no End while you switch over.
 - **End moved to before the current stage:** The section is then outside the loop and continues linearly, without EXIT or DONE. If you move the End back during the same stage, the counter carries on; with the next stage it expires.
-- **Begin moved:** The Count value has to move with it (not with a mono cable), and the counter reloads.
 - **End moved past another Begin or End:** Bracketing pairs Begin and End anew. Each Count stays with its Begin.
+
+**Moving the Begin**<br>
+Here the Count value has to move with it (not with a mono cable), and the counter reloads.
+
+**Further loops**<br>
+A new loop has its own Begin and therefore its own channel. The Counts of the others do not change.
+
+**Count on the End stage**<br>
+Right-click the module, **Count channel → End stage**: the Count value then applies on the End stage's channel, and a mono cable only affects stage 1. If you move the End, the Count value has to move with it, otherwise the loop runs endlessly; the running counter starts over. The setting is saved with the patch. Patches from versions without this option load with "End stage" and play as before.
 
 <a id="ritornello-example"></a>
 
 ## 6. A Continuous Example
 
-Setup: **Begin** on stages 2 and 3, **End** on stages 4 and 5. Count on channel 4 = **1.5 V** (inner loop, 2 passes) and on channel 5 = **3.5 V** (outer loop, 4 passes). The inner loop spans stages 3–4, the outer one stages 2–5.
+Setup: **Begin** on stages 2 and 3, **End** on stages 4 and 5. Count on channel 3 = **1.5 V** (inner loop, 2 passes) and on channel 2 = **3.5 V** (outer loop, 4 passes). The inner loop spans stages 3–4, the outer one stages 2–5.
 
 **Stage sequence**<br>
 1, then four times the sequence 2 3 4 3 4 5, then 6.
@@ -201,7 +203,7 @@ Mute only suppresses the stage's P1/P2/APOUT pulses. Loops, EXIT, and DONE remai
 Their precedence rules remain unchanged. A loop jumps when the End stage is left, whether by elapsed time or by an Advance trigger.
 
 **Reverse**<br>
-Begin and End swap roles. The Begin stage is what gets left, the jump goes to the End stage, and the counter remains that of the End stage. If the Count is on the Begin stage, the channel of the stage marked Begin applies in Reverse too. This behavior is confirmed in Rack and stays as is.
+Begin and End swap roles. The Begin stage is what gets left, the jump goes to the End stage, and the counter remains the same. In Reverse too, the Count is read on the channel of the stage marked Begin (with "Count channel → End stage", of the one marked End). This behavior is confirmed in Rack and stays as is.
 
 **Pendulum**<br>
 Loops are inactive in Pendulum. REST delivers 0 V, the display "–".
@@ -217,7 +219,7 @@ Begin, End, and Count are present only at the cables. They are stored neither in
 ## 9. Pitfalls
 
 **Loop runs endlessly**<br>
-The most common cause: Count not patched, a mono cable on LOOP COUNT (by default only affects stage 1), Count on the wrong channel (it belongs on the **End** stage, or on the **Begin** stage with "Count channel → Begin stage"), or less than 1 V on the channel. See [Section 5](#ritornello-counter) ([[#5. The Counter|Obsidian]]).
+The most common cause: Count not patched, Count on the wrong channel (it belongs on the **Begin** stage, or on the **End** stage with "Count channel → End stage"), a mono cable with "Count channel → End stage" (then only affects stage 1), or less than 1 V on the channel. See [Section 5](#ritornello-counter) ([[#5. The Counter|Obsidian]]).
 
 **Nothing jumps at all**<br>
 Begin and End must both be patched. A missing jack leaves the sequence linear.
@@ -263,7 +265,7 @@ Decisions by me, in the order of implementation:
 2. **Begin and End are markers of their own**, independent of First and Last.
 3. **Nesting** is part of version 1. Each End stage has its own counter.
 4. **Value range** (changed 2026-11-02): 1 V per repetition instead of 1 V per pass. 0 V = endless.
-5. **Configuration on the End stage**, poly channel = stage number, shared by A and B.
+5. **Configuration on the End stage** (default changed later, see 16), poly channel = stage number, shared by A and B.
 6. **Reverse:** Begin and End swap roles. Confirmed in Rack and left as is.
 7. **Strobe in, Recall out** (as understood): the state rule follows from this.
 8. **Remainder and display show the innermost loop.**
@@ -274,7 +276,7 @@ Decisions by me, in the order of implementation:
 13. **Chain search** (up to three expanders per side): Amilcare, Bianca, and Ritornello work simultaneously on one Sofonisba. Checked in Rack, without errors.
 14. **Two-digit display "10"** (at 9 V and above): fits on the display, checked in Rack.
 15. **DONE output "overall loop done"**: fires only on a regular exit from the outermost loop, endless loops stay silent, 1 ms trigger like EXIT, independent of MOD_MUTE, two new jacks (A/B) in their own row below EXIT (grid 44/56/68 mm; there is no room next to EXIT at 12 HP). New outputs appended at the end of the enum so existing patches do not shift.
-16. **Count optionally on the Begin stage** (2026-12-27, context menu, default End stage): when the End is moved live, the Count should go along, but changing the Count should not move the End. Rejected: channel by order of the loops, because the Counts swap as soon as a loop is added or two Ends cross, which could upset compositions. The remaining count carries on when the End is moved.
+16. **Count on the Begin stage** (2026-12-27, default; End stage via the context menu, older patches keep it): when the End is moved live, the Count should go along, but changing the Count should not move the End. Rejected: channel by order of the loops, because the Counts swap as soon as a loop is added or two Ends cross, which could upset compositions. The remaining count carries on when the End is moved.
 
 **Open**
 - Whether the counter configuration should later also be possible via a knob on the expander.

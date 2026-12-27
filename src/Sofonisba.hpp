@@ -1063,9 +1063,9 @@ struct Afg {
 	dsp::PulseGenerator loopDoneGen;
 	bool loopDonePending = false;  // in loopCountPass gesetzt, in advanceStage ausgewertet
 
-	// "Count an Begin-Stage" (Ritornello-Kontextmenue, von Marf248::process()
-	// vor jedem Aufruf gesetzt). false = Count am Kanal der End-Stage (bisheriges
-	// Verhalten). true = der Count gehoert zur Begin-Stage:
+	// "Count an Begin-Stage" (Ritornello-Kontextmenue, dort Voreinstellung; von
+	// Marf248::process() vor jedem Aufruf gesetzt). false = Count am Kanal der
+	// End-Stage. true = der Count gehoert zur Begin-Stage:
 	//   - gelesen wird loopCfg[Begin] statt loopCfg[End], das End laesst sich
 	//     also verschieben, ohne dass der Count mitwandern muss;
 	//   - auch der laufende Restzaehler haengt am Begin und ueberlebt eine
