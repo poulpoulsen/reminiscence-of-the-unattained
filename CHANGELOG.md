@@ -14,9 +14,9 @@ All notable changes to the plugin "reminiscence of the unattained".
 
 ### Changed
 - Azzardo is now 24 HP wide (previously 20 HP) to make room for STEP. Cables
-  and settings in existing patches are kept, but the module needs 4 HP more
-  space to its right.
-
+  and settings in existing patches are kept; if space is tight, Rack moves
+  the neighbouring modules aside when loading.
+  
 ## 2.5.1 - 2026-12
 
 ### Changed
