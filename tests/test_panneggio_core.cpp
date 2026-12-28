@@ -351,6 +351,26 @@ static void testLevels() {
 	assert(maxAll > 4.5 && maxAll < 6.5);
 }
 
+// --- Test 10: Hochpass am Ausgang abschaltbar --------------------------------
+static void testCouplingSwitch() {
+	// Konstante Spannung: mit Hochpass klingt sie ab, ohne bleibt sie stehen
+	Input in;
+	in.sig = 2.f;
+	double level[2];
+	for (int on = 0; on < 2; on++) {
+		Voice v;
+		v.configure(48000.f, OS_AUTO);
+		v.couplingOn = (on == 1);
+		float y = 0.f;
+		for (int i = 0; i < 5 * 48000; i++) y = v.process(in);
+		level[on] = y;
+	}
+	double expected = Const::OUT_GAIN * foldStatic(2.f * Const::DRIVE_MIN / Const::IN_REF);
+	assert(std::fabs(level[0] - expected) < 1e-3);
+	assert(std::fabs(level[1]) < 1e-3);
+	std::printf("Test 10: 2 V Gleichspannung am Eingang: ohne Hochpass %.3f V, mit Hochpass %.3f V\n", level[0], level[1]);
+}
+
 int main() {
 	setvbuf(stdout, NULL, _IONBF, 0);   // Ausgabe sofort, auch wenn ein assert abbricht
 	testCurve();
@@ -362,6 +382,7 @@ int main() {
 	testAliasing();
 	testOversampling();
 	testLevels();
+	testCouplingSwitch();
 	std::printf("Alle Tests bestanden.\n");
 	return 0;
 }

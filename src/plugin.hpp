@@ -64,3 +64,6 @@ extern Model* modelScacchi;
 // Hold, Integrator, Noise), eigene Datei src/Azzardo.cpp, Engine in
 // src/AzzardoRandom.hpp, AzzardoHold.hpp und AzzardoFluct.hpp.
 extern Model* modelAzzardo;
+// "Panneggio": polyphoner Wavefolder mit TIMBRE und SYMMETRY (ORDER und TRI
+// folgen), eigene Datei src/Panneggio.cpp, Engine in src/PanneggioCore.hpp.
+extern Model* modelPanneggio;

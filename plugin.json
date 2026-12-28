@@ -98,6 +98,12 @@
       "name": "Azzardo",
       "description": "Random voltage source: stepped random voltages with selectable number of states and distribution, two fluctuating voltages from smooth to stepped with internal or external clock, clock division and multiplication, pulse and gate outputs with probability, alternating sample and hold, integrator and three noise colors, polyphonic",
       "tags": ["Random", "Sample and hold", "Noise", "Slew limiter", "Polyphonic"]
+    },
+    {
+      "slug": "Panneggio",
+      "name": "Panneggio",
+      "description": "Wavefolder with five folding stages, timbre and symmetry with CV, oversampling, polyphonic with individual settings for all 16 channels",
+      "tags": ["Waveshaper", "Distortion", "Polyphonic"]
     }
   ]
 }

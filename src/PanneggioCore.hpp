@@ -211,6 +211,7 @@ struct VoiceT {
 	// Einstellungen des Kontextmenüs, dürfen jederzeit geändert werden
 	bool lowpassOn = true;
 	bool symmetryExtended = false;
+	bool couplingOn = true;      // Hochpass am Ausgang; aus = gleichspannungsgekoppelt
 
 	asdrubale::Upsampler2T<T> up[MAX_STAGES];
 	asdrubale::Decimator2T<T> dn[MAX_STAGES];
@@ -279,7 +280,9 @@ struct VoiceT {
 			int m = 1 << s;
 			for (int i = 0; i < m; i++) buf[i] = dn[s].process(buf[2 * i], buf[2 * i + 1]);
 		}
-		return Const::OUT_GAIN * coupling.process(buf[0]);
+		// Läuft wie der Tiefpass immer mit, damit er beim Einschalten eingeschwungen ist
+		T ac = coupling.process(buf[0]);
+		return Const::OUT_GAIN * (couplingOn ? ac : buf[0]);
 	}
 };
 
