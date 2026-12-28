@@ -110,6 +110,7 @@ static void testAdaa() {
 // --- Test 3: TIMBRE -----------------------------------------------------------
 static void testTimbre() {
 	Voice v;
+	v.outputStage = STAGE_CLEAN;
 	Input in;
 	in.sig = 5.f;
 	in.timbre = 0.f;  assert(std::fabs(v.drive(in) - 0.37f) < 1e-5f);
@@ -132,8 +133,9 @@ static void testTimbre() {
 	double thd[2];
 	for (int k = 0; k < 2; k++) {
 		Voice w;
+		w.outputStage = STAGE_CLEAN;
 		w.lowpassOn = false;
-		w.configure((float) fs, OS_AUTO);
+		w.configure((float) fs, OS_AUTO, STAGE_CLEAN);
 		Input i2;
 		i2.timbre = (float) k;
 		std::vector<float> y = runSine(w, i2, 220, 5.0, fs);
@@ -150,6 +152,7 @@ static void testTimbre() {
 static void testSymmetry() {
 	const int fs = 48000;
 	Voice v;
+	v.outputStage = STAGE_CLEAN;
 	Input in;
 	in.symmetry = 1.f;  assert(std::fabs(v.drive(in) - 0.6f) < 1e-6f);
 	in.symmetry = -1.f; assert(std::fabs(v.drive(in) + 0.6f) < 1e-6f);
@@ -161,7 +164,8 @@ static void testSymmetry() {
 	double even[3], dc[3];
 	for (int k = 0; k < 3; k++) {
 		Voice w;
-		w.configure((float) fs, OS_AUTO);
+		w.outputStage = STAGE_CLEAN;
+		w.configure((float) fs, OS_AUTO, STAGE_CLEAN);
 		Input i2;
 		i2.timbre = 0.5f;
 		i2.symmetry = syms[k];
@@ -191,8 +195,9 @@ static void testFilters() {
 		const double hz[4] = {1326, 13263, 10000, 100};
 		for (int k = 0; k < 4; k++) {
 			Voice v;
+			v.outputStage = STAGE_CLEAN;
 			v.lowpassOn = (k != 2);
-			v.configure(rate, OS_AUTO);
+			v.configure(rate, OS_AUTO, STAGE_CLEAN);
 			lvl[k] = db(toneLevel(runSine(v, Input(), hz[k], 5.0, fs), hz[k], fs), ref);
 		}
 		std::printf("Test 5 (%4.1f kHz): Tiefpass 100 Hz %.2f dB, 1326 Hz %.2f dB, 13,3 kHz %.2f dB;  aus: 10 kHz %.2f dB\n",
@@ -220,9 +225,10 @@ static void testLimiter() {
 
 	// Sehr lauter Eingang (±12 V, TIMBRE offen, Extended): Ausgang bleibt beschränkt
 	Voice v;
+	v.outputStage = STAGE_CLEAN;
 	v.symmetryExtended = true;
 	v.lowpassOn = false;
-	v.configure(48000.f, OS_AUTO);
+	v.configure(48000.f, OS_AUTO, STAGE_CLEAN);
 	Input in;
 	in.timbre = 1.f;
 	in.symmetry = 1.f;
@@ -258,8 +264,9 @@ struct Alias { double low, all; };   // dB gegen das Nutzsignal
 
 static Alias aliasDb(OversamplingMode mode, int hz, int fs, bool lowpassOn) {
 	Voice v;
+	v.outputStage = STAGE_CLEAN;
 	v.lowpassOn = lowpassOn;
-	v.configure((float) fs, mode);
+	v.configure((float) fs, mode, STAGE_CLEAN);
 	Input in;
 	in.timbre = 1.f;
 	std::vector<float> y = runSine(v, in, hz, 5.0, fs);
@@ -313,8 +320,9 @@ static void testOversampling() {
 	const double expect[4] = {0.5, 23.25, 34.625, 40.3125};
 	for (int m = 0; m < 4; m++) {
 		Voice v;
+		v.outputStage = STAGE_CLEAN;
 		v.lowpassOn = false;
-		v.configure(48000.f, (OversamplingMode) (m + 1));
+		v.configure(48000.f, (OversamplingMode) (m + 1), STAGE_CLEAN);
 		v.coupling.r = 1.f;   // Hochpass aus, sonst verschiebt er den Schwerpunkt
 		double sum = 0, mom = 0;
 		for (int i = 0; i < 400; i++) {
@@ -338,8 +346,9 @@ static void testLevels() {
 		std::printf("Test 9: Tiefpass %s, %4d Hz:", lp ? "an " : "aus", hz);
 		for (int t = 0; t <= 4; t++) {
 			Voice v;
+			v.outputStage = STAGE_CLEAN;
 			v.lowpassOn = lp != 0;
-			v.configure((float) fs, OS_AUTO);
+			v.configure((float) fs, OS_AUTO, STAGE_CLEAN);
 			Input in;
 			in.timbre = t * 0.25f;
 			double p = peak(runSine(v, in, hz, 5.0, fs));
@@ -359,7 +368,8 @@ static void testCouplingSwitch() {
 	double level[2];
 	for (int on = 0; on < 2; on++) {
 		Voice v;
-		v.configure(48000.f, OS_AUTO);
+		v.outputStage = STAGE_CLEAN;
+		v.configure(48000.f, OS_AUTO, STAGE_CLEAN);
 		v.couplingOn = (on == 1);
 		float y = 0.f;
 		for (int i = 0; i < 5 * 48000; i++) y = v.process(in);
@@ -369,6 +379,61 @@ static void testCouplingSwitch() {
 	assert(std::fabs(level[0] - expected) < 1e-3);
 	assert(std::fabs(level[1]) < 1e-3);
 	std::printf("Test 10: 2 V Gleichspannung am Eingang: ohne Hochpass %.3f V, mit Hochpass %.3f V\n", level[0], level[1]);
+}
+
+// --- Test 11: Ausgangsstufe nach der Schaltung ---------------------------------
+static void testCircuitStage() {
+	// Gegen die Differentialgleichung, in sehr feinen Schritten gerechnet
+	const double fs = 192000.0, f = 440.0, tau = 1.0 / (2.0 * PI * Const::LOWPASS_HZ);
+	const int sub = 120;
+	CircuitStageT<float> c;
+	c.setRate((float) fs);
+	double v = 0.0, maxDiff = 0.0;
+	for (int i = 0; i < (int) (0.05 * fs); i++) {
+		if (i > 0) for (int k = 0; k < sub; k++) {
+			double w = 2.0 * PI * f, t = (i - 1 + (k + 0.5) / sub) / fs, slope;
+			double g = Bridge::current(std::fabs(v), slope);
+			double u = 3.0 * std::sin(w * t) + tau * 1.25 * w * std::cos(w * t);
+			v += (u - v - (v < 0.0 ? -g : g)) / (tau * fs * sub);
+		}
+		double a = 2.0 * PI * f * i / fs;
+		double y = c.process((float) (3.0 * std::sin(a)), (float) (1.25 * std::sin(a)), true);
+		if (i > fs * 0.01) maxDiff = std::fmax(maxDiff, std::fabs(y - v));
+	}
+	std::printf("Test 11: Schaltungsstufe gegen Feinrechnung: max. %.4f V\n", maxDiff);
+	assert(maxDiff < 0.002);
+
+	// TIMBRE 0: sauberer Sinus; Pegel über Tonhöhe und TIMBRE gleichmäßig um 5 V
+	for (double hz : {55.0, 880.0, 3520.0}) {
+		std::printf("Test 11: %4.0f Hz:", hz);
+		for (float tim : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) {
+			Voice voice;
+			voice.configure(48000.f, OS_AUTO, STAGE_CIRCUIT);
+			Input in;
+			in.timbre = tim;
+			std::vector<float> y = runSine(voice, in, hz, 5.0, 48000);
+			double p = peak(y), h1 = toneLevel(y, hz, 48000), h3 = toneLevel(y, 3.0 * hz, 48000);
+			std::printf("  %3.0f %% %.2f V", 100 * tim, p);
+			assert(p > 3.5 && p < 5.5);
+			if (tim == 0.f) assert(h3 < 0.02 * h1);
+		}
+		std::printf("\n");
+	}
+	// Übersteuert und auf allen Raten: endlich und begrenzt, auch ohne Tiefpass
+	for (float rate : {44100.f, 96000.f, 768000.f}) for (int mode = OS_NONE; mode <= OS_8X; mode++) for (int lp = 0; lp < 2; lp++) {
+		Voice voice;
+		voice.configure(rate, (OversamplingMode) mode, STAGE_CIRCUIT);
+		voice.lowpassOn = (lp == 1);
+		voice.symmetryExtended = true;
+		Input in;
+		in.timbre = 1.f;
+		in.symmetry = 1.f;
+		for (int i = 0; i < 20000; i++) {
+			in.sig = (i / 37) % 2 ? 12.f : -12.f;
+			float y = voice.process(in);
+			assert(std::fabs(y) < 14.f);
+		}
+	}
 }
 
 int main() {
@@ -383,6 +448,7 @@ int main() {
 	testOversampling();
 	testLevels();
 	testCouplingSwitch();
+	testCircuitStage();
 	std::printf("Alle Tests bestanden.\n");
 	return 0;
 }

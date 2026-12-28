@@ -37,11 +37,11 @@ static Input inputAt(int c, long n, float rate) {
 	return in;
 }
 
-static double compare(float rate, OversamplingMode mode, bool lowpass, bool extended) {
+static double compare(float rate, OversamplingMode mode, bool lowpass, bool extended, OutputStage stage) {
 	Voice sca[NCH];
 	VoiceT<float_4> vec[NCH / 4];
-	for (Voice& v : sca) { v.lowpassOn = lowpass; v.symmetryExtended = extended; v.configure(rate, mode); }
-	for (VoiceT<float_4>& v : vec) { v.lowpassOn = lowpass; v.symmetryExtended = extended; v.configure(rate, mode); }
+	for (Voice& v : sca) { v.lowpassOn = lowpass; v.symmetryExtended = extended; v.configure(rate, mode, stage); }
+	for (VoiceT<float_4>& v : vec) { v.lowpassOn = lowpass; v.symmetryExtended = extended; v.configure(rate, mode, stage); }
 	double maxDiff = 0;
 	for (long n = 0; n < (long) rate / 2; n++) {
 		for (int g = 0; g < NCH / 4; g++) {
@@ -67,32 +67,35 @@ static double compare(float rate, OversamplingMode mode, bool lowpass, bool exte
 int main() {
 	int fails = 0;
 	const OversamplingMode modes[4] = {OS_NONE, OS_2X, OS_4X, OS_8X};
-	for (float rate : {44100.f, 96000.f}) for (int m = 0; m < 4; m++) for (int o = 0; o < 4; o++) {
-		double d = compare(rate, modes[m], (o & 1) != 0, (o & 2) != 0);
+	for (OutputStage stage : {STAGE_CIRCUIT, STAGE_CLEAN}) for (float rate : {44100.f, 96000.f}) for (int m = 0; m < 4; m++) for (int o = 0; o < 4; o++) {
+		double d = compare(rate, modes[m], (o & 1) != 0, (o & 2) != 0, stage);
 		if (!(d == 0.0)) {
 			fails++;
-			std::printf("FEHLER: %.0f Hz, %d-fach, Tiefpass %d, Extended %d: Abweichung %.2e V\n", rate, 1 << m, o & 1, o >> 1, d);
+			std::printf("FEHLER: %.0f Hz, %d-fach, Tiefpass %d, Extended %d, Stufe %d: Abweichung %.2e V\n", rate, 1 << m, o & 1, o >> 1, (int) stage, d);
 		}
 	}
-	std::printf("Gleichheit float <-> float_4: %s\n", fails ? "FEHLER" : "32 Faelle bitgleich");
+	std::printf("Gleichheit float <-> float_4: %s\n", fails ? "FEHLER" : "64 Faelle bitgleich");
 
-	std::printf("Rechenzeit 16 Kanaele, 48 kHz (Anteil eines Kerns):");
-	for (int m = 0; m < 4; m++) {
-		VoiceT<float_4> vec[NCH / 4];
-		for (VoiceT<float_4>& v : vec) v.configure(48000.f, modes[m]);
-		InputT<float_4> in;
-		in.timbre = 0.8f;
-		float_4 acc = 0.f;
-		const long N = 48000 * 5;
-		std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
-		for (long i = 0; i < N; i++) {
-			in.sig = (float) ((i % 200) - 100) * 0.05f;
-			for (VoiceT<float_4>& v : vec) acc += v.process(in);
+	for (OutputStage stage : {STAGE_CIRCUIT, STAGE_CLEAN}) {
+		std::printf("Rechenzeit 16 Kanaele, 48 kHz, Stufe %s (Anteil eines Kerns):", stage == STAGE_CIRCUIT ? "Circuit" : "Clean");
+		for (int m = 0; m < 4; m++) {
+			VoiceT<float_4> vec[NCH / 4];
+			for (VoiceT<float_4>& v : vec) v.configure(48000.f, modes[m], stage);
+			InputT<float_4> in;
+			in.timbre = 0.8f;
+			float_4 acc = 0.f;
+			const long N = 48000 * 5;
+			std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+			for (long i = 0; i < N; i++) {
+				in.sig = (float) ((i % 200) - 100) * 0.05f;
+				for (VoiceT<float_4>& v : vec) acc += v.process(in);
+			}
+			std::chrono::duration<double> sec = std::chrono::steady_clock::now() - t0;
+			sink = acc.s[0];
+			std::printf("  %d-fach %.1f %%", 1 << m, 100.0 * sec.count() / 5.0);
 		}
-		std::chrono::duration<double> sec = std::chrono::steady_clock::now() - t0;
-		sink = acc.s[0];
-		std::printf("  %d-fach %.1f %%", 1 << m, 100.0 * sec.count() / 5.0);
+		std::printf("\n");
 	}
-	std::printf("\n%s\n", fails ? "FEHLER" : "Alle Gleichheitstests bestanden.");
+	std::printf("%s\n", fails ? "FEHLER" : "Alle Gleichheitstests bestanden.");
 	return fails ? 1 : 0;
 }

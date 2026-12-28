@@ -8,9 +8,14 @@
 //
 // Signalweg eines Kanals:
 //
-//   IN ─► x TIMBRE ─► + SYMMETRY ─► hoch ─► Falter ─► Tiefpass ─► Begrenzer
-//                                                                   │
-//                       OUT ◄─ x OUT_GAIN ◄─ Hochpass ◄─ herunter ◄─┘
+//   IN ─► x TIMBRE ─► + SYMMETRY ─► hoch ─► Falter ─► Ausgangsstufe
+//                                                          │
+//              OUT ◄─ x Ausgangsfaktor ◄─ Hochpass ◄─ herunter
+//
+// Zwei Ausgangsstufen stehen zur Wahl (Kontextmenü "Output stage"):
+//   STAGE_CIRCUIT  Tiefpass und Begrenzer teilen sich eine Rückkopplung, dazu
+//                  der Höhenausgleich direkt vom Eingang (siehe CircuitStageT)
+//   STAGE_CLEAN    Tiefpass, danach ein Begrenzer, der nur bei Übersteuerung greift
 //
 // Zwischen "hoch" und "herunter" läuft alles in der hohen Rate (1- bis 8-fach).
 // TIMBRE und SYMMETRY wirken davor auf der Basisrate: Sie multiplizieren und
@@ -19,6 +24,7 @@
 
 #pragma once
 #include <cmath>
+#include <cstring>
 #include "FreqShiftCore.hpp"
 
 namespace panneggio {
@@ -53,7 +59,18 @@ struct Const {
 
 	// Fester Faktor am Ausgang, hebt auf etwa ±5 V
 	static constexpr float OUT_GAIN = 1.5f;
+
+	// --- Ausgangsstufe nach der Schaltung (STAGE_CIRCUIT) ---
+	// ±5 V am Eingang entsprechen ±1,25 V in der Schaltung (dort stehen 2,5 V
+	// Spitze-Spitze am Plan). OUT_GAIN_CIRCUIT hebt wieder um denselben Faktor an.
+	static constexpr float CIRCUIT_SCALE = 0.25f;
+	static constexpr float OUT_GAIN_CIRCUIT = 4.f;
+	// TIMBRE zugedreht: 1,25 V * 3,3k / (68k + 3,3k) * (1 + 33k / 15k)
+	static constexpr float DRIVE_MIN_CIRCUIT = 0.185f;
 };
+
+// Ausgangsstufe (Zahlenwerte gehen ins JSON, daher nicht umsortieren)
+enum OutputStage { STAGE_CIRCUIT = 0, STAGE_CLEAN = 1 };
 
 // ---------------------------------------------------------------------------
 // Kennlinie des Falters, aus den Widerstandswerten gerechnet:
@@ -170,6 +187,121 @@ inline T softLimit(T x) {
 }
 
 // ---------------------------------------------------------------------------
+// Ausgangsstufe nach der Schaltung
+//
+// Der Verstärker wandelt den Strom der Faltstufen in eine Spannung. In seiner
+// Rückkopplung liegen parallel: 1,2M, 100p und eine Diodenbrücke mit
+// Zenerdiode. Tiefpass und Begrenzer sind also EIN Bauteil-Netz:
+//
+//   tau * dV/dt = u - V - g(V)         tau = 1,2M * 100p, u = Falterausgang
+//
+// g(V) ist der Brückenstrom mal 1,2M. Greift die Brücke, sinkt der wirksame
+// Widerstand: Die Spitzen werden abgeflacht, und der Tiefpass gibt zugleich
+// mehr Höhen frei. Der Strom läuft durch zwei Dioden und die Zenerdiode:
+//
+//   |V| = VZ + Vd(I) + Vd(I + IBIAS)   Vd(I) = NVT * ln(1 + I / IS)
+//
+// VZ: Zwei Widerstände (je 1M an ±15 V) schicken ständig rund 14 uA durch die
+// Zenerdiode, ein Kondensator hält ihre Spannung fest. So weit unter dem
+// Nennstrom (20 mA) liegt sie nicht bei 2,5 V, sondern deutlich tiefer. Das
+// Datenblatt erlaubt etwa 0,75..1 V, die 2,2 V Spitze-Spitze am Plan sprechen
+// für etwa 0,45 V. 0,65 V ist der Mittelweg (SCHÄTZUNG).
+//
+// Höhenausgleich: 100p führen das Eingangssignal am TIMBRE vorbei in dieselbe
+// Summe, das ergibt u += tau * ds/dt. Bei zugedrehtem TIMBRE hebt das den
+// Tiefpass fast genau auf, hohe Töne bleiben also laut.
+// ---------------------------------------------------------------------------
+struct Bridge {
+	static constexpr double R = 1.2e6;       // Rückkopplung [Ohm]
+	static constexpr double IS = 2.5e-9;     // Kleinsignal-Siliziumdiode
+	static constexpr double NVT = 0.0453;    // V
+	static constexpr double VZ = 0.65;       // V, siehe oben
+	static constexpr double IBIAS = 1.4e-6;  // A, Differenz der beiden 1M-Zweige
+
+	// g(V) = R * I(V) für V >= 0, dazu die Ableitung
+	static double current(double v, double& slope) {
+		const double nvt = NVT, is = IS, b = IBIAS / is;
+		double e = std::exp((v - VZ) / nvt);
+		slope = 0.0;
+		if (e <= 1.0 + b) return 0.0;        // Brücke sperrt
+		double root = std::sqrt(b * b + 4.0 * e);
+		slope = R * is * e / (nvt * root);
+		return R * is * (0.5 * (root - b) - 1.0);
+	}
+};
+
+// Tabelle für die Umkehrung von  (1 + k) * V + k * g(V) = x  bzw.
+// V + g(V) = x. Wird nur bei Wechsel der Abtastrate gerechnet.
+struct BridgeTable {
+	static const int SIZE = 4096;
+	float v[SIZE + 1];
+	float scale = 1.f;
+
+	// Lösung von a * V + k * g(V) = x für x = 0 .. xMax
+	void build(double a, double k, double xMax) {
+		scale = (float) (SIZE / xMax);
+		double y = 0.0;
+		for (int i = 0; i <= SIZE; i++) {
+			double x = xMax * i / SIZE;
+			for (int n = 0; n < 30; n++) {
+				double slope;
+				double g = Bridge::current(y, slope);
+				double step = (x - a * y - k * g) / (a + k * slope);
+				y += step;
+				if (std::fabs(step) < 1e-10) break;
+			}
+			v[i] = (float) y;
+		}
+	}
+
+	float lookup(float x) const {
+		float p = std::fabs(x) * scale;
+		if (!(p < (float) SIZE)) p = (float) SIZE - 0.001f;
+		int i = (int) p;
+		float y = v[i] + (p - (float) i) * (v[i + 1] - v[i]);
+		return x < 0.f ? -y : y;
+	}
+	// Alle Kanäle von T einzeln nachschlagen
+	template <typename T>
+	T lookupAll(const T& x) const {
+		const int n = sizeof(T) / sizeof(float);
+		float a[sizeof(T) / sizeof(float)];
+		std::memcpy(a, &x, sizeof(T));
+		for (int i = 0; i < n; i++) a[i] = lookup(a[i]);
+		T y;
+		std::memcpy(&y, a, sizeof(T));
+		return y;
+	}
+};
+
+template <typename T>
+struct CircuitStageT {
+	BridgeTable dynamicTable, staticTable;
+	float k = 0.f;
+	T v1 = T(0.f), q1 = T(0.f), s1 = T(0.f);
+
+	// k = tan(pi * f / fs) wie in Lowpass1T, damit die Grenzfrequenz stimmt
+	void setRate(float fs) {
+		k = std::tan(PI_F * Const::LOWPASS_HZ / fs);
+		dynamicTable.build(1.0 + k, k, 5.0 + 22.0 * k);
+		staticTable.build(1.0, 1.0, 20.0);
+	}
+	void reset() { v1 = q1 = s1 = T(0.f); }
+
+	// u = Falterausgang, s = Eingangssignal, beides in Volt der Schaltung.
+	// Trapezregel; q = k * (u - V - g(V)) ergibt sich ohne erneutes g(V).
+	T process(T u, T s, bool lowpassOn) {
+		T c0 = v1 + q1 + s - s1;
+		s1 = s;
+		T v = dynamicTable.lookupAll(c0 + k * u);
+		q1 = v - c0;
+		v1 = v;
+		// Ohne Kondensator bleibt nur die Kennlinie der Brücke
+		return lowpassOn ? v : staticTable.lookupAll(u);
+	}
+};
+
+// ---------------------------------------------------------------------------
 // Überabtastung: Auswahl im Kontextmenü (Zahlenwerte gehen ins JSON, daher
 // nicht umsortieren)
 // ---------------------------------------------------------------------------
@@ -220,24 +352,36 @@ struct VoiceT {
 	asdrubale::DcBlock1T<T> coupling;
 	int stages = 0;
 
+	// Nur für STAGE_CIRCUIT: Der Koppelkondensator sitzt dort VOR dem Begrenzer
+	OutputStage outputStage = STAGE_CIRCUIT;
+	asdrubale::Upsampler2T<T> upDirect[MAX_STAGES];
+	asdrubale::DcBlock1T<T> couplingIn;
+	CircuitStageT<T> circuit;
+
 	VoiceT() { configure(44100.f, OS_AUTO); }
 
-	// Bei Wechsel von Abtastrate oder Überabtastung aufrufen (setzt zurück)
-	void configure(float hostRate, OversamplingMode mode) {
+	// Bei Wechsel von Abtastrate, Überabtastung oder Ausgangsstufe aufrufen (setzt zurück)
+	void configure(float hostRate, OversamplingMode mode, OutputStage stage = STAGE_CIRCUIT) {
+		outputStage = stage;
 		stages = oversamplingStages(mode, hostRate);
 		lowpass.setCutoff(Const::LOWPASS_HZ, hostRate * (float) (1 << stages));
 		coupling.setCutoff(Const::COUPLING_HZ, hostRate);
+		couplingIn.setCutoff(Const::COUPLING_HZ, hostRate * (float) (1 << stages));
+		circuit.setRate(hostRate * (float) (1 << stages));
 		reset();
 	}
 
 	void reset() {
 		for (int i = 0; i < MAX_STAGES; i++) {
 			up[i].reset();
+			upDirect[i].reset();
 			dn[i].reset();
 		}
 		folder.reset();
 		lowpass.reset();
 		coupling.reset();
+		couplingIn.reset();
+		circuit.reset();
 	}
 
 	int factor() const { return 1 << stages; }
@@ -249,31 +393,49 @@ struct VoiceT {
 
 	// Spannung am Eingang des Falters
 	T drive(const InputT<T>& in) const {
-		const float dMin = Const::DRIVE_MIN, dMax = Const::DRIVE_MAX, inRef = Const::IN_REF;
+		const float dMin = (outputStage == STAGE_CIRCUIT) ? Const::DRIVE_MIN_CIRCUIT : Const::DRIVE_MIN;
+		const float dMax = Const::DRIVE_MAX, inRef = Const::IN_REF;
 		T tim = clampT(in.timbre + in.timbreCv * in.timbreAtt / Const::TIMBRE_CV_FULL, 0.f, 1.f);
 		T sym = clampT(in.symmetry + in.symmetryCv * in.symmetryAtt / Const::SYM_CV_FULL, -1.f, 1.f);
 		float symVolt = symmetryExtended ? Const::SYM_EXTENDED : Const::SYM_NORMAL;
 		return in.sig * (T(dMin) + tim * (dMax - dMin)) / inRef + sym * symVolt;
 	}
 
-	T process(const InputT<T>& in) {
-		T buf[MAX_FACTOR];
-		buf[0] = drive(in);
-
-		// Hochtasten, je Stufe eine Verdopplung
+	// Hochtasten in buf (buf[0] = Eingangswert), je Stufe eine Verdopplung
+	void upsample(asdrubale::Upsampler2T<T>* filters, T* buf) {
 		for (int s = 0; s < stages; s++) {
 			T tmp[MAX_FACTOR];
 			int n = 1 << s;
-			for (int i = 0; i < n; i++) up[s].process(buf[i], tmp[2 * i], tmp[2 * i + 1]);
+			for (int i = 0; i < n; i++) filters[s].process(buf[i], tmp[2 * i], tmp[2 * i + 1]);
 			for (int i = 0; i < 2 * n; i++) buf[i] = tmp[i];
 		}
+	}
 
-		int n = 1 << stages;
-		for (int i = 0; i < n; i++) {
-			T y = folder.process(buf[i]);
-			// Der Tiefpass läuft immer mit, damit das Umschalten nicht knallt
-			T lp = lowpass.process(y);
-			buf[i] = softLimit<T>(lowpassOn ? lp : y);
+	T process(const InputT<T>& in) {
+		const bool useCircuit = (outputStage == STAGE_CIRCUIT);
+		const int n = 1 << stages;
+		T buf[MAX_FACTOR];
+		buf[0] = drive(in);
+		upsample(up, buf);
+
+		if (useCircuit) {
+			// Das Eingangssignal läuft durch gleiche Filter, damit es zeitgleich ankommt
+			T direct[MAX_FACTOR];
+			direct[0] = in.sig * Const::CIRCUIT_SCALE;
+			upsample(upDirect, direct);
+			for (int i = 0; i < n; i++) {
+				T y = folder.process(buf[i]);
+				T ac = couplingIn.process(y);
+				buf[i] = circuit.process(couplingOn ? ac : y, direct[i], lowpassOn);
+			}
+		}
+		else {
+			for (int i = 0; i < n; i++) {
+				T y = folder.process(buf[i]);
+				// Der Tiefpass läuft immer mit, damit das Umschalten nicht knallt
+				T lp = lowpass.process(y);
+				buf[i] = softLimit<T>(lowpassOn ? lp : y);
+			}
 		}
 
 		for (int s = stages - 1; s >= 0; s--) {
@@ -281,8 +443,9 @@ struct VoiceT {
 			for (int i = 0; i < m; i++) buf[i] = dn[s].process(buf[2 * i], buf[2 * i + 1]);
 		}
 		// Läuft wie der Tiefpass immer mit, damit er beim Einschalten eingeschwungen ist
+		const float gain = useCircuit ? Const::OUT_GAIN_CIRCUIT : Const::OUT_GAIN;
 		T ac = coupling.process(buf[0]);
-		return Const::OUT_GAIN * (couplingOn ? ac : buf[0]);
+		return gain * (couplingOn ? ac : buf[0]);
 	}
 };
 

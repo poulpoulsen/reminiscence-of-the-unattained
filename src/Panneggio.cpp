@@ -83,6 +83,7 @@ struct Panneggio : Module {
 	// diese Werte, process() übernimmt sie im Engine-Thread.
 	int channelsOverride = 0;                    // 0 = Auto, 1..16 = fest
 	int oversampling = panneggio::OS_AUTO;       // panneggio::OversamplingMode
+	int outputStage = panneggio::STAGE_CIRCUIT;  // panneggio::OutputStage
 	bool lowpassOn = true;
 	bool symmetryExtended = false;
 	bool couplingOn = true;
@@ -91,6 +92,7 @@ struct Panneggio : Module {
 	panneggio::VoiceT<float_4> voices[NUM_GROUPS];
 	float curRate = 0.f;                         // 0 = beim nächsten process() neu einrichten
 	int curOversampling = -1;
+	int curStage = -1;
 	int curGroups = 0;
 
 	Panneggio() {
@@ -135,13 +137,15 @@ struct Panneggio : Module {
 	}
 
 	void process(const ProcessArgs& args) override {
-		// Abtastrate oder Überabtastung geändert: Filter neu einrichten
+		// Abtastrate, Überabtastung oder Ausgangsstufe geändert: Filter neu einrichten
 		const int os = oversampling;
-		if (args.sampleRate != curRate || os != curOversampling) {
+		const int stage = outputStage;
+		if (args.sampleRate != curRate || os != curOversampling || stage != curStage) {
 			curRate = args.sampleRate;
 			curOversampling = os;
+			curStage = stage;
 			for (int g = 0; g < NUM_GROUPS; g++)
-				voices[g].configure(curRate, (panneggio::OversamplingMode) os);
+				voices[g].configure(curRate, (panneggio::OversamplingMode) os, (panneggio::OutputStage) stage);
 		}
 
 		int n = channelsOverride;
@@ -183,6 +187,7 @@ struct Panneggio : Module {
 		displayedCh = 0;
 		channelsOverride = 0;
 		oversampling = panneggio::OS_AUTO;
+		outputStage = panneggio::STAGE_CIRCUIT;
 		lowpassOn = true;
 		symmetryExtended = false;
 		couplingOn = true;
@@ -195,6 +200,7 @@ struct Panneggio : Module {
 		json_object_set_new(rootJ, "displayedCh", json_integer(displayedCh));
 		json_object_set_new(rootJ, "channels", json_integer(channelsOverride));
 		json_object_set_new(rootJ, "oversampling", json_integer(oversampling));
+		json_object_set_new(rootJ, "outputStage", json_integer(outputStage));
 		json_object_set_new(rootJ, "lowpassOn", json_boolean(lowpassOn));
 		json_object_set_new(rootJ, "symmetryExtended", json_boolean(symmetryExtended));
 		json_object_set_new(rootJ, "couplingOn", json_boolean(couplingOn));
@@ -214,6 +220,9 @@ struct Panneggio : Module {
 		j = json_object_get(rootJ, "oversampling");
 		if (j)
 			oversampling = rack::clamp((int) json_integer_value(j), (int) panneggio::OS_AUTO, (int) panneggio::OS_8X);
+		j = json_object_get(rootJ, "outputStage");
+		if (j)
+			outputStage = rack::clamp((int) json_integer_value(j), (int) panneggio::STAGE_CIRCUIT, (int) panneggio::STAGE_CLEAN);
 		j = json_object_get(rootJ, "lowpassOn");
 		if (j)
 			lowpassOn = json_is_true(j);
@@ -467,6 +476,14 @@ struct PanneggioWidget : ModuleWidget {
 					[m, i]() { return m->oversampling == i; },
 					[m, i]() { m->oversampling = i; }));
 			}
+		}));
+		menu->addChild(createSubmenuItem("Output stage", m->outputStage == panneggio::STAGE_CLEAN ? "Clean" : "Circuit", [m](Menu* sub) {
+			sub->addChild(createCheckMenuItem("Circuit (limiter always at work, even level)", "",
+				[m]() { return m->outputStage == panneggio::STAGE_CIRCUIT; },
+				[m]() { m->outputStage = panneggio::STAGE_CIRCUIT; }));
+			sub->addChild(createCheckMenuItem("Clean (limits only when overdriven)", "",
+				[m]() { return m->outputStage == panneggio::STAGE_CLEAN; },
+				[m]() { m->outputStage = panneggio::STAGE_CLEAN; }));
 		}));
 		menu->addChild(createSubmenuItem("Symmetry range", m->symmetryExtended ? "Extended" : "Normal", [m](Menu* sub) {
 			sub->addChild(createCheckMenuItem("Normal (+-0.6 V at the folder)", "",
