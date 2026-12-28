@@ -126,6 +126,8 @@ struct Azzardo : Module {
 		F2_SHAPE_PARAM,
 		F1_GATE_PARAM,
 		F2_GATE_PARAM,
+		MIX_PARAM,
+		MIX_ATT_PARAM,
 		NUM_PARAMS
 	};
 	enum InputId {
@@ -141,6 +143,7 @@ struct Azzardo : Module {
 		INT_CV_INPUT,
 		F1_CLOCK_INPUT,
 		F2_CLOCK_INPUT,
+		MIX_CV_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputId {
@@ -165,6 +168,7 @@ struct Azzardo : Module {
 		F2_GATE_OUTPUT,
 		F1_STEP_OUTPUT,
 		F2_STEP_OUTPUT,
+		MIX_OUTPUT,
 		NUM_OUTPUTS
 	};
 	// LEDs, jeweils Kanal 1 (Rack-Test 2026-12-23: reine Spannungsanzeige
@@ -245,6 +249,8 @@ struct Azzardo : Module {
 		configParam<AzQuantity>(INT_TIME_PARAM, 0.f, 10.f, 5.f,
 			"Integrator time for 10 V", " s", base, 0.01f);
 		configParam<AzQuantity>(INT_ATT_PARAM, -1.f, 1.f, 0.f, "Integrator time CV amount", "%", 0.f, 100.f);
+		configParam<AzQuantity>(MIX_PARAM, 0.f, 1.f, 0.5f, "Noise mix (white - pink - dark)", "%", 0.f, 100.f);
+		configParam<AzQuantity>(MIX_ATT_PARAM, -1.f, 1.f, 0.f, "Noise mix CV amount", "%", 0.f, 100.f);
 
 		configInput(Q_PULSE_INPUT, "Quantized pulse");
 		configInput(Q_CV_INPUT, "Quantized N CV");
@@ -258,6 +264,7 @@ struct Azzardo : Module {
 		configInput(INT_CV_INPUT, "Integrator time CV");
 		configInput(F1_CLOCK_INPUT, "Fluctuating 1 clock (RATE then divides or multiplies)");
 		configInput(F2_CLOCK_INPUT, "Fluctuating 2 clock (RATE then divides or multiplies)");
+		configInput(MIX_CV_INPUT, "Noise mix CV");
 
 		configOutput(Q_POW2_OUTPUT, "Quantized 2^N (even distribution)");
 		configOutput(Q_PLUS1_OUTPUT, "Quantized N+1 (bell distribution)");
@@ -280,6 +287,7 @@ struct Azzardo : Module {
 		configOutput(F2_GATE_OUTPUT, "Fluctuating 2 gate");
 		configOutput(F1_STEP_OUTPUT, "Fluctuating 1 steps (independent of SHAPE)");
 		configOutput(F2_STEP_OUTPUT, "Fluctuating 2 steps (independent of SHAPE)");
+		configOutput(MIX_OUTPUT, "Noise mix (equal power)");
 		configBypass(INT_IN_INPUT, INT_OUTPUT);
 
 		lightDivider.setDivision(64);
@@ -392,11 +400,16 @@ struct Azzardo : Module {
 	// Noise und Fluctuating gehoeren zusammen: das dunkle Rauschen eines
 	// Kanals verwackelt das Dreieck, aus dem beide Fluctuating schoepfen.
 	void processNoiseAndFluct(float dt) {
-		const int nNoise = sectionChannels(SEC_NOISE, 1, 1);
+		Input& mixCv = inputs[MIX_CV_INPUT];
+		const int nNoise = sectionChannels(SEC_NOISE, mixCv.getChannels(), 1);
 		const int nFluct = sectionChannels(SEC_FLUCT,
 			std::max(inputs[F1_CV_INPUT].getChannels(), inputs[F2_CV_INPUT].getChannels()),
 			std::max(inputs[F1_CLOCK_INPUT].getChannels(), inputs[F2_CLOCK_INPUT].getChannels()));
 		const int n = std::max(nNoise, nFluct);
+
+		const float mixKnob = params[MIX_PARAM].getValue();
+		const float mixAtt = params[MIX_ATT_PARAM].getValue();
+		const bool mixUsed = outputs[MIX_OUTPUT].isConnected();
 
 		float knob[2], att[2], prob[2], shape[2], gate[2];
 		bool clocked[2];
@@ -415,6 +428,13 @@ struct Azzardo : Module {
 				outputs[WHITE_OUTPUT].setVoltage(azzardo::NoiseChannel::toVolts(noise[c].white), c);
 				outputs[PINK_OUTPUT].setVoltage(azzardo::NoiseChannel::toVolts(noise[c].pink), c);
 				outputs[DARK_OUTPUT].setVoltage(azzardo::NoiseChannel::toVolts(noise[c].dark), c);
+				if (mixUsed) {
+					// 10 V am CV-Eingang = ganzer Weg des Schiebers
+					azzardo::NoiseMix mix;
+					mix.set(noiseCoeffs, mixKnob + mixAtt * mixCv.getPolyVoltage(c) / 10.f);
+					outputs[MIX_OUTPUT].setVoltage(azzardo::NoiseChannel::toVolts(
+						mix.process(noise[c].white, noise[c].pink, noise[c].dark)), c);
+				}
 			}
 			if (c < nFluct) {
 				triangle[c].process(noise[c].dark, dt);
@@ -437,6 +457,7 @@ struct Azzardo : Module {
 		}
 		for (int o = WHITE_OUTPUT; o <= DARK_OUTPUT; o++)
 			outputs[o].setChannels(nNoise);
+		outputs[MIX_OUTPUT].setChannels(nNoise);
 		for (int o = F1_PULSE_OUTPUT; o <= F2_OUTPUT; o++)
 			outputs[o].setChannels(nFluct);
 		for (int f = 0; f < 2; f++) {
@@ -564,6 +585,55 @@ struct Azzardo : Module {
 };
 
 
+// Waagerechter Schieber fuer MIX. Ziehen, Feineinstellung, Mausrad und Undo
+// kommen von Racks SliderKnob, hier nur Groesse und Zeichnung.
+struct MixSlider : SliderKnob {
+	MixSlider() {
+		namespace L = AzzardoLayout;
+		box.size = mm2px(Vec(L::MIX_TRAVEL + L::MIX_HANDLE_W, L::MIX_HANDLE_H));
+		horizontal = true;
+		forceLinear = true;
+		// Bei Racks normaler Regler-Empfindlichkeit (0,001 pro Pixel) folgt der
+		// Griff genau der Maus
+		speed = 1000.f / mm2px(L::MIX_TRAVEL);
+	}
+
+	void draw(const DrawArgs& args) override {
+		float x = 0.5f;   // im Modulbrowser gibt es keinen Parameter
+		ParamQuantity* pq = getParamQuantity();
+		if (pq)
+			x = rack::clamp(pq->getScaledValue(), 0.f, 1.f);
+		const float w = mm2px(AzzardoLayout::MIX_HANDLE_W);
+		const float h = box.size.y;
+		const float cy = 0.5f * h;
+		const float hx = x * (box.size.x - w);
+
+		// Nut
+		const float groove = mm2px(1.4f);
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.5f, cy - 0.5f * groove, box.size.x - 1.f, groove, 0.5f * groove);
+		nvgFillColor(args.vg, nvgRGB(12, 12, 14));
+		nvgFill(args.vg);
+		nvgStrokeColor(args.vg, nvgRGB(119, 119, 127));
+		nvgStrokeWidth(args.vg, 1.f);
+		nvgStroke(args.vg);
+
+		// Griff mit Markierung
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, hx + 0.5f, 0.5f, w - 1.f, h - 1.f, 1.5f);
+		nvgFillColor(args.vg, nvgRGB(228, 228, 224));
+		nvgFill(args.vg);
+		nvgStrokeColor(args.vg, nvgRGB(17, 17, 17));
+		nvgStroke(args.vg);
+		nvgBeginPath(args.vg);
+		nvgRect(args.vg, hx + 0.5f * w - 0.6f, 0.2f * h, 1.2f, 0.6f * h);
+		nvgFillColor(args.vg, nvgRGB(34, 34, 34));
+		nvgFill(args.vg);
+
+		SliderKnob::draw(args);
+	}
+};
+
 struct AzzardoWidget : ModuleWidget {
 	void knob(float x, float y, int id) {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x, y)), module, id));
@@ -643,7 +713,11 @@ struct AzzardoWidget : ModuleWidget {
 
 		// Noise
 		for (int i = 0; i < 3; i++)
-			out(L::NOISE_X, L::NOISE_Y[i], M::WHITE_OUTPUT + i);
+			out(L::NOISE_X[i], L::NOISE_Y, M::WHITE_OUTPUT + i);
+		trim(L::NOISE_ATT_X, L::NOISE_ATT_Y, M::MIX_ATT_PARAM);
+		in(L::NOISE_CV_X, L::NOISE_CV_Y, M::MIX_CV_INPUT);
+		addParam(createParamCentered<MixSlider>(mm2px(Vec(L::MIX_SLIDER_X, L::MIX_SLIDER_Y)), module, M::MIX_PARAM));
+		out(L::MIX_X, L::MIX_Y, M::MIX_OUTPUT);
 	}
 
 	void appendContextMenu(Menu* menu) override {

@@ -32,7 +32,7 @@ Y_PLUGIN = 6.9
 Y_SUBTITLE = 9.3
 
 # Zwei Spalten, drei Reihen. Reihe 1 und 2 gleich hoch, Reihe 3 hoeher
-# (drei Noise-Buchsen untereinander).
+# und dreigeteilt (Sample & Hold, Integrator, Noise).
 COL_X = (3.0, 62.0)        # linke Rahmenkante
 COL_W = 56.9
 ROW_Y = (12.0, 47.4, 82.8)
@@ -88,23 +88,38 @@ FL_PULSE_X = xs(0, PROB_DX) + xs(1, PROB_DX)
 FL_STEP_X = xs(0, STEP_DX) + xs(1, STEP_DX)
 FL_OUT_X = xs(0, SHAPE_DX) + xs(1, SHAPE_DX)
 
+# Reihe 3: Sample & Hold, Integrator, Noise nebeneinander
+R3_GAP = 1.1
+SH_X0, SH_W = COL_X[0], 42.5
+INT_X0, INT_W = SH_X0 + SH_W + R3_GAP, 30.6
+NOISE_X0 = INT_X0 + INT_W + R3_GAP
+NOISE_X1 = COL_X[1] + COL_W
+
 # Sample & Hold: oben Eingaenge und ALL, unten vier Ausgaenge
 SH_Y1 = ROW_Y[2] + 11.8
 SH_Y2 = ROW_Y[2] + 29.8
-SH_IN_X = xs(0, IN1, IN2)
-SH_ALL_X = COL_X[0] + 49.3
-SH_OUT_X = xs(0, IN1, IN2, 36.0, 49.3)   # A, B, PULSE A, PULSE B
+SH_OUT_X = tuple(SH_X0 + d for d in (6.0, 15.4, 25.2, 35.8))   # A, B, PULSE A, PULSE B
+SH_IN_X = SH_OUT_X[:2]
+SH_ALL_X = SH_OUT_X[3]
 
-# Integrator und Noise teilen sich die rechte Spalte
-INT_W = 40.8
-NOISE_X0 = COL_X[1] + INT_W + 0.9
-NOISE_X = 0.5 * (NOISE_X0 + COL_X[1] + COL_W)
 INT_KNOB_Y = ROW_Y[2] + 12.4
 INT_JACK_Y = ROW_Y[2] + 29.8
-INT_IN_X, INT_CV_X, INT_OUT_X = xs(1, 6.8, 19.3, 33.1)
+INT_IN_X, INT_CV_X, INT_OUT_X = (INT_X0 + d for d in (5.8, 15.0, 24.6))
 INT_ATT_X = INT_CV_X
 INT_TIME_X = INT_OUT_X
-NOISE_Y = tuple(ROW_Y[2] + d for d in (9.3, 20.2, 31.1))
+
+# Noise: links ATT und CV fuer MIX, rechts von oben nach unten die drei
+# Einzelausgaenge, der Schieber und MIX. Der Griff steht in den Stellungen
+# links/Mitte/rechts genau unter WHITE/PINK/DARK.
+NOISE_ATT_X = NOISE_CV_X = NOISE_X0 + 5.6
+NOISE_X = tuple(NOISE_X0 + d for d in (16.3, 25.6, 34.9))
+NOISE_Y = ROW_Y[2] + 11.8
+NOISE_ATT_Y = INT_KNOB_Y
+NOISE_CV_Y = INT_JACK_Y
+MIX_SLIDER_X, MIX_SLIDER_Y = NOISE_X[1], ROW_Y[2] + 21.4
+MIX_TRAVEL = NOISE_X[2] - NOISE_X[0]
+MIX_HANDLE_W, MIX_HANDLE_H = 3.2, 5.0
+MIX_X, MIX_Y = NOISE_X[1], INT_JACK_Y
 
 # Werte, die der C++-Code braucht -> src/AzzardoLayout.hpp
 LAYOUT = Layout("src/AzzardoLayout.hpp", "AzzardoLayout",
@@ -112,7 +127,8 @@ LAYOUT = Layout("src/AzzardoLayout.hpp", "AzzardoLayout",
                 "Q_OUT_X S_OUT_X FL_KNOB_Y FL_JACK_Y FL_ATT_X FL_RATE_X FL_GLEN_X FL_PROB_X FL_SHAPE_X "
                 "FL_CV_X FL_CLOCK_X FL_GATE_X FL_PULSE_X FL_STEP_X FL_OUT_X SH_Y1 SH_Y2 SH_IN_X SH_ALL_X SH_OUT_X "
                 "INT_KNOB_Y INT_JACK_Y INT_IN_X INT_CV_X INT_OUT_X INT_ATT_X INT_TIME_X "
-                "NOISE_X NOISE_Y LED_DX LED_DY FL_LED_DX",
+                "NOISE_X NOISE_Y NOISE_ATT_X NOISE_ATT_Y NOISE_CV_X NOISE_CV_Y "
+                "MIX_SLIDER_X MIX_SLIDER_Y MIX_TRAVEL MIX_HANDLE_W MIX_HANDLE_H MIX_X MIX_Y LED_DX LED_DY FL_LED_DX",
                 globals())
 
 
@@ -173,19 +189,19 @@ def build(te):
 
     # --- Sample & Hold
     sc = COL["sec_a"]
-    x0 = COL_X[0]
-    section(x0, x0 + COL_W, 2, "SAMPLE & HOLD", sc)
+    x0 = SH_X0
+    section(x0, x0 + SH_W, 2, "SAMPLE & HOLD", sc)
     lab(SH_IN_X[0], SH_Y1 + JACK_LBL, "IN", sc)
     lab(SH_IN_X[1], SH_Y1 + JACK_LBL, "PULSE", sc)
-    plate(SH_ALL_X - 5.2, SH_ALL_X + 5.2, SH_Y1)
+    plate(SH_ALL_X - 5.3, SH_ALL_X + 5.3, SH_Y1)
     lab(SH_ALL_X, SH_Y1 + JACK_LBL, "ALL", pl)
-    plate(x0 + 1.4, x0 + COL_W - 1.4, SH_Y2)
+    plate(x0 + 1.4, x0 + SH_W - 1.4, SH_Y2)
     for x, s in zip(SH_OUT_X, ("A", "B", "PULSE A", "PULSE B")):
         lab(x, SH_Y2 + JACK_LBL, s, pl)
 
     # --- Integrator
     sc = COL["sec_b"]
-    x0 = COL_X[1]
+    x0 = INT_X0
     section(x0, x0 + INT_W, 2, "INTEGRATOR", sc)
     lab(INT_ATT_X, INT_KNOB_Y + LBL_TRIM, "ATT", sc)
     lab(INT_TIME_X, INT_KNOB_Y + LBL_BIG, "TIME", sc)
@@ -194,14 +210,16 @@ def build(te):
     plate(INT_OUT_X - 4.9, INT_OUT_X + 4.9, INT_JACK_Y)
     lab(INT_OUT_X, INT_JACK_Y + JACK_LBL, "OUT", pl)
 
-    # --- Noise: ganze Spalte ist Ausgang
-    x1 = COL_X[1] + COL_W
+    # --- Noise
+    sc = COL["ink"]
     y = ROW_Y[2]
-    p.frame_box(NOISE_X0, x1, y, y + ROW_H[2], band=COL["ink"])
-    p.text(NOISE_X, y + 3.2, "NOISE", FS_LABEL, COL["ink"])
-    p.plate_box(NOISE_X0 + 0.9, x1 - 0.9, y + 4.7, y + ROW_H[2] - 0.9)
-    for ny, s in zip(NOISE_Y, ("WHITE", "PINK", "DARK")):
-        lab(NOISE_X, ny + JACK_LBL, s, pl)
+    section(NOISE_X0, NOISE_X1, 2, "NOISE", sc)
+    lab(NOISE_ATT_X, NOISE_ATT_Y + LBL_TRIM, "ATT", sc)
+    lab(NOISE_CV_X, NOISE_CV_Y + JACK_LBL, "CV", sc)
+    p.plate_box(NOISE_X[0] - 5.0, NOISE_X1 - 1.4, NOISE_Y - PLATE_UP, MIX_Y + PLATE_DOWN)
+    for nx, s in zip(NOISE_X, ("WHITE", "PINK", "DARK")):
+        lab(nx, NOISE_Y + JACK_LBL, s, pl)
+    lab(MIX_X, MIX_Y + JACK_LBL, "MIX", pl)
     return p
 
 
@@ -236,8 +254,18 @@ def preview_layer():
     v.knob(INT_TIME_X, INT_KNOB_Y, d=10.0)
     for x in (INT_IN_X, INT_CV_X, INT_OUT_X):
         v.jack(x, INT_JACK_Y)
-    for y in NOISE_Y:
-        v.jack(NOISE_X, y)
+    for x in NOISE_X:
+        v.jack(x, NOISE_Y)
+    v.trim(NOISE_ATT_X, NOISE_ATT_Y)
+    v.jack(NOISE_CV_X, NOISE_CV_Y)
+    v.jack(MIX_X, MIX_Y)
+    # Schieber: Nut und Griff (Mittelstellung), Pruefung ueber die ganze Flaeche
+    w = MIX_TRAVEL + MIX_HANDLE_W
+    v.rect(MIX_SLIDER_X - w / 2, MIX_SLIDER_Y - MIX_HANDLE_H / 2, w, MIX_HANDLE_H, "none")
+    v._box(MIX_SLIDER_X - w / 2, MIX_SLIDER_Y - 0.7, w, 1.4, "#0c0c0e", r=0.7, stroke="#77777f")
+    v._box(MIX_SLIDER_X - MIX_HANDLE_W / 2, MIX_SLIDER_Y - MIX_HANDLE_H / 2,
+           MIX_HANDLE_W, MIX_HANDLE_H, "#e4e4e0", r=0.5, stroke="#111111")
+    v._box(MIX_SLIDER_X - 0.2, MIX_SLIDER_Y - 2.0, 0.4, 4.0, "#222222", r=0)
     return v.layer()
 
 

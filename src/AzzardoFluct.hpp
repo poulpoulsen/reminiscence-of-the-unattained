@@ -4,15 +4,17 @@
 //
 // Ohne Rack-Abhaengigkeit, C++11.
 // Tests: tests/test_azzardo_fluct.cpp, tests/test_azzardo_gate.cpp,
-// tests/test_azzardo_shape.cpp, tests/test_azzardo_clock.cpp
+// tests/test_azzardo_shape.cpp, tests/test_azzardo_clock.cpp,
+// tests/test_azzardo_step.cpp, tests/test_azzardo_mix.cpp
 //
 // Ablauf pro Kanal und Sample:
-//   NoiseChannel   -> weiss, rosa, dunkel
+//   NoiseChannel   -> weiss, rosa, dunkel, daraus MIX
 //   NoisyTriangle  <- dunkel (verwackelt die Dreieckschwingung)
 //   Fluctuating 1  <- Dreieck, eigener Takt
 //   Fluctuating 2  <- dasselbe Dreieck, eigener Takt
 
 #include <cmath>
+#include <complex>
 #include <cstdint>
 
 namespace azzardo {
@@ -63,6 +65,8 @@ struct NoiseCoeffs {
 	double pinkGain = 1.0;
 	double db0 = 0, da1 = 0, da2 = 0;  // Bandpass: b1 = 0, b2 = -b0
 	double darkGain = 1.0;
+	// Leistungen und Kovarianzen von weiss, rosa, dunkel (weiss = 1), fuer MIX
+	double pp = 1.0, dd = 1.0, wp = 0.0, wd = 0.0, pd = 0.0;
 
 	NoiseCoeffs() {
 		setSampleRate(48000.0);
@@ -99,6 +103,61 @@ struct NoiseCoeffs {
 		double comp = std::sqrt(fs / 48000.0);
 		pinkGain = 21.6 * comp;
 		darkGain = 49.5 * comp;
+		computePowers(fs);
+	}
+
+	// Alle drei Farben entstehen aus demselben weissen Rauschen und sind darum
+	// verwandt. Mit weissem Rauschen als Partner zaehlt nur der erste Wert der
+	// Impulsantwort, der Rest kommt aus dem Frequenzgang (logarithmisches
+	// Raster von 0,01 Hz bis fs/2, Trapezregel).
+	void computePowers(double fs) {
+		wp = pinkGain;
+		for (int i = 0; i < stages; i++)
+			wp *= pb0[i];
+		wd = darkGain * db0;
+
+		typedef std::complex<double> C;
+		const int N = 800;
+		const double lo = std::log(0.01), step = (std::log(0.5 * fs) - lo) / N;
+		pp = dd = pd = 0.0;
+		for (int i = 0; i <= N; i++) {
+			double f = std::exp(lo + step * i);
+			C z = std::polar(1.0, -2.0 * AZ_PI * f / fs);  // z^-1
+			C p = pinkGain;
+			for (int k = 0; k < stages; k++)
+				p *= (pb0[k] + pb1[k] * z) / (1.0 + pa1[k] * z);
+			C d = darkGain * db0 * (1.0 - z * z) / (1.0 + da1 * z + da2 * z * z);
+			double w = (i == 0 || i == N ? 0.5 : 1.0) * step * f * 2.0 / fs;
+			pp += w * std::norm(p);
+			dd += w * std::norm(d);
+			pd += w * std::real(p * std::conj(d));
+		}
+	}
+};
+
+// MIX: Ueberblendung aller drei Farben, x = 0 weiss, 0,5 Mischung, 1 dunkel.
+// Anteile (1-x)^2, 2x(1-x), x^2, geteilt durch den Effektivwert der Summe:
+// gleiche Leistung in jeder Stellung (Equal Power).
+struct NoiseMix {
+	double w = 1.0, p = 0.0, d = 0.0;
+
+	void set(const NoiseCoeffs& c, double x) {
+		if (!(x > 0.0))  // auch bei NaN
+			x = 0.0;
+		if (x > 1.0)
+			x = 1.0;
+		w = (1.0 - x) * (1.0 - x);
+		p = 2.0 * x * (1.0 - x);
+		d = x * x;
+		double power = w * w + p * p * c.pp + d * d * c.dd
+			+ 2.0 * (w * p * c.wp + w * d * c.wd + p * d * c.pd);
+		double g = 1.0 / std::sqrt(power);
+		w *= g;
+		p *= g;
+		d *= g;
+	}
+	double process(double white, double pink, double dark) const {
+		return w * white + p * pink + d * dark;
 	}
 };
 
