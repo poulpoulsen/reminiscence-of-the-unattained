@@ -5,6 +5,11 @@ All notable changes to the plugin "reminiscence of the unattained".
 ## Unreleased
 
 ### Added
+- **Pieghe** – expander for Panneggio (14 HP): position and amount of each of
+  the five folds, each with attenuverter and CV input up to audio rate.
+  Individual settings for all 16 channels, following the channel selected on
+  Panneggio. At its default settings, and without Pieghe, the sound of
+  Panneggio is unchanged.
 - Azzardo: output MIX in the Noise section. A slider blends from white through
   a mixture of all three colors to dark, with the same power in every position.
   CV input with attenuverter; a polyphonic cable there also sets the number of

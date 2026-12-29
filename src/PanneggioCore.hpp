@@ -23,6 +23,10 @@
 //                  der Höhenausgleich direkt vom Eingang (siehe CircuitStageT)
 //   STAGE_CLEAN    Tiefpass, danach ein Begrenzer, der nur bei Übersteuerung greift
 //
+// Mit dem Expander Pieghe lassen sich Position und Stärke der fünf Faltungen
+// einzeln regeln (siehe foldPoints()). Ohne ihn rechnet der Falter unverändert
+// mit der Originalkurve.
+//
 // Zwischen "hoch" und "herunter" läuft alles in der hohen Rate (1- bis 8-fach).
 // TIMBRE und SYMMETRY wirken davor auf der Basisrate: Sie multiplizieren und
 // addieren nur, neue Frequenzen entstehen dabei höchstens als Summe aus Signal
@@ -137,6 +141,9 @@ inline float foldStatic(float x) {
 //
 // ADAA verzögert um ein halbes Sample der Rate, in der es läuft.
 // ---------------------------------------------------------------------------
+template <typename T> struct FoldPointsT;          // siehe unten
+static const float FOLD_END = 9.5f;               // V, Stützpunkt hinter der letzten Faltung
+
 template <typename T>
 struct FolderT {
 	T x1 = T(0.f);
@@ -172,7 +179,117 @@ struct FolderT {
 		}
 		return y;
 	}
+
+	// Mit verschobenen Umkehrpunkten. Die Punkte dürfen sich von Sample zu
+	// Sample ändern; gemittelt wird über die jeweils aktuelle Kurve.
+	T process(T x, const FoldPointsT<T>& p) {
+		static const float END_HEIGHT = foldStatic(FOLD_END);
+		T x0 = x1;
+		x1 = x;
+		T dx = x - x0;
+		T dist = vselect(dx < T(0.f), T(0.f) - dx, dx);
+		dist = vselect(dist > T(1e-12f), dist, T(1e-12f));
+		T inv = 0.5f / dist;
+
+		T slope = p.height[0] / p.pos[0];
+		T y = slope * 0.5f * (x0 + x);
+		for (int k = 0; k < FOLD_STAGES; k++) {
+			T t = p.pos[k];
+			T nextPos = (k + 1 < FOLD_STAGES) ? p.pos[k + 1] : T(FOLD_END);
+			T nextHeight = (k + 1 < FOLD_STAGES) ? p.height[k + 1] : T(END_HEIGHT);
+			T nextSlope = (nextHeight - p.height[k]) / (nextPos - t);
+			T up = hingeMean(x0 - t, x - t, inv);
+			T dn = hingeMean(T(0.f) - x0 - t, T(0.f) - x - t, inv);
+			y += (nextSlope - slope) * (up - dn);
+			slope = nextSlope;
+		}
+		return y;
+	}
 };
+
+// ---------------------------------------------------------------------------
+// Einzeln geregelte Faltungen (Expander)
+//
+// Die Faltkurve ist ein Streckenzug durch fünf Umkehrpunkte. Position verschiebt
+// einen Punkt waagerecht (die Schwelle), Stärke regelt seine Höhe:
+//   100 %  Höhe des Originals
+//     0 %  der Punkt liegt auf der geraden Linie zwischen seinen beiden
+//          tatsächlichen Nachbarn, die Faltung ist weg
+// Weil die Nachbarn selbst geregelt sein können, hängen die fünf Höhen
+// zusammen (tridiagonales Gleichungssystem). Jede Höhe ist ein gewichteter
+// Mittelwert aus Originalhöhe und Nachbarn, die Kurve wird also bis FOLD_END
+// nie höher als im Original. Würde man stattdessen die Verstärkung einer Stufe
+// ändern, liefe die Kurve dahinter bis auf 60 V davon.
+//
+// Hinter Punkt 5 liegt ein fester Stützpunkt bei FOLD_END auf der
+// Originalkurve. Er ist der rechte Nachbar von Punkt 5; dahinter läuft die
+// Kurve mit gleicher Steigung weiter.
+// ---------------------------------------------------------------------------
+static const float FOLD_POSITION_RANGE = 0.4f;    // V, Weg bei Position +-1. Kleinster Abstand zweier
+                                                  // Punkte damit 0,286 V, sie überholen sich nie
+static const float FOLD_POSITION_CV_FULL = 5.f;   // 5 V = von der Mitte bis zum Anschlag
+static const float FOLD_AMOUNT_CV_FULL = 10.f;    // 10 V = voller Reglerweg
+
+// Schwellen und Höhen der fünf Umkehrpunkte
+template <typename T>
+struct FoldPointsT {
+	T pos[FOLD_STAGES], height[FOLD_STAGES];
+};
+
+// Reglerwerte samt CV: position -1..+1 (0 = Original), amount 0..1 (1 = Original)
+template <typename T>
+struct FoldInputT {
+	T position[FOLD_STAGES], amount[FOLD_STAGES];
+	FoldInputT() {
+		for (int k = 0; k < FOLD_STAGES; k++) { position[k] = T(0.f); amount[k] = T(1.f); }
+	}
+
+	// Regler, CV und Attenuverter zusammengefasst, an den Anschlägen begrenzt
+	static T limit(const T& v, float lo, float hi) {
+		T y = vselect(v < T(lo), T(lo), v);
+		return vselect(y > T(hi), T(hi), y);
+	}
+	void setPosition(int k, const T& knob, const T& cv, const T& att) {
+		position[k] = limit(knob + cv * att / FOLD_POSITION_CV_FULL, -1.f, 1.f);
+	}
+	void setAmount(int k, const T& knob, const T& cv, const T& att) {
+		amount[k] = limit(knob + cv * att / FOLD_AMOUNT_CV_FULL, 0.f, 1.f);
+	}
+};
+
+template <typename T>
+inline FoldPointsT<T> foldPoints(const FoldInputT<T>& in) {
+	static const float END_HEIGHT = foldStatic(FOLD_END);
+	static const float HEIGHT[FOLD_STAGES] = {
+		foldStatic(FOLD_THRESHOLD[0]), foldStatic(FOLD_THRESHOLD[1]), foldStatic(FOLD_THRESHOLD[2]),
+		foldStatic(FOLD_THRESHOLD[3]), foldStatic(FOLD_THRESHOLD[4])
+	};
+	FoldPointsT<T> p;
+	for (int k = 0; k < FOLD_STAGES; k++)
+		p.pos[k] = T(FOLD_THRESHOLD[k]) + FOLD_POSITION_RANGE * in.position[k];
+	// Vorwärts: Höhe[k] = c[k] + q[k] * Höhe[k + 1]
+	T c = T(0.f), q = T(0.f), left = T(0.f);
+	T qs[FOLD_STAGES];
+	for (int k = 0; k < FOLD_STAGES; k++) {
+		T right = (k + 1 < FOLD_STAGES) ? p.pos[k + 1] : T(FOLD_END);
+		T a = (p.pos[k] - left) / (right - left);       // Lage zwischen den Nachbarn
+		T r = 1.f - in.amount[k];
+		T rl = r * (1.f - a);
+		T inv = 1.f / (1.f - rl * q);
+		c = (in.amount[k] * HEIGHT[k] + rl * c) * inv;
+		q = r * a * inv;
+		p.height[k] = c;
+		qs[k] = q;
+		left = p.pos[k];
+	}
+	// Rückwärts einsetzen
+	T next = T(END_HEIGHT);
+	for (int k = FOLD_STAGES - 1; k >= 0; k--) {
+		p.height[k] += qs[k] * next;
+		next = p.height[k];
+	}
+	return p;
+}
 
 // Tiefpass erster Ordnung (bilinear, auf die Grenzfrequenz vorverzerrt)
 template <typename T>
@@ -750,6 +867,14 @@ struct VoiceT {
 	int orderPos = 0;
 	bool triWasConnected = false;
 
+	// Nur mit Expander: Umkehrpunkte, um die Laufzeit des Hochtastens verzögert,
+	// damit die Fold-CV zugleich mit dem Signal am Falter ankommt
+	static const int FOLD_DELAY = 32;
+	FoldPointsT<T> foldLine[FOLD_DELAY];
+	FoldPointsT<T> foldLast;     // Punkte des vorigen Samples (Basisrate)
+	int foldPos = 0;
+	bool foldsWereOn = false;
+
 	VoiceT() { configure(44100.f, OS_AUTO); }
 
 	// Bei Wechsel von Abtastrate, Überabtastung oder Ausgangsstufe aufrufen (setzt zurück)
@@ -776,6 +901,7 @@ struct VoiceT {
 		coupling.reset();
 		couplingIn.reset();
 		circuit.reset();
+		foldsWereOn = false;
 		resetTri();
 	}
 
@@ -849,7 +975,46 @@ struct VoiceT {
 		return y;
 	}
 
-	T process(const InputT<T>& in) {
+	// Umkehrpunkte für dieses Sample aus der Verzögerungsleitung
+	FoldPointsT<T> delayedFolds(const FoldInputT<T>& folds) {
+		// Laufzeit des Hochtastens in Samples der Basisrate, mit TRI die 3,5
+		// Samples des zweiten Formers dazu
+		static const int LATENCY[2][MAX_STAGES + 1] = {{0, 12, 17, 20}, {3, 13, 18, 20}};
+		FoldPointsT<T> now = foldPoints(folds);
+		if (!foldsWereOn) {
+			for (int i = 0; i < FOLD_DELAY; i++) foldLine[i] = now;
+			foldLast = now;
+			foldsWereOn = true;
+		}
+		foldLine[foldPos] = now;
+		FoldPointsT<T> p = foldLine[(foldPos + FOLD_DELAY - LATENCY[triConnected ? 1 : 0][stages]) % FOLD_DELAY];
+		foldPos = (foldPos + 1) % FOLD_DELAY;
+		return p;
+	}
+
+	// Falter über alle Samples der hohen Rate; folds == nullptr: Originalkurve
+	void fold(T* buf, int n, const FoldInputT<T>* folds) {
+		if (!folds) {
+			foldsWereOn = false;
+			for (int i = 0; i < n; i++) buf[i] = folder.process(buf[i]);
+			return;
+		}
+		FoldPointsT<T> target = delayedFolds(*folds);
+		for (int i = 0; i < n; i++) {
+			// Gerade von den alten zu den neuen Punkten, sonst gäbe es Stufen
+			const float w = (float) (i + 1) / (float) n;
+			FoldPointsT<T> p;
+			for (int k = 0; k < FOLD_STAGES; k++) {
+				p.pos[k] = foldLast.pos[k] + w * (target.pos[k] - foldLast.pos[k]);
+				p.height[k] = foldLast.height[k] + w * (target.height[k] - foldLast.height[k]);
+			}
+			buf[i] = folder.process(buf[i], p);
+		}
+		foldLast = target;
+	}
+
+	// folds: Werte des Expanders oder nullptr (keiner angedockt)
+	T process(const InputT<T>& in, const FoldInputT<T>* folds = nullptr) {
 		const bool useCircuit = (outputStage == STAGE_CIRCUIT);
 		const int n = 1 << stages;
 		T buf[MAX_FACTOR], direct[MAX_FACTOR], second[MAX_FACTOR];
@@ -897,16 +1062,17 @@ struct VoiceT {
 			downsample(dnShaper, second);
 		}
 
+		fold(buf, n, folds);
 		if (useCircuit) {
 			for (int i = 0; i < n; i++) {
-				T y = folder.process(buf[i]);
+				T y = buf[i];
 				T ac = couplingIn.process(y);
 				buf[i] = circuit.process(couplingOn ? ac : y, direct[i], lowpassOn);
 			}
 		}
 		else {
 			for (int i = 0; i < n; i++) {
-				T y = folder.process(buf[i]);
+				T y = buf[i];
 				// Der Tiefpass läuft immer mit, damit das Umschalten nicht knallt
 				T lp = lowpass.process(y);
 				buf[i] = softLimit<T>(lowpassOn ? lp : y);
@@ -936,5 +1102,6 @@ struct VoiceT {
 typedef FolderT<float> Folder;
 typedef InputT<float> Input;
 typedef VoiceT<float> Voice;
+typedef FoldInputT<float> FoldInput;
 
 } // namespace panneggio

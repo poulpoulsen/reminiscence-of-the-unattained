@@ -2,7 +2,7 @@
 
 This is the technical documentation of the VCV Rack C++ implementation of a multiple arbitrary function generator, heavily inspired by the wonderful Buchla world of modules. It describes the main module **Sofonisba**, its compact variant **Lucia** with the stage panel **Scacchi**, and the two expansion modules **Amilcare** (trigger expander, 42HP) and **Bianca** (CV expander, 12HP): every control, every input and output, the internal signal processing, the most important C++ functions, and the known pitfalls in how the features interact.
 
-The plugin comprises fifteen modules in total. The ten others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), the random voltage source **Azzardo** (`Azzardo-Dokumentation_DE.md` / `Azzardo-Documentation_EN.md`), the wavefolder **Panneggio** (`Panneggio-Dokumentation_DE.md` / `Panneggio-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
+The plugin comprises sixteen modules in total. The eleven others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), the random voltage source **Azzardo** (`Azzardo-Dokumentation_DE.md` / `Azzardo-Documentation_EN.md`), the wavefolder **Panneggio** with its expander **Pieghe** (together in `Panneggio-Dokumentation_DE.md` / `Panneggio-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Sources: publicly available user documentation and community resources on the hardware that inspired this module family.
 
@@ -62,7 +62,7 @@ Status: All features described in this documentation were tested and confirmed l
 ## 1. Architecture Overview
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The plugin consists of fifteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the ten others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi, Azzardo, Panneggio) have their own documentation.
+The plugin consists of sixteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the eleven others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi, Azzardo, Panneggio, Pieghe) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 The main module (136HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
@@ -113,7 +113,10 @@ Fourteenth module: random voltage source (24HP) with the sections Quantized, Sto
 **Panneggio** *(`Panneggio.cpp`, `PanneggioCore.hpp`, `modelPanneggio`)*<br>
 Fifteenth module: wavefolder (12HP) with a second shaper for triangle waves; polyphonic with individual values per channel. Own engine, technically independent of Sofonisba (see `Panneggio-Documentation_EN.md`).
 
-All fifteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`, `modelPanneggio`).
+**Pieghe** *(`Pieghe.hpp`, `Pieghe.cpp`, `modelPieghe`)*<br>
+Sixteenth module: expander for Panneggio (14HP), controls position and amount of the five folds individually; polyphonic with individual values per channel. The processing happens in Panneggio (see `Panneggio-Documentation_EN.md`).
+
+All sixteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`, `modelPanneggio`, `modelPieghe`).
 
 ---
 

@@ -23,6 +23,7 @@ Module in the plugin *reminiscence of the unattained* · 12 HP · polyphonic up 
 11. [Patch ideas](#pa-patches) ([[#11. Patch ideas|Obsidian]])
 12. [Notes and quirks](#pa-notes) ([[#12. Notes and quirks|Obsidian]])
 13. [Design decisions](#pa-decisions) ([[#13. Design decisions|Obsidian]])
+14. [Expander Pieghe](#pa-pieghe) ([[#14. Expander Pieghe|Obsidian]])
 
 ---
 
@@ -35,7 +36,7 @@ Panneggio turns simple waveforms into sounds rich in harmonics. It has two shape
 - **The folder** folds the peaks of a wave back instead of clipping them. The louder the signal at the folder, the more folds appear. A sine works best.
 - **The second shaper** needs a triangle. It turns it into a sawtooth with a small step in the middle.
 
-`TIMBRE` and `SYMMETRY` act on both shapers, `ORDER` crossfades from the folder to the second shaper.
+`TIMBRE` and `SYMMETRY` act on both shapers, `ORDER` crossfades from the folder to the second shaper. With the expander [Pieghe](#pa-pieghe) ([[#14. Expander Pieghe|Obsidian]]) each fold can be controlled individually.
 
 **Quick start:** triangle of a VCO to `TRI`, `OUT` to the mixer. Turn up `TIMBRE`, then move `ORDER`.
 
@@ -240,3 +241,77 @@ The settings apply to all channels and are saved with the patch.
 - **Constant level in the second shaper.** With the assumed optocoupler curve alone it would become more than twice as loud when turned up. But the reference documentation gives the same level at both ends, and it is easier to play this way.
 - **Circuit and Clean.** Both remain available. Circuit sounds rounder and is the default.
 - **Highpass at `TRI`.** In my first test an LFO with 0 to 10 V was patched to the input, and half of the wave was missing. That should not happen to anyone else.
+
+---
+
+<a id="pa-pieghe"></a>
+
+## 14. Expander Pieghe
+
+Pieghe (14 HP) controls each of the five folds individually: where it sets in and how strong it is. *Pieghe* is Italian for "folds".
+
+At its default settings, Panneggio sounds the same with Pieghe as without it. Pieghe acts on the folder only, the second shaper is not affected.
+
+### Panel
+
+Each row belongs to one fold, its number is in the middle.
+
+| Element | Function |
+|---|---|
+| `LINK` | lit while Pieghe is served by a Panneggio |
+| `CHANNEL` | the channel whose values the knobs show |
+| `POSITION` | moves the point where the fold sets in, −100 to +100 %, centre = original |
+| `AMOUNT` | strength of the fold, 0 to 100 %, 100 % = original |
+| `ATT` | attenuverter for the `CV` jack next to it, centre = off |
+| `CV` | control input, adds to the knob |
+
+### POSITION and AMOUNT
+
+![Folding curve with fold 3 adjusted](figures/Pieghe_Folds.svg)<br>
+*Curve of the folder, horizontal: voltage at the folder, vertical: its output. Left `AMOUNT`, right `POSITION` of the third fold. The digits mark the five folds.*
+
+- **`AMOUNT`** sets how far the signal folds back at this point. At 0 % the fold is gone and the curve runs straight on to the next one.
+- **`POSITION`** moves the turning point by up to ±0.4 V. That corresponds to about ±7 % on the `TIMBRE` knob: to the left the fold sets in earlier, to the right later. The folds cannot overtake each other.
+- Both act equally on the upper and lower half of the wave.
+- A fold can only be heard if `TIMBRE` drives the signal up to it, see the table under [TIMBRE](#pa-timbre) ([[#4. TIMBRE|Obsidian]]). To try things out, set `TIMBRE` to 100 %.
+
+### Control voltages
+
+| Input | Range | Effect with `ATT` at +100 % |
+|---|---|---|
+| `POSITION` `CV` | ±5 V | 5 V = from the centre to either end |
+| `AMOUNT` `CV` | 0 to 10 V | 10 V = full knob range |
+
+`AMOUNT` defaults to 100 %, where a positive CV cannot raise it any further. Either turn the knob to 0 %, or turn `ATT` to the left so that the CV reduces the fold. Both inputs respond without lag, up to audio rate.
+
+### Docking
+
+- Pieghe to the **right** of a Panneggio always belongs to it.
+- Pieghe to the **left** of a Panneggio belongs to it if there is no other Panneggio to the left of Pieghe and the Panneggio has no Pieghe of its own on its right.
+- A Panneggio serves at most one Pieghe.
+- With Pieghe bypassed, the original curve applies again.
+
+### Polyphony
+
+Each of the 16 channels has its own values. The knobs always show the channel selected on Panneggio with `ACTIVATE`. In the Auto setting, the CV inputs of Pieghe also count towards the number of channels.
+
+Right-click a knob to transfer its value: **Apply to all 16 channels**, **Apply to all 5 folds** or **Apply to all folds and channels**.
+
+### Patch ideas
+
+- **Wandering folds:** five slow LFOs at different speeds into the five `POSITION` `CV` inputs. The sound keeps moving while `TIMBRE` stays put.
+- **Folds one by one:** `TIMBRE` at 100 %, all `AMOUNT` at 0 %, `ATT` at +100 %. Five staggered envelopes open the folds in any order you like.
+- **Gaps in the spectrum:** only fold 2 or 4 at 0 %. The wave gets wide, flat sections.
+- **Rough edge:** an audio-rate oscillator into a single `POSITION` `CV`.
+
+### Notes
+
+- **The sound becomes very quiet:** `AMOUNT` 1 is around 25 % and `TIMBRE` near 0 %. The first turning point is then at 0 V. Below that, the signal returns with inverted polarity.
+- **All `AMOUNT` at 0 %:** the curve is a shallow, inverted straight line. With `TIMBRE` low this is clearly quieter than the original.
+- **Aliasing:** with *Output lowpass* on, little changes. Without it, high notes get rougher when neighbouring folds sit close together. More *Oversampling* helps.
+
+### Design decisions
+
+- **`AMOUNT` as the height of the turning point.** Turning down the gain of a folding stage would be the obvious choice. But the stages cancel each other out: with one missing, the signal would climb to as much as 60 V and simply be clipped. This way the curve always stays within its usual range.
+- **Independent positions.** Each fold has its own range. Longer travel would be possible, but then the folds would have to push each other, and aliasing would increase noticeably.
+- **No channel selector of its own.** Pieghe follows the channel selection of Panneggio, so both modules always show the same channel.

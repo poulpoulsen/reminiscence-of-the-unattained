@@ -104,6 +104,12 @@
       "name": "Panneggio",
       "description": "Wavefolder with five folding stages and a second shaper for triangle waves, crossfaded by order; timbre, symmetry and order with CV, oversampling, polyphonic with individual settings for all 16 channels",
       "tags": ["Waveshaper", "Distortion", "Polyphonic"]
+    },
+    {
+      "slug": "Pieghe",
+      "name": "Pieghe",
+      "description": "Expander for Panneggio: position and amount of each of the five folds, each with attenuverter and CV up to audio rate, polyphonic with individual settings for all 16 channels",
+      "tags": ["Expander", "Waveshaper", "Polyphonic"]
     }
   ]
 }

@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "PanneggioCore.hpp"
 #include "PanneggioLayout.hpp"
+#include "Pieghe.hpp"
 #include <history.hpp>
 
 // ---------------------------------------------------------------------
@@ -19,6 +20,10 @@
 // (pendingCh/displayedCh, kein Param, JSON).
 //
 // SIMD: VoiceT<float_4> rechnet vier Kanäle gleichzeitig, daher 4 Gruppen.
+//
+// Expander Pieghe (Pieghe.hpp): Position und Stärke der fünf Faltungen einzeln.
+// Er trägt nur Regler und Buchsen, gerechnet wird hier. Ohne Pieghe (oder wenn
+// er auf Bypass steht) läuft der Falter unverändert mit der Originalkurve.
 //
 // Panel als SVG (res/Panneggio.svg), Positionen aus PanneggioLayout.hpp,
 // beides erzeugt von make_panel_panneggio.py.
@@ -47,7 +52,7 @@ struct PanneggioQuantity : ParamQuantity {
 	}
 };
 
-struct Panneggio : Module {
+struct Panneggio : Module, PanneggioHost {
 	// Enum-Disziplin: nur am Ende erweitern.
 	enum ParamId {
 		TIMBRE_PARAM,
@@ -95,6 +100,13 @@ struct Panneggio : Module {
 	int curStage = -1;
 	int curGroups = 0;
 
+	// Angedockter Pieghe oder nullptr, dazu die Nachbarn der letzten Suche
+	Pieghe* pieghe = nullptr;
+	Module* nbLeft = nullptr;
+	Module* nbRight = nullptr;
+	Module* nbLeftLeft = nullptr;
+	bool nbValid = false;
+
 	Panneggio() {
 		static_assert(NUM_PARAMS == NUM_PT * NUM_CH, "paramIndex() passt nicht zum Enum");
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -137,7 +149,48 @@ struct Panneggio : Module {
 		               params[paramIndex(type, c + 3)].getValue());
 	}
 
+	// Diesen Kanal zeigen auch die Regler des Expanders
+	int shownChannel() const override { return displayedCh; }
+
+	// Welchen Pieghe bedient dieses Modul? Rechts vor links. Beide Seiten werten
+	// piegheFindHost() aus und sind sich daher einig (wie Partita und Campi).
+	void updatePiegheLink() {
+		Module* l = getLeftExpander().module;
+		Module* r = getRightExpander().module;
+		Module* ll = l ? l->getLeftExpander().module : nullptr;
+		if (nbValid && l == nbLeft && r == nbRight && ll == nbLeftLeft)
+			return;
+		nbLeft = l;
+		nbRight = r;
+		nbLeftLeft = ll;
+		nbValid = true;
+		Module* self = this;
+		Pieghe* right = r ? dynamic_cast<Pieghe*>(r) : nullptr;
+		Pieghe* left = l ? dynamic_cast<Pieghe*>(l) : nullptr;
+		if (right && piegheFindHost(right) == self)
+			pieghe = right;
+		else if (left && piegheFindHost(left) == self)
+			pieghe = left;
+		else
+			pieghe = nullptr;
+	}
+
+	// Werte des Expanders für die Kanäle c .. c+3
+	static void readFolds(Pieghe* p, int c, panneggio::FoldInputT<float_4>& f) {
+		for (int k = 0; k < Pieghe::NUM_FOLDS; k++) {
+			f.setPosition(k, p->param4(Pieghe::PT_POSITION, k, c),
+			              readIn4(p->inputs[Pieghe::POSITION_CV_INPUT + k], c),
+			              p->param4(Pieghe::PT_POSITION_ATT, k, c));
+			f.setAmount(k, p->param4(Pieghe::PT_AMOUNT, k, c),
+			            readIn4(p->inputs[Pieghe::AMOUNT_CV_INPUT + k], c),
+			            p->param4(Pieghe::PT_AMOUNT_ATT, k, c));
+		}
+	}
+
 	void process(const ProcessArgs& args) override {
+		updatePiegheLink();
+		Pieghe* const folds = (pieghe && !pieghe->isBypassed()) ? pieghe : nullptr;
+
 		// Abtastrate, Überabtastung oder Ausgangsstufe geändert: Filter neu einrichten
 		const int os = oversampling;
 		const int stage = outputStage;
@@ -154,6 +207,10 @@ struct Panneggio : Module {
 			n = 1;
 			for (int i = 0; i < NUM_INPUTS; i++)
 				n = std::max(n, inputs[i].getChannels());
+			if (folds) {
+				for (int i = 0; i < Pieghe::NUM_INPUTS; i++)
+					n = std::max(n, folds->inputs[i].getChannels());
+			}
 		}
 		n = rack::clamp(n, 1, NUM_CH);
 		outputs[OUT_OUTPUT].setChannels(n);
@@ -186,7 +243,14 @@ struct Panneggio : Module {
 			in.order = param4(PT_ORDER, c);
 			in.orderCv = readIn4(inputs[ORDER_CV_INPUT], c);
 			in.orderAtt = param4(PT_ORDER_ATT, c);
-			outputs[OUT_OUTPUT].setVoltageSimd(v.process(in), c);
+			if (folds) {
+				panneggio::FoldInputT<float_4> f;
+				readFolds(folds, c, f);
+				outputs[OUT_OUTPUT].setVoltageSimd(v.process(in, &f), c);
+			}
+			else {
+				outputs[OUT_OUTPUT].setVoltageSimd(v.process(in), c);
+			}
 		}
 	}
 

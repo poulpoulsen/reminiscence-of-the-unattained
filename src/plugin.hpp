@@ -67,3 +67,7 @@ extern Model* modelAzzardo;
 // "Panneggio": polyphoner Wavefolder mit TIMBRE, SYMMETRY und ORDER (zweiter
 // Former an TRI), eigene Datei src/Panneggio.cpp, Engine in src/PanneggioCore.hpp.
 extern Model* modelPanneggio;
+
+// "Pieghe": Expander für Panneggio, Position und Stärke der fünf Faltungen
+// einzeln mit CV; eigene Dateien src/Pieghe.hpp/.cpp, gerechnet in Panneggio.
+extern Model* modelPieghe;
