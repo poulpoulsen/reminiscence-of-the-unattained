@@ -5,6 +5,8 @@
 
 namespace PiegheLayout {
 
+static constexpr float SCREW_X[2] = {5.54f, 65.58f};
+static constexpr float SCREW_Y[2] = {3.5f, 125.0f};
 static constexpr float LINK_LIGHT_X = 21.56f;
 static constexpr float LINK_Y = 14.5f;
 static constexpr float CH_NUMBER_X = 49.76f;

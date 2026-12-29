@@ -491,10 +491,8 @@ struct PanneggioWidget : ModuleWidget {
 		// zusammen mit dem Panel schreibt - Änderungen nur dort vornehmen.
 		namespace L = PanneggioLayout;
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		for (int i = 0; i < 4; i++)
+			addChild(createWidgetCentered<ScrewSilver>(mm2px(Vec(L::SCREW_X[i % 2], L::SCREW_Y[i / 2]))));
 
 		// Kanalwahl
 		PanneggioSelectKnob* sel = new PanneggioSelectKnob;

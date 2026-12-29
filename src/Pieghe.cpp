@@ -97,10 +97,8 @@ struct PiegheWidget : ModuleWidget {
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Pieghe.svg")));
 		namespace L = PiegheLayout;
 
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		for (int i = 0; i < 4; i++)
+			addChild(createWidgetCentered<ScrewSilver>(mm2px(Vec(L::SCREW_X[i % 2], L::SCREW_Y[i / 2]))));
 
 		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(L::LINK_LIGHT_X, L::LINK_Y)), module, Pieghe::LINK_LIGHT));
 		PiegheChannelText* ch = new PiegheChannelText;

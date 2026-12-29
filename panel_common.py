@@ -415,11 +415,11 @@ class Preview:
         self._circ(x, y, 2.0, color, sw=0.15)
         self._part("LED", "o", x, y, 2.0, 2.0)
 
-    def screws(self, width, d=4.6):
-        """Befestigungsschrauben an der Rack-Standardposition (365 px = 380 - 15)."""
-        for sx in (HP_MM, width - 2 * HP_MM):
-            for sy in (0.0, 365.0 * PX_MM):
-                x, y = sx + HP_MM / 2, sy + HP_MM / 2
+    def screws(self, width, d=4.6, xs=None, ys=(HP_MM / 2, 365.0 * PX_MM + HP_MM / 2)):
+        """Befestigungsschrauben, ohne xs/ys an der Rack-Standardposition (365 px = 380 - 15).
+        xs, ys: Mitten der Schrauben links/rechts und oben/unten."""
+        for x in xs or (1.5 * HP_MM, width - 1.5 * HP_MM):
+            for y in ys:
                 if not self.comp("Schraube", "ScrewSilver", x, y):
                     self._circ(x, y, d, "#bdbdbd")
                     self._part("Schraube", "o", x, y, d, d)

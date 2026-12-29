@@ -20,7 +20,8 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, FS_CTRL,
-                          PLUGIN_NAME, Layout, Panel, Preview, run, panel_width)
+                          PLUGIN_NAME, Layout, Panel, Preview, run, panel_width,
+                          HP_MM, PANEL_H)
 
 HP = 14
 W = panel_width(HP)        # 71,12 mm
@@ -29,6 +30,12 @@ CX = W / 2.0
 Y_TITLE = 3.5
 Y_PLUGIN = 6.9
 Y_SUBTITLE = 9.3
+
+# Schrauben etwas weiter innen als Racks Standard: oben auf Hoehe des Namens,
+# unten mit gleichem Abstand zum Rand. Seitlich buendig mit den Rahmen (3 mm),
+# die Schraube ist 1 HP breit
+SCREW_X = (3.0 + HP_MM / 2, W - 3.0 - HP_MM / 2)
+SCREW_Y = (Y_TITLE, PANEL_H - Y_TITLE)
 
 # LINK-Licht und Nummer des angezeigten Kanals
 LINK_Y = 14.5
@@ -51,7 +58,7 @@ NUM_FOLDS = 5
 FS_NUMBER = 3.4
 
 LAYOUT = Layout("src/PiegheLayout.hpp", "PiegheLayout",
-                "LINK_LIGHT_X LINK_Y CH_NUMBER_X KNOB_X ATT_X CV_X ROW_Y0 ROW_STEP",
+                "SCREW_X SCREW_Y LINK_LIGHT_X LINK_Y CH_NUMBER_X KNOB_X ATT_X CV_X ROW_Y0 ROW_STEP",
                 globals())
 
 HEADS = ("POSITION", "AMOUNT")
@@ -83,7 +90,7 @@ def build(te):
 
 def preview_layer():
     v = Preview()
-    v.screws(W)
+    v.screws(W, xs=SCREW_X, ys=SCREW_Y)
     v.light(LINK_LIGHT_X, LINK_Y)
     v.nvg_text(CH_NUMBER_X + 1.0, LINK_Y, "1", 11.0, COL["ink"])
     for k in range(NUM_FOLDS):
