@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.6.0 - 2026-12
 
 ### Added
 - **Panneggio** – wavefolder (12 HP), polyphonic with individual settings for
@@ -26,7 +26,7 @@ All notable changes to the plugin "reminiscence of the unattained".
 - Azzardo is now 24 HP wide (previously 20 HP) to make room for STEP. Cables
   and settings in existing patches are kept; if space is tight, Rack moves
   the neighbouring modules aside when loading.
-  
+
 ## 2.5.1 - 2026-12
 
 ### Changed
@@ -106,7 +106,7 @@ All notable changes to the plugin "reminiscence of the unattained".
 ### Added
 - Voltage slider shows a patched VOLT EXT CH CV (Amilcare): blue fill up to
   the CV level, tooltip "Ext A (CV)" … "Ext D (CV)" / "Int (CV)".
-  
+
 ## 2.1.0 – 2026-12
 
 Patch compatibility: the parameters, inputs and outputs of Sofonisba, Lucia,
