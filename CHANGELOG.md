@@ -5,24 +5,40 @@ All notable changes to the plugin "reminiscence of the unattained".
 ## Unreleased
 
 ### Added
-- Azzardo: width of the bell distribution at BELL selectable in the context
-  menu (BELL width: Original, 75%, 50%). The narrower settings also suppress
-  outliers. Existing patches are unchanged.
-- Azzardo: output STEP for both Fluctuating channels. It always carries the
-  sampled random value as hard steps, whatever the position of SHAPE, so a
-  smooth and a stepped version of the same movement are available together.
 - Azzardo: output MIX in the Noise section. A slider blends from white through
   a mixture of all three colors to dark, with the same power in every position.
   CV input with attenuverter; a polyphonic cable there also sets the number of
   noise channels (context menu: Auto).
 
 ### Changed
+- Azzardo: Sample & Hold, Integrator and Noise are rearranged to make room for
+  MIX. Cables in existing patches stay connected to the same jacks.
+
+## 2.6.0 - 2026-12
+
+### Added
+- **Panneggio** – wavefolder (12 HP), polyphonic with individual settings for
+  all 16 channels:
+  - Folder with five folding stages for any signal at IN.
+  - Second shaper that turns a triangle at TRI into a stepped sawtooth. With
+    only TRI patched, the folder is fed by a sine derived from it.
+  - TIMBRE (amount of harmonics), SYMMETRY (even/odd harmonics) and ORDER
+    (crossfade between folder and second shaper), each with attenuverter and
+    CV input up to audio rate.
+  - Context menu: oversampling up to 8x, two output stages (Circuit, Clean),
+    extended symmetry range, lowpass and AC coupling switchable.
+- Azzardo: width of the bell distribution at BELL selectable in the context
+  menu (BELL width: Original, 75%, 50%). The narrower settings also suppress
+  outliers. Existing patches are unchanged.
+- Azzardo: output STEP for both Fluctuating channels. It always carries the
+  sampled random value as hard steps, whatever the position of SHAPE, so a
+  smooth and a stepped version of the same movement are available together.
+
+### Changed
 - Azzardo is now 24 HP wide (previously 20 HP) to make room for STEP. Cables
   and settings in existing patches are kept; if space is tight, Rack moves
   the neighbouring modules aside when loading.
-- Azzardo: Sample & Hold, Integrator and Noise are rearranged to make room for
-  MIX. Cables in existing patches stay connected to the same jacks.
-  
+
 ## 2.5.1 - 2026-12
 
 ### Changed
@@ -102,7 +118,7 @@ All notable changes to the plugin "reminiscence of the unattained".
 ### Added
 - Voltage slider shows a patched VOLT EXT CH CV (Amilcare): blue fill up to
   the CV level, tooltip "Ext A (CV)" … "Ext D (CV)" / "Int (CV)".
-  
+
 ## 2.1.0 – 2026-12
 
 Patch compatibility: the parameters, inputs and outputs of Sofonisba, Lucia,
