@@ -102,7 +102,7 @@
     {
       "slug": "Panneggio",
       "name": "Panneggio",
-      "description": "Wavefolder with five folding stages, timbre and symmetry with CV, oversampling, polyphonic with individual settings for all 16 channels",
+      "description": "Wavefolder with five folding stages and a second shaper for triangle waves, crossfaded by order; timbre, symmetry and order with CV, oversampling, polyphonic with individual settings for all 16 channels",
       "tags": ["Waveshaper", "Distortion", "Polyphonic"]
     }
   ]

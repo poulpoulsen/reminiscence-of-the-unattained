@@ -1,4 +1,5 @@
-// test_panneggio_core.cpp – Standalone-Tests für PanneggioCore.hpp (Schritt 1)
+// test_panneggio_core.cpp – Standalone-Tests für PanneggioCore.hpp (Falter;
+// der zweite Former steht in test_panneggio_shaper.cpp)
 //
 // Bauen und starten (ohne Rack-SDK), im Verzeichnis tests/:
 //   g++ -std=c++11 -O2 -Wall -Wextra -I../src test_panneggio_core.cpp -o test_panneggio_core
