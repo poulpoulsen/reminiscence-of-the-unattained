@@ -5,6 +5,16 @@ All notable changes to the plugin "reminiscence of the unattained".
 ## Unreleased
 
 ### Added
+- **Panneggio** – wavefolder (12 HP), polyphonic with individual settings for
+  all 16 channels:
+  - Folder with five folding stages for any signal at IN.
+  - Second shaper that turns a triangle at TRI into a stepped sawtooth. With
+    only TRI patched, the folder is fed by a sine derived from it.
+  - TIMBRE (amount of harmonics), SYMMETRY (even/odd harmonics) and ORDER
+    (crossfade between folder and second shaper), each with attenuverter and
+    CV input up to audio rate.
+  - Context menu: oversampling up to 8x, two output stages (Circuit, Clean),
+    extended symmetry range, lowpass and AC coupling switchable.
 - Azzardo: width of the bell distribution at BELL selectable in the context
   menu (BELL width: Original, 75%, 50%). The narrower settings also suppress
   outliers. Existing patches are unchanged.

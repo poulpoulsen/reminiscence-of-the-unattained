@@ -85,6 +85,7 @@ struct Const {
 	static constexpr float OUT_GAIN_SHAPER = 4.f; // ±1,25 V -> ±5 V, bei beiden Ausgangsstufen
 	static constexpr float TURN_HYST = 0.05f;     // V an TRI: so weit muss das Dreieck zurücklaufen
 	static constexpr float SUPPLY = 13.f;         // V, größte Ausgangsspannung der Verstärker
+	static constexpr float TRI_HIGHPASS_HZ = 1.f; // entfernt einen Versatz an TRI
 	static constexpr float ORDER_CV_FULL = 10.f;  // 10 V = voller Reglerweg
 };
 
@@ -733,7 +734,12 @@ struct VoiceT {
 	bool inConnected = true;
 	bool triConnected = false;
 
+	// Hochpass vor TRI. Ohne ihn fehlt bei Dreiecken mit Versatz (z.B. LFO mit
+	// 0..10 V) die untere Hälfte. Unter etwa 5 Hz verbiegt er das Dreieck.
+	bool triHighpassOn = true;
+
 	// Nur mit TRI in Betrieb
+	asdrubale::DcBlock1T<T> triHighpass;
 	asdrubale::Upsampler2T<T> upTri[MAX_STAGES], upTimbre[MAX_STAGES], upSymmetry[MAX_STAGES];
 	asdrubale::Decimator2T<T> dnShaper[MAX_STAGES];
 	TriShaperT<T> shaper;
@@ -754,6 +760,7 @@ struct VoiceT {
 		coupling.setCutoff(Const::COUPLING_HZ, hostRate);
 		couplingIn.setCutoff(Const::COUPLING_HZ, hostRate * (float) (1 << stages));
 		circuit.setRate(hostRate * (float) (1 << stages));
+		triHighpass.setCutoff(Const::TRI_HIGHPASS_HZ, hostRate);
 		shaper.setRate(hostRate * (float) (1 << stages));
 		reset();
 	}
@@ -780,6 +787,7 @@ struct VoiceT {
 			dnShaper[i].reset();
 		}
 		shaper.reset();
+		triHighpass.reset();
 		for (int i = 0; i < HOLD; i++) sigHold[i] = directHold[i] = triHold[i] = T(0.f);
 		for (int i = 0; i < ORDER_DELAY; i++) orderLine[i] = T(0.f);
 		orderPos = 0;
@@ -861,7 +869,9 @@ struct VoiceT {
 		}
 		if (triConnected) {
 			T tri[MAX_FACTOR], tim[MAX_FACTOR], sym[MAX_FACTOR];
-			tri[0] = in.tri;
+			// Läuft immer mit, damit er beim Einschalten eingeschwungen ist
+			T triAc = triHighpass.process(in.tri);
+			tri[0] = triHighpassOn ? triAc : in.tri;
 			tim[0] = timbreOf(in);
 			sym[0] = symmetryOf(in);
 			upsample(upTri, tri);

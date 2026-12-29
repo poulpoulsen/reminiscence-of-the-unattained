@@ -270,8 +270,9 @@ static void testLimits() {
 			assert(std::isfinite(y));
 		}
 	}
-	// Konstante Spannung an TRI: kein Dauerrauschen
+	// Konstante Spannung an TRI: kein Dauerrauschen, auch ohne Hochpass davor
 	Voice v = triVoice(48000);
+	v.triHighpassOn = false;
 	Input q;
 	q.tri = 3.f; q.timbre = 1.f; q.order = 1.f;
 	float y = 1.f;
@@ -279,6 +280,27 @@ static void testLimits() {
 	assert(std::fabs(y) < 1e-3f);
 	std::printf("Test 6: Rauschen und Rechteck +-12 V an allen Eingaengen: endlich, Spitze %.0f V\n", worst);
 	assert(worst < 40.0);
+}
+
+// --- Test 7: Hochpass vor TRI -----------------------------------------------------
+static void testTriHighpass() {
+	const int fs = 48000;
+	std::vector<float> tri = triangle(110, fs, 5.0, 20000), shifted = tri;
+	for (float& t : shifted) t += 5.f;
+	double diff[2], droop = 0;
+	for (int on = 0; on < 2; on++) {
+		Voice a = triVoice(fs), b = triVoice(fs);
+		a.triHighpassOn = b.triHighpassOn = (on == 1);
+		Input in;
+		in.order = 1.f;   // TIMBRE 0: Sinus, dort fällt ein Versatz am stärksten auf
+		std::vector<float> x = run(a, in, tri), y;
+		for (int pass = 0; pass < 3; pass++) y = run(b, in, shifted);
+		diff[on] = 0;
+		for (size_t i = 0; i < x.size(); i++) diff[on] = std::fmax(diff[on], std::fabs(x[i] - y[i]));
+		if (on) droop = std::sqrt(std::pow(tone(x, 220, fs), 2) + std::pow(tone(x, 330, fs), 2)) / tone(x, 110, fs);
+	}
+	std::printf("Test 7: 0..10 V statt +-5 V an TRI: Abweichung ohne Hochpass %.2f V, mit %.4f V; Klirr %.3f %%\n", diff[0], diff[1], 100 * droop);
+	assert(diff[0] > 3.0 && diff[1] < 0.01 && droop < 0.01);
 }
 
 int main() {
@@ -289,6 +311,7 @@ int main() {
 	testAlignment();
 	testAliasing();
 	testLimits();
+	testTriHighpass();
 	std::printf("Alle Tests bestanden.\n");
 	return 0;
 }

@@ -86,6 +86,7 @@ struct Panneggio : Module {
 	bool lowpassOn = true;
 	bool symmetryExtended = false;
 	bool couplingOn = true;
+	bool triHighpassOn = true;
 
 	// Voice-Gruppe g rechnet die Kanäle 4g .. 4g+3
 	panneggio::VoiceT<float_4> voices[NUM_GROUPS];
@@ -113,7 +114,7 @@ struct Panneggio : Module {
 			            string::f("Order CV amount (channel %d)", c + 1), "%", 0.f, 100.f);
 		}
 		configInput(IN_INPUT, "Signal")->description = "Feeds the folder. If only TRI is patched, a sine derived from TRI is used instead.";
-		configInput(TRI_INPUT, "Triangle")->description = "Feeds the second shaper: +-5 V triangle without DC offset.";
+		configInput(TRI_INPUT, "Triangle")->description = "Feeds the second shaper: triangle, 10 V peak to peak. An offset is removed (context menu).";
 		configInput(TIMBRE_CV_INPUT, "Timbre CV")->description = "10 V = full knob range at 100 % CV amount.";
 		configInput(SYMMETRY_CV_INPUT, "Symmetry CV")->description = "+-5 V = center to either end at 100 % CV amount.";
 		configInput(ORDER_CV_INPUT, "Order CV")->description = "10 V = full knob range at 100 % CV amount.";
@@ -169,6 +170,7 @@ struct Panneggio : Module {
 			v.lowpassOn = lowpassOn;
 			v.symmetryExtended = symmetryExtended;
 			v.couplingOn = couplingOn;
+			v.triHighpassOn = triHighpassOn;
 			v.inConnected = inputs[IN_INPUT].isConnected();
 			v.triConnected = inputs[TRI_INPUT].isConnected();
 
@@ -197,6 +199,7 @@ struct Panneggio : Module {
 		lowpassOn = true;
 		symmetryExtended = false;
 		couplingOn = true;
+		triHighpassOn = true;
 		curRate = 0.f;   // erzwingt Neuinitialisierung im nächsten process()
 	}
 
@@ -210,6 +213,7 @@ struct Panneggio : Module {
 		json_object_set_new(rootJ, "lowpassOn", json_boolean(lowpassOn));
 		json_object_set_new(rootJ, "symmetryExtended", json_boolean(symmetryExtended));
 		json_object_set_new(rootJ, "couplingOn", json_boolean(couplingOn));
+		json_object_set_new(rootJ, "triHighpassOn", json_boolean(triHighpassOn));
 		return rootJ;
 	}
 
@@ -238,6 +242,9 @@ struct Panneggio : Module {
 		j = json_object_get(rootJ, "couplingOn");
 		if (j)
 			couplingOn = json_is_true(j);
+		j = json_object_get(rootJ, "triHighpassOn");
+		if (j)
+			triHighpassOn = json_is_true(j);
 	}
 };
 
@@ -500,6 +507,7 @@ struct PanneggioWidget : ModuleWidget {
 				[m]() { m->symmetryExtended = true; }));
 		}));
 		menu->addChild(createBoolPtrMenuItem("Output lowpass (1.3 kHz, 6 dB/oct)", "", &m->lowpassOn));
+		menu->addChild(createBoolPtrMenuItem("AC-coupled TRI input (1 Hz highpass)", "", &m->triHighpassOn));
 		menu->addChild(createBoolPtrMenuItem("AC-coupled output (1 Hz highpass)", "", &m->couplingOn));
 
 		menu->addChild(new MenuSeparator);
