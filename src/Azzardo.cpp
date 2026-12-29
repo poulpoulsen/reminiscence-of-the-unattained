@@ -14,7 +14,7 @@
 // polyphone CV. Jeder Kanal hat eigenen Zufall. Deshalb keine Kanalwahl wie
 // bei Minerva oder Asdrubale.
 //
-// Panel 20 HP: res/Azzardo.svg und src/AzzardoLayout.hpp, beide erzeugt von
+// Panel 24 HP: res/Azzardo.svg und src/AzzardoLayout.hpp, beide erzeugt von
 // make_panel_azzardo.py.
 //
 // Alles im anonymen Namespace, nur das Model ist exportiert.
@@ -163,6 +163,8 @@ struct Azzardo : Module {
 		DARK_OUTPUT,
 		F1_GATE_OUTPUT,
 		F2_GATE_OUTPUT,
+		F1_STEP_OUTPUT,
+		F2_STEP_OUTPUT,
 		NUM_OUTPUTS
 	};
 	// LEDs, jeweils Kanal 1 (Rack-Test 2026-12-23: reine Spannungsanzeige
@@ -194,6 +196,7 @@ struct Azzardo : Module {
 	// taktet ein Mono-Puls mehrere Kanaele, jeder mit eigenen Werten.
 	int channelsOverride[NUM_SECTIONS] = {};
 	bool shortWindow = false;   // Sample & Hold: Abtastfenster 0,1 statt 6,9 ms
+	int bellWidth = 100;        // Stored: Breite der Glocke in %, 100 = wie Vorlage
 
 	azzardo::QuantizedTables tables;
 	azzardo::QuantizedRandom quantized[NUM_CH];
@@ -275,6 +278,8 @@ struct Azzardo : Module {
 		configOutput(DARK_OUTPUT, "Dark noise (low frequencies)");
 		configOutput(F1_GATE_OUTPUT, "Fluctuating 1 gate");
 		configOutput(F2_GATE_OUTPUT, "Fluctuating 2 gate");
+		configOutput(F1_STEP_OUTPUT, "Fluctuating 1 steps (independent of SHAPE)");
+		configOutput(F2_STEP_OUTPUT, "Fluctuating 2 steps (independent of SHAPE)");
 		configBypass(INT_IN_INPUT, INT_OUTPUT);
 
 		lightDivider.setDivision(64);
@@ -370,6 +375,7 @@ struct Azzardo : Module {
 		const int n = sectionChannels(SEC_STORED, pulse.getChannels(), cv.getChannels());
 		const float knob = params[S_DIST_PARAM].getValue();
 		const float att = params[S_ATT_PARAM].getValue();
+		const float width = bellWidth / 100.f;
 		for (int c = 0; c < n; c++) {
 			if (sTrigger[c].process(pulse.getPolyVoltage(c), PULSE_LOW, PULSE_HIGH)) {
 				stored[c].clock();
@@ -377,7 +383,7 @@ struct Azzardo : Module {
 					flash[1] = 1.f;
 			}
 			outputs[S_EVEN_OUTPUT].setVoltage(stored[c].outEven(), c);
-			outputs[S_BELL_OUTPUT].setVoltage(stored[c].outBell(knob + att * cv.getPolyVoltage(c)), c);
+			outputs[S_BELL_OUTPUT].setVoltage(stored[c].outBell(knob + att * cv.getPolyVoltage(c), width), c);
 		}
 		outputs[S_EVEN_OUTPUT].setChannels(n);
 		outputs[S_BELL_OUTPUT].setChannels(n);
@@ -424,6 +430,7 @@ struct Azzardo : Module {
 					const int o = f * (F2_OUTPUT - F1_OUTPUT);
 					outputs[F1_PULSE_OUTPUT + o].setVoltage(high ? 10.f : 0.f, c);
 					outputs[F1_GATE_OUTPUT + f].setVoltage(fluct[f][c].gate ? 10.f : 0.f, c);
+					outputs[F1_STEP_OUTPUT + f].setVoltage(fluct[f][c].step(), c);
 					outputs[F1_OUTPUT + o].setVoltage(fluct[f][c].out(), c);
 				}
 			}
@@ -432,8 +439,10 @@ struct Azzardo : Module {
 			outputs[o].setChannels(nNoise);
 		for (int o = F1_PULSE_OUTPUT; o <= F2_OUTPUT; o++)
 			outputs[o].setChannels(nFluct);
-		for (int f = 0; f < 2; f++)
+		for (int f = 0; f < 2; f++) {
 			outputs[F1_GATE_OUTPUT + f].setChannels(nFluct);
+			outputs[F1_STEP_OUTPUT + f].setChannels(nFluct);
+		}
 	}
 
 	void processHold(float dt) {
@@ -477,6 +486,7 @@ struct Azzardo : Module {
 		for (int s = 0; s < NUM_SECTIONS; s++)
 			channelsOverride[s] = 0;
 		shortWindow = false;
+		bellWidth = 100;
 		initState();
 	}
 
@@ -487,6 +497,7 @@ struct Azzardo : Module {
 			json_array_append_new(chJ, json_integer(channelsOverride[s]));
 		json_object_set_new(rootJ, "channels", chJ);
 		json_object_set_new(rootJ, "shortWindow", json_boolean(shortWindow));
+		json_object_set_new(rootJ, "bellWidth", json_integer(bellWidth));
 
 		// Zustand je Kanal: so geht es nach dem Laden mit denselben Werten weiter
 		json_t* qJ = json_array();
@@ -521,6 +532,10 @@ struct Azzardo : Module {
 		json_t* wJ = json_object_get(rootJ, "shortWindow");
 		if (wJ)
 			shortWindow = json_is_true(wJ);
+		// Fehlt in Patches bis 2.5.1: dann bleibt es bei 100 %
+		json_t* bJ = json_object_get(rootJ, "bellWidth");
+		if (bJ)
+			bellWidth = rack::clamp((int) json_integer_value(bJ), 50, 100);
 
 		json_t* qJ = json_object_get(rootJ, "quantized");
 		json_t* sJ = json_object_get(rootJ, "stored");
@@ -608,6 +623,7 @@ struct AzzardoWidget : ModuleWidget {
 			in(L::FL_CLOCK_X[f], L::FL_JACK_Y, M::F1_CLOCK_INPUT + f);
 			out(L::FL_GATE_X[f], L::FL_JACK_Y, M::F1_GATE_OUTPUT + f);
 			out(L::FL_PULSE_X[f], L::FL_JACK_Y, M::F1_PULSE_OUTPUT + o);
+			out(L::FL_STEP_X[f], L::FL_JACK_Y, M::F1_STEP_OUTPUT + f);
 			out(L::FL_OUT_X[f], L::FL_JACK_Y, M::F1_OUTPUT + o, M::F1_LIGHT + f, L::FL_LED_DX);
 		}
 
@@ -635,6 +651,16 @@ struct AzzardoWidget : ModuleWidget {
 		if (!m)
 			return;
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createSubmenuItem("BELL width", m->bellWidth == 100 ? "Original" : string::f("%d%%", m->bellWidth), [m](Menu* sub) {
+			static const int WIDTHS[3] = {100, 75, 50};
+			static const char* const LABELS[3] = {"Original (wide)", "75%", "50% (narrow)"};
+			for (int i = 0; i < 3; i++) {
+				int w = WIDTHS[i];
+				sub->addChild(createCheckMenuItem(LABELS[i], "",
+					[m, w]() { return m->bellWidth == w; },
+					[m, w]() { m->bellWidth = w; }));
+			}
+		}));
 		menu->addChild(createSubmenuItem("Sample & hold window", m->shortWindow ? "0.1 ms" : "7 ms", [m](Menu* sub) {
 			sub->addChild(createCheckMenuItem("7 ms (follows the input briefly, then holds)", "",
 				[m]() { return !m->shortWindow; },

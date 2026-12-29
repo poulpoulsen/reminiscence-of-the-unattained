@@ -1,6 +1,6 @@
 # Azzardo – Random Voltages
 
-Module in the plugin *reminiscence of the unattained* · 20 HP · polyphonic up to 16 channels · as of 2026-12-25
+Module in the plugin *reminiscence of the unattained* · 24 HP · polyphonic up to 16 channels · as of 2026-12-27
 
 > **Note:** Azzardo is an independent work, heavily inspired by the wonderful Buchla world of modules. There is no affiliation with any manufacturer; all trademarks belong to their owners. It is based on the schematics of an analogue random voltage module from the mid-1970s (referred to below as the "reference documentation" or "original").
 >
@@ -76,7 +76,7 @@ Inputs sit on the light background, outputs on dark plates.
 | `SHAPE` | movement of `OUT`, left smooth, right hard steps |
 | `CV` | controls `RATE`, adds to the knob |
 | `CLOCK` | input for an external clock |
-| `GATE` (jack), `PULSE`, `OUT` | outputs |
+| `GATE` (jack), `PULSE`, `STEP`, `OUT` | outputs; `STEP` always jumps in hard steps, independent of `SHAPE` |
 
 ### 2.3 Sample & Hold, Integrator, Noise
 
@@ -108,6 +108,7 @@ Azzardo has two kinds of connections. **Pulses** decide *when* something happens
 | Fluctuating `CLOCK` | input, pulse | sets the clock of the channel (optional) |
 | Fluctuating `PULSE` | output, pulse | signals each clock tick of the channel |
 | Fluctuating `GATE` | output, gate | starts with the pulse, length set by the `GATE` knob |
+| Fluctuating `STEP`, `OUT` | output, voltage | current random value as a step, or with the movement set by `SHAPE` |
 | Quantized `PULSE` | input, pulse | generates new random values |
 | Quantized `2^N`, `N+1` | output, voltage | current random value |
 | Stored `PULSE` | input, pulse | generates new random values |
@@ -183,6 +184,20 @@ A pulse at `PULSE` generates a new random value, for `EVEN` and `BELL` at the sa
 
 The knob has most effect between 25 and 75 %. The voltage at `CV` is scaled by `ATT` and added; 12 V correspond to the full knob travel.
 
+**Width of the bell:** By default the bell is as wide as in the original. In the middle position the values spread over almost the whole range, only slightly narrower than at `EVEN`. For a more pronounced cluster, choose 75 % or 50 % under *BELL width* in the [context menu](#az-menu) ([[#11. Context menu|Obsidian]]). The centre of the bell stays in the middle, and `DISTRIBUTION` keeps its full travel. 80 % of the values then lie between:
+
+| `DISTRIBUTION` | Original | 75 % | 50 % |
+|---|---|---|---|
+| 0 % | 0.3 and 4.9 V | 0.2 and 3.8 V | 0.2 and 3.0 V |
+| 25 % | 0.3 and 5.0 V | 0.2 and 3.9 V | 0.2 and 3.2 V |
+| 50 % | 1.6 and 8.2 V | 2.6 and 7.2 V | 3.4 and 6.5 V |
+| 75 % | 4.8 and 9.6 V | 5.9 and 9.7 V | 6.7 and 9.7 V |
+| 100 % | 5.1 and 9.6 V | 6.2 and 9.7 V | 7.0 and 9.7 V |
+
+At 75 % and 50 %, rare outliers are also drawn gently towards the middle. In the middle position all values therefore stay between 0.8 and 9.2 V (75 %) or 2.2 and 7.8 V (50 %).
+
+The change takes effect immediately, even without a new pulse.
+
 ### What does BELL show when DISTRIBUTION moves without a pulse?
 
 At any moment `BELL` carries exactly one voltage (with polyphony, one per channel). It depends on two things:
@@ -235,7 +250,7 @@ Two identical, independent random sources, each with its own clock. They run wit
 
 ### 6.2 PROB
 
-`PROB` sets how likely pulse and gate are: at 100 % they come every time, at 50 % on every second tick on average, at 0 % never. Pulse and gate are always dropped together. The voltage at `OUT` carries on unaffected.
+`PROB` sets how likely pulse and gate are: at 100 % they come every time, at 50 % on every second tick on average, at 0 % never. Pulse and gate are always dropped together. The voltages at `OUT` and `STEP` carry on unaffected.
 
 ### 6.3 GATE
 
@@ -255,7 +270,7 @@ The lower range is spread out so that short gates can be set precisely:
 
 When `RATE` changes, the share stays the same, so the gate becomes shorter or longer along with the clock. The shortest gate lasts 1 ms. The tooltip shows the share of the clock period.
 
-### 6.4 OUT and SHAPE
+### 6.4 OUT, SHAPE and STEP
 
 On every clock tick Fluctuating picks a new random value. `SHAPE` sets how `OUT` gets there:
 
@@ -265,7 +280,9 @@ On every clock tick Fluctuating picks a new random value. `SHAPE` sets how `OUT`
 
 In every position `OUT` uses almost the whole range from 0 to 10 V. From the middle onwards the voltage does not overshoot its target, which suits pitches. Above about 17 Hz `OUT` becomes more restless even in the smooth position.
 
-When `PROB` drops a pulse, `OUT` still moves to the new value.
+**`STEP`** always delivers the same random value as a hard step, whatever the position of `SHAPE`. Smooth and hard movement are therefore available at the same time: `STEP` jumps with the clock, `OUT` follows. In the smooth position `OUT` often does not quite reach the value before the next one arrives; the two move alike but do not hit the same voltages. With `SHAPE` fully right, `STEP` and `OUT` are identical.
+
+When `PROB` drops a pulse, `OUT` and `STEP` still move to the new value.
 
 ### 6.5 CLOCK: external clock
 
@@ -284,7 +301,7 @@ With a cable in `CLOCK`, the external clock sets the pace. Each channel has its 
 
 **`GATE`, `PROB` and `SHAPE`** work as usual. The clock period that `GATE` and `SHAPE` refer to is measured from the distance between the last two clock pulses. Until the second pulse Azzardo assumes 0.5 s.
 
-**The clock stops:** No more pulses and gates arrive. `OUT` still moves to its last value and stays there.
+**The clock stops:** No more pulses and gates arrive. `STEP` holds the last value, `OUT` still moves there and then stays put.
 
 **Which beat does the divided clock fall on?** Counting starts with the first clock pulse that arrives. After a pause of more than four clock intervals, counting starts again. When a sequencer stops and starts, the divided clock therefore falls on the first pulse again. There is no separate reset input.
 
@@ -380,6 +397,7 @@ A mono cable acts on all channels. If a polyphonic cable carries fewer channels 
 
 | Entry | Options | Default |
 |---|---|---|
+| **BELL width** | Original / 75% / 50% | Original |
 | **Sample & hold window** | 7 ms / 0.1 ms | 7 ms |
 | **Channels quantized** | Auto / 1–16 | Auto |
 | **Channels stored** | Auto / 1–16 | Auto |
@@ -395,10 +413,11 @@ The settings are saved with the patch.
 ## 12. Technical details
 
 - **Randomness from shift registers:** Like the original, Quantized and Stored use shift registers with feedback (17 and 15 bits). The sequence repeats after 131,071 and 32,767 pulses; at one pulse per second that is a good 36 and 9 hours. Because bits reappear in other positions a few pulses later, successive values are slightly related. That is part of the character.
-- **`BELL`:** weighted sum of all 15 register stages, kept in range by folding as in the original: values beyond the limit are folded back, not cut off.
+- **`BELL`:** weighted sum of all 15 register stages, kept in range by folding as in the original: values beyond the limit are folded back, not cut off. *BELL width* compresses the sum around its mean before folding and gently limits large deviations.
 - **Fluctuating:** Both channels sample the same noisy triangle oscillation, each with its own clock. A second-order lowpass follows whose cutoff moves with the clock; the ratios come from datasheet values of the original's optocouplers. Changes of `RATE` respond with a slight lag (2.5 ms upwards, 35 ms downwards).
 - **External clock:** With a cable in `CLOCK` each channel draws its own evenly distributed random values instead of sampling the triangle. Otherwise both channels would be identical on the same clock. The lag of `RATE` does not apply.
 - **`SHAPE`:** opens the filter exponentially up to one hundred times the clock. Fully right, the sampled value is output directly.
+- **`STEP`:** the sampled value before the filter, 0 to 10 V. In the original this voltage only exists inside the circuit.
 - **Voltage range of `OUT`:** The smoother the filter, the smaller the movement would become. A gain around 5 V compensates for this and eases gently into the limits at 0 and 10 V. In calculations, `OUT` lies between 0.8 and 9.3 V for 90 % of the time in the smooth position, up to about 17 Hz.
 - **`GATE`:** If a CV suddenly raises `RATE` a lot, a gate can start up to 1 ms after the pulse so that the pause is kept.
 - **Saving:** The patch stores the register states of Quantized and Stored, the values of Sample & Hold and the state of the integrator. After loading they continue from there. Fluctuating and Noise start afresh each time.
@@ -412,6 +431,7 @@ The settings are saved with the patch.
 ## 13. Patch ideas
 
 - **Wandering stage address:** Fluctuating `OUT` (`SHAPE` left, slow `RATE`) into the stage address CV input of Sofonisba, fast pulses into Strobe and all stages set to Slope. The address wanders across all 16 stages and the pitch glides between neighbouring ones – an organic, string-like movement.
+- **Smooth and hard from one source:** `SHAPE` left, `STEP` through a quantizer to pitch, `OUT` to a filter or a position in space. The timbre wanders after the melody.
 - **Two alternating voices:** see the example in [Pulses and voltages: what triggers what?](#az-pulses) ([[#3. Pulses and voltages: what triggers what?|Obsidian]]).
 - **Random melody with articulation:** Fluctuating `OUT` with `SHAPE` from the middle onwards through a quantizer to pitch, `GATE` to the envelope. `GATE` goes from staccato to legato, `PROB` adds rests. The pitch also changes during the rests.
 - **Pausing pitch and envelope together:** Instead of `OUT`, send the pulse to Stored `PULSE` and use `EVEN` for pitch. When a pulse is dropped, the note stays put as well.
@@ -458,7 +478,9 @@ The settings are saved with the patch.
 - **`GATE` with its own knob.** The length can be set independently of `RATE`, as a share of the clock period rather than in milliseconds. The gate therefore fits at any tempo, and a pause of one trigger width always remains at the end.
 - **Pulse and gate are dropped together.** `PROB` only sets the density, not the length.
 - **`SHAPE` from smooth to hard.** Smooth is the default; for other purposes I wanted steps as well.
+- **`STEP` as an output of its own.** Not brought out in the original, inspired by another Rack module. Smooth and hard movement can be used at the same time. The panel has grown from 20 to 24 HP for it.
 - **Full voltage range in the smooth position.** Without compensation `OUT` mostly stayed between 2 and 8 V. As a stage address for Sofonisba it hardly reached the outer stages.
 - **Sampling window of 7 ms as in the original.** In Rack it also makes up for the delay with which a new value arrives over a cable.
 - **`DISTRIBUTION` with a slightly larger range,** so that the centred bell sits in the middle of the knob.
+- **Selectable width of the bell.** The bell of the original was too wide for me. The original remains the default so that existing patches sound the same.
 - **LEDs flash instead of showing the voltage.** Quantized and Stored hold their value, so a plain voltage display was lit all the time.

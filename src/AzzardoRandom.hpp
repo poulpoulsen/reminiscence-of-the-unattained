@@ -165,10 +165,20 @@ struct QuantizedRandom {
 static const float DIST_MIN = 0.f;
 static const float DIST_MAX = 12.f;
 
+// Mittelwert der Bitsumme ueber die volle Periode. Um diesen Punkt wird die
+// Glocke gestaucht, damit ihre Lage bei jeder Breite gleich bleibt.
+static const float BELL_CENTER = 8.977f;
+
+// Weiche Grenze fuer die Abweichung vom Mittelwert, wenn die Glocke schmaler
+// gestellt ist. Die Bitsumme weicht hoechstens um ca. 9 V ab; der Kern bleibt
+// fast unveraendert, nur seltene Ausreisser werden herangezogen.
+static const float BELL_LIMIT = 5.6f;
+
 struct StoredRandom {
 	StoredRegister reg;
 	float even = 0.f;  // 0..10 V
 	float sum = 0.f;   // Bitsumme fuer BELL, 0..ca. 17,95 V
+	float squeezed = 0.f;  // Abweichung von BELL_CENTER, weich begrenzt
 
 	StoredRandom() {
 		update();
@@ -203,6 +213,7 @@ struct StoredRandom {
 			if (reg.stage(i + 1))
 				current += 10.f / RB[i];
 		sum = 18.f * current;  // 18k Rueckkopplung
+		squeezed = BELL_LIMIT * std::tanh((sum - BELL_CENTER) / BELL_LIMIT);
 	}
 
 	float outEven() const {
@@ -211,8 +222,13 @@ struct StoredRandom {
 
 	// dist = Regler + CV in Volt. Wirkt sofort, auch zwischen zwei Pulsen.
 	// 0 V: Werte haeufen sich unten, 6 V: Glocke, 12 V: Werte oben.
-	float outBell(float dist) const {
-		return clampf(fold(15.f - clampf(dist, DIST_MIN, DIST_MAX) - sum),
+	// width = Breite der Glocke: 1 = wie Vorlage, kleiner = schmaler. Gestaucht
+	// wird vor der Faltung, DISTRIBUTION behaelt so den vollen Weg.
+	float outBell(float dist, float width = 1.f) const {
+		float s = sum;
+		if (width != 1.f)
+			s = BELL_CENTER + width * squeezed;
+		return clampf(fold(15.f - clampf(dist, DIST_MIN, DIST_MAX) - s),
 			0.f, 10.f);
 	}
 
