@@ -1,16 +1,22 @@
-// PanneggioCore.hpp – Engine für Panneggio (Wavefolder), Schritt 1:
-// Falter mit TIMBRE und SYMMETRY. Der zweite Former und ORDER folgen in Schritt 2.
+// PanneggioCore.hpp – Engine für Panneggio (Wavefolder):
+// Falter und zweiter Former mit TIMBRE, SYMMETRY und ORDER.
 //
 // Rack-frei (C++11), Tests: tests/test_panneggio_core.cpp und
 // tests/test_panneggio_simd.cpp. Alle Bausteine sind Templates über den
 // Rechentyp T (float oder rack::simd::float_4), wie in FreqShiftCore.hpp.
 // Von dort kommen auch Halbband-FIR, Hochpass und vselect().
 //
-// Signalweg eines Kanals:
+// Signalweg eines Kanals, wenn nur IN gesteckt ist:
 //
 //   IN ─► x TIMBRE ─► + SYMMETRY ─► hoch ─► Falter ─► Ausgangsstufe
 //                                                          │
 //              OUT ◄─ x Ausgangsfaktor ◄─ Hochpass ◄─ herunter
+//
+// Mit TRI kommt der zweite Former dazu (TriShaperT), ORDER blendet über:
+//
+//   IN (oder, ohne IN, ein aus TRI geformter Sinus) ─► Falter ─► herunter ─┐
+//                                                                          ├─► ORDER ─► OUT
+//   TRI ─► hoch ─► zweiter Former (mit TIMBRE und SYMMETRY) ─► herunter ───┘
 //
 // Zwei Ausgangsstufen stehen zur Wahl (Kontextmenü "Output stage"):
 //   STAGE_CIRCUIT  Tiefpass und Begrenzer teilen sich eine Rückkopplung, dazu
@@ -21,10 +27,14 @@
 // TIMBRE und SYMMETRY wirken davor auf der Basisrate: Sie multiplizieren und
 // addieren nur, neue Frequenzen entstehen dabei höchstens als Summe aus Signal
 // und CV (wie bei jedem VCA). Das spart zwei weitere Hochtast-Filter.
+// Mit TRI entstehen Sinus und zweiter Former erst in der hohen Rate, dann werden
+// TIMBRE und SYMMETRY ebenfalls hochgetastet. ORDER mischt nach dem Heruntertasten.
 
 #pragma once
 #include <cmath>
 #include <cstring>
+#include <utility>
+#include <vector>
 #include "FreqShiftCore.hpp"
 
 namespace panneggio {
@@ -67,6 +77,15 @@ struct Const {
 	static constexpr float OUT_GAIN_CIRCUIT = 4.f;
 	// TIMBRE zugedreht: 1,25 V * 3,3k / (68k + 3,3k) * (1 + 33k / 15k)
 	static constexpr float DRIVE_MIN_CIRCUIT = 0.185f;
+
+	// --- Zweiter Former ---
+	static constexpr float TRI_REF = 5.f;         // ±5 V an TRI ...
+	static constexpr float TRI_PEAK = 2.5f;       // ... sind ±2,5 V Dreieck in der Schaltung
+	static constexpr float SINE_PEAK = 1.25f;     // Sinus in der Schaltung
+	static constexpr float OUT_GAIN_SHAPER = 4.f; // ±1,25 V -> ±5 V, bei beiden Ausgangsstufen
+	static constexpr float TURN_HYST = 0.05f;     // V an TRI: so weit muss das Dreieck zurücklaufen
+	static constexpr float SUPPLY = 13.f;         // V, größte Ausgangsspannung der Verstärker
+	static constexpr float ORDER_CV_FULL = 10.f;  // 10 V = voller Reglerweg
 };
 
 // Ausgangsstufe (Zahlenwerte gehen ins JSON, daher nicht umsortieren)
@@ -302,6 +321,353 @@ struct CircuitStageT {
 };
 
 // ---------------------------------------------------------------------------
+// Zweiter Former: macht aus Dreieck und Laufrichtung eine Säge mit Absatz in
+// der Mitte und überblendet sie mit dem Sinus.
+//
+//   X = Dreieck hinter zwei antiparallelen Dioden (tote Zone um 0 V)
+//   S = +X, solange das Dreieck steigt, -X, solange es fällt, mal SAW_GAIN
+//       -> Säge mit doppelter Frequenz, Sprung an jeder Dreieckspitze
+//   W = S, aber eine Halbwelle des Dreiecks mal Faktor a (SYMMETRY)
+//         a = +1: Säge bleibt, nur gerade Obertöne
+//         a = -1: rechteckartig mit Kerbe, nur ungerade Obertöne
+//   Ausgang = Überblendung Sinus -> W über ein Vactrol (TIMBRE)
+// ---------------------------------------------------------------------------
+struct ShaperTables {
+	static const int SIZE = 1024;
+	static constexpr float KNEE_MAX = 8.f;        // V, Ende der Tabelle für X
+	// Verstärkung hinter den Dioden: steigend 1 + 47k/100k = 1,47, fallend
+	// 47k/33k = 1,42. Hier der Mittelwert, damit die Mitte von SYMMETRY
+	// wirklich symmetrisch ist.
+	static constexpr float SAW_GAIN = 1.447f;
+
+	float knee[SIZE + 1];     // X über |Dreieck|
+	float conduct[SIZE + 1];  // u = 22k / Vactrolwiderstand, über TIMBRE
+	float level[SIZE + 1];    // Pegelausgleich, über TIMBRE
+
+	static const ShaperTables& get() {
+		static const ShaperTables t;
+		return t;
+	}
+
+	// Spannung hinter den Dioden: Diodenstrom = Strom durch die Last
+	static double diodeNode(double t) {
+		// Last 10k, dazu je nach Laufrichtung 47k oder 33k; Mittelwert
+		const double load = 1.0 / (1.0 / 10e3 + 0.5 / 47e3 + 0.5 / 33e3);
+		double lo = 0.0, hi = t;
+		for (int i = 0; i < 60; i++) {
+			double x = 0.5 * (lo + hi);
+			double diode = 2.0 * 2.5e-9 * std::sinh((t - x) / 0.0453);
+			if (x / load > diode) hi = x; else lo = x;
+		}
+		return 0.5 * (lo + hi);
+	}
+
+	ShaperTables() {
+		for (int i = 0; i <= SIZE; i++) knee[i] = (float) diodeNode((double) KNEE_MAX * i / SIZE);
+		const double sawPeak = SAW_GAIN * diodeNode(Const::TRI_PEAK);
+		for (int i = 0; i <= SIZE; i++) {
+			// LED-Strom bis 8,33 mA (15 V / 1,8k), linear über TIMBRE. Im
+			// Vorbild beginnt er erst bei 17 % des Reglerwegs; hier wie beim
+			// Falter ohne tote Zone. Widerstand: Datenblatt-Näherung wie in
+			// AnnaMariaLpg.hpp. Der Vactrol-Typ steht nicht am Plan (ANNAHME).
+			double cur = 15.0 / 1.8e3 * i / SIZE;
+			double u = (i == 0) ? 0.0 : 22e3 / (3.464 / std::pow(cur, 1.4) + 1136.2);
+			conduct[i] = (float) u;
+			// Gleichstromfall: Ausgang = c * W + e * Sinus. Der Ausgleich hält
+			// die Spitze bei 1,25 V (am Plan stehen 2,5 V Spitze-Spitze).
+			double q = u / (1.0 + u);
+			double c = MIX * (u / (u + 1.0 + q)) * q;
+			double e = MIX * (q / (u + 1.0 + q) * q + 1.0 / (1.0 + u)) - (MIX - 1.0);
+			level[i] = (float) (Const::SINE_PEAK / (c * sawPeak + std::fabs(e) * Const::SINE_PEAK));
+		}
+	}
+	static constexpr double MIX = 1.0 + 12.0 / 22.0;   // Ausgangsverstärker, 12k und 22k
+
+	// Alle Kanäle nachschlagen, pos = 0..SIZE
+	template <typename T>
+	static T lookup(const float* table, const T& pos) {
+		T y = T(0.f);
+		for (int l = 0; l < asdrubale::Lanes<T>::N; l++) {
+			float p = asdrubale::Lanes<T>::get(pos, l);
+			if (!(p > 0.f)) p = 0.f;
+			if (p > (float) SIZE - 0.001f) p = (float) SIZE - 0.001f;
+			int i = (int) p;
+			asdrubale::Lanes<T>::set(y, l, table[i] + (p - (float) i) * (table[i + 1] - table[i]));
+		}
+		return y;
+	}
+};
+
+// ---------------------------------------------------------------------------
+// minBLEP: bandbegrenzter Sprung mit kleinster Verzögerung. Eigene Fassung,
+// weil die aus dem Rack-SDK gegen Rack gelinkt werden müsste (Tests laufen ohne).
+// ---------------------------------------------------------------------------
+struct MinBlepTable {
+	static const int ZERO = 16;               // Nulldurchgänge je Seite
+	static const int OVER = 32;               // Stützstellen je Sample
+	static const int LENGTH = 2 * ZERO;       // Samples
+	float residual[LENGTH * OVER + 2];        // Sprungantwort minus 1
+
+	static const MinBlepTable& get() {
+		static const MinBlepTable t;
+		return t;
+	}
+
+	static const int FFT_SIZE = 8192;
+	static void fft(double* re, double* im, bool inverse) {
+		const int n = FFT_SIZE;
+		for (int i = 1, j = 0; i < n; i++) {
+			int bit = n >> 1;
+			for (; j & bit; bit >>= 1) j ^= bit;
+			j ^= bit;
+			if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+		}
+		for (int len = 2; len <= n; len <<= 1) {
+			double ang = (inverse ? 2.0 : -2.0) * asdrubale::PI_D / len;
+			for (int k = 0; k < len / 2; k++) {
+				double wr = std::cos(ang * k), wi = std::sin(ang * k);
+				for (int i = k; i < n; i += len) {
+					int j = i + len / 2;
+					double xr = re[j] * wr - im[j] * wi, xi = re[j] * wi + im[j] * wr;
+					re[j] = re[i] - xr; im[j] = im[i] - xi;
+					re[i] += xr; im[i] += xi;
+				}
+			}
+		}
+		if (inverse) for (int i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+	}
+
+	MinBlepTable() {
+		const int n = LENGTH * OVER;
+		std::vector<double> re(FFT_SIZE, 0.0), im(FFT_SIZE, 0.0);
+		// sinc mit Blackman-Harris-Fenster
+		for (int i = 0; i < n; i++) {
+			double x = (double) (i - n / 2) / OVER * asdrubale::PI_D;
+			double w = 2.0 * asdrubale::PI_D * i / n;
+			double win = 0.35875 - 0.48829 * std::cos(w) + 0.14128 * std::cos(2.0 * w) - 0.01168 * std::cos(3.0 * w);
+			re[i] = win * (i == n / 2 ? 1.0 : std::sin(x) / x);
+		}
+		// Minimalphasig über das reelle Cepstrum
+		fft(re.data(), im.data(), false);
+		for (int i = 0; i < FFT_SIZE; i++) {
+			re[i] = std::log(std::fmax(std::sqrt(re[i] * re[i] + im[i] * im[i]), 1e-7));
+			im[i] = 0.0;
+		}
+		fft(re.data(), im.data(), true);
+		for (int i = 0; i < FFT_SIZE; i++) {
+			im[i] = 0.0;
+			if (i > 0 && i < FFT_SIZE / 2) re[i] *= 2.0;
+			else if (i > FFT_SIZE / 2) re[i] = 0.0;
+		}
+		fft(re.data(), im.data(), false);
+		for (int i = 0; i < FFT_SIZE; i++) {
+			double m = std::exp(re[i]), ph = im[i];
+			re[i] = m * std::cos(ph);
+			im[i] = m * std::sin(ph);
+		}
+		fft(re.data(), im.data(), true);
+		// Aufsummieren zum Sprung, Endwert 1
+		double sum = 0.0, total = 0.0;
+		for (int i = 0; i < n; i++) total += re[i];
+		residual[0] = -1.f;
+		for (int i = 0; i < n; i++) {
+			sum += re[i];
+			residual[i + 1] = (float) (sum / total - 1.0);
+		}
+		residual[n + 1] = 0.f;
+	}
+};
+
+template <typename T>
+struct MinBlepT {
+	static const int LENGTH = MinBlepTable::LENGTH;
+	T buf[LENGTH];
+	int pos = 0;
+
+	MinBlepT() { reset(); }
+	void reset() {
+		for (int i = 0; i < LENGTH; i++) buf[i] = T(0.f);
+		pos = 0;
+	}
+	// Sprung der Höhe delta in Kanal lane, "ago" Samples (0..1) vor jetzt
+	void insert(const MinBlepTable& table, int lane, float ago, float delta) {
+		float p = ago * (float) MinBlepTable::OVER;
+		int i0 = (int) p;
+		float frac = p - (float) i0;
+		for (int j = 0; j < LENGTH; j++) {
+			int i = i0 + j * MinBlepTable::OVER;
+			float a = table.residual[i];
+			float b = (i + 1 <= LENGTH * MinBlepTable::OVER) ? table.residual[i + 1] : 0.f;
+			T& cell = buf[(pos + j) % LENGTH];
+			asdrubale::Lanes<T>::set(cell, lane, asdrubale::Lanes<T>::get(cell, lane) + delta * (a + frac * (b - a)));
+		}
+	}
+	T next() {
+		T y = buf[pos];
+		buf[pos] = T(0.f);
+		pos = (pos + 1) % LENGTH;
+		return y;
+	}
+};
+
+// Dreieck (±5 V) zu Sinus (±1). Lautere Dreiecke bleiben an der Spitze stehen,
+// dort ist die Steigung 0, es gibt also keinen Knick.
+template <typename T>
+inline T triToSine(T tri) {
+	const float ref = Const::TRI_REF;
+	T u = tri / ref;
+	u = vselect(u > T(1.f), T(1.f), u);
+	u = vselect(u < T(-1.f), T(-1.f), u);
+	T q = u * u;
+	// sin(pi/2 * u), Taylor bis u^11, Fehler unter 1e-7
+	return u * (1.5707963f + q * (-0.64596410f + q * (0.079692626f + q * (-0.0046817541f + q * (0.00016044118f + q * -3.5988432e-6f)))));
+}
+
+template <typename T>
+struct TriShaperT {
+	typedef asdrubale::Lanes<T> L;
+	const ShaperTables* tables;
+	const MinBlepTable* blepTable;
+	MinBlepT<T> blep;
+	float kFilter = 0.f;
+
+	T x1, x2, x3;      // TRI, hohe Rate
+	T next1, cur, prev, prev2;   // um ein halbes Sample versetztes TRI
+	T dir;             // Laufrichtung: +1 steigt, -1 fällt
+	T top;             // letzter Extremwert, in Laufrichtung gezählt
+	T mid, midRate;    // Knoten am Kondensator (2n) und seine Änderung
+
+	TriShaperT() : tables(&ShaperTables::get()), blepTable(&MinBlepTable::get()) { reset(); }
+
+	void setRate(float fs) { kFilter = 0.5f / (fs * 22e3f * 2e-9f); }
+
+	void reset() {
+		x1 = x2 = x3 = next1 = cur = prev = prev2 = top = mid = midRate = T(0.f);
+		dir = T(1.f);
+		blep.reset();
+	}
+
+	// Faktor der beiden Dreieckhälften. In der Mitte -1/+1 (ungerade Obertöne),
+	// an beiden Anschlägen Säge (gerade Obertöne), links und rechts gespiegelt.
+	// Die leichte Krümmung kommt aus der Regelschleife des Vactrols. Dort reicht
+	// a von +1,02 bis -1,17, hier auf genau +1 .. -1 gesetzt.
+	static T symmetryFactor(const T& tri, const T& sym) {
+		T q = vselect(sym < T(0.f), T(0.f) - sym, sym);
+		T a = 2.f * q * (0.732f + 0.268f * q) - 1.f;
+		T pos = vselect(sym > T(0.f), T(-1.f), a);
+		T neg = vselect(sym > T(0.f), T(0.f) - a, T(1.f));
+		return vselect(tri > T(0.f), pos, neg);
+	}
+
+	// Säge mit Absatz bei Dreieckwert tri [V an TRI] und Laufrichtung d
+	T wave(const T& tri, const T& d, const T& sym) const {
+		const float toCircuit = Const::TRI_PEAK / Const::TRI_REF;
+		const float gain = ShaperTables::SAW_GAIN;
+		const float perVolt = (float) ShaperTables::SIZE / ShaperTables::KNEE_MAX * toCircuit;
+		T mag = vselect(tri < T(0.f), T(0.f) - tri, tri);
+		T x = ShaperTables::lookup(tables->knee, mag * perVolt);
+		x = vselect(tri < T(0.f), T(0.f) - x, x);
+		return gain * d * x * symmetryFactor(tri, sym);
+	}
+
+	// Polynom vierten Grades durch fünf Nachbarwerte, 0 = mittlerer Wert
+	struct Poly {
+		float c0, c1, c2, c3, c4;
+		Poly(float a, float b, float c, float d, float e) {
+			c0 = c;
+			c1 = (a - 8.f * b + 8.f * d - e) / 12.f;
+			c2 = (16.f * (b + d) - a - e - 30.f * c) / 24.f;
+			c3 = (e - 2.f * d + 2.f * b - a) / 12.f;
+			c4 = (a + e - 4.f * (b + d) + 6.f * c) / 24.f;
+		}
+		float at(float t) const { return c0 + t * (c1 + t * (c2 + t * (c3 + t * c4))); }
+		float slope(float t) const { return c1 + t * (2.f * c2 + t * (3.f * c3 + t * 4.f * c4)); }
+	};
+
+	// Umkehrpunkt in Kanal l prüfen. Das Dreieck hat gekippt, sobald es um
+	// TURN_HYST vom Extremwert zurückgelaufen ist. Extremwert und Durchgang
+	// liegen zwischen den Samples, beide kommen aus dem Polynom. Säße der
+	// Sprung auf dem Abtastraster, würde er zittern und rauschen.
+	void turn(int l, float next2, const T& sym, T& w) {
+		const float d = L::get(dir, l);
+		const float uc = d * L::get(cur, l);
+		const Poly poly(d * L::get(prev2, l), d * L::get(prev, l), uc, d * L::get(next1, l), d * next2);
+		float peak = L::get(top, l);         // enthält uc schon
+		float lo = -1.f, hi = 0.f;
+		if (poly.slope(-1.f) > 0.f && poly.slope(0.f) < 0.f) {
+			// Spitze zwischen prev und cur: Nullstelle der Steigung. Liegt sie erst
+			// hinter cur, ist der nächste Aufruf zuständig.
+			float a = -1.f, b = 0.f;
+			for (int i = 0; i < 16; i++) {
+				float m = 0.5f * (a + b);
+				if (poly.slope(m) > 0.f) a = m; else b = m;
+			}
+			lo = 0.5f * (a + b);
+			peak = std::fmax(peak, poly.at(lo));
+			L::set(top, l, peak);
+		}
+		const float thr = peak - Const::TURN_HYST;
+		if (uc >= thr) return;
+		for (int i = 0; i < 16; i++) {
+			float m = 0.5f * (lo + hi);
+			if (poly.at(m) > thr) lo = m; else hi = m;
+		}
+		// Beide Laufrichtungen liefern dort dieselbe Höhe mit anderem Vorzeichen
+		const float s = L::get(sym, l);
+		const float before = L::get(wave(T(d * thr), T(d), T(s)), l);
+		blep.insert(*blepTable, l, -0.5f * (lo + hi), -2.f * before);
+		L::set(dir, l, -d);
+		L::set(top, l, -uc);
+		L::set(w, l, L::get(wave(T(d * uc), T(-d), T(s)), l));
+	}
+
+	// Laufzeit: 3,5 Samples der hohen Rate (1,5 für das Zwischenwert-Filter, 2
+	// für den Blick nach vorn). Der halbe Schritt passt zur ADAA des Falters.
+	T process(T in, T timbre, T sym) {
+		T next2 = (9.f * (x1 + x2) - (in + x3)) * 0.0625f;
+		x3 = x2; x2 = x1; x1 = in;
+
+		T w = wave(cur, dir, sym);
+		// Alles in Laufrichtung gezählt, das Dreieck läuft also immer "nach oben"
+		T up = dir * prev, uc = dir * cur, un = dir * next1;
+		// Spitze bei cur oder prev, oder schon weit genug zurückgelaufen
+		T up2 = dir * prev2;
+		T event = vselect(uc > un, vselect(uc < up, T(0.f), T(1.f)), T(0.f));
+		event = vselect(up > uc, vselect(up < up2, event, T(1.f)), event);
+		event = vselect(uc < top - Const::TURN_HYST, T(1.f), event);
+		top = vselect(uc > top, uc, top);
+		for (int l = 0; l < L::N; l++)
+			if (L::get(event, l) > 0.f) turn(l, L::get(next2, l), sym, w);
+
+		// --- Signal bei cur
+		w += blep.next();
+		// Mehr geben die Verstärker nicht her. Greift nur, wenn sich bei Rauschen
+		// an TRI viele Sprünge überlagern.
+		const float rail = Const::SUPPLY;
+		w = vselect(w > T(rail), T(rail), w);
+		w = vselect(w < T(-rail), T(-rail), w);
+		T sine = triToSine(cur) * 1.25f;
+		prev2 = prev;
+		prev = cur;
+		cur = next1;
+		next1 = next2;
+
+		// --- Überblendung Sinus -> Säge
+		// 22k * 2n * dM/dt = (W - M) * u - M - (M - Sinus) * u / (1 + u), Trapezregel
+		T u = ShaperTables::lookup(tables->conduct, timbre * (float) ShaperTables::SIZE);
+		T comp = ShaperTables::lookup(tables->level, timbre * (float) ShaperTables::SIZE);
+		T q = u / (1.f + u);
+		T drive = w * u + sine * q;
+		T load = u + 1.f + q;
+		mid = (mid + kFilter * (midRate + drive)) / (1.f + kFilter * load);
+		midRate = drive - load * mid;
+		const float mix = (float) ShaperTables::MIX;
+		T node = (mid * u + sine) / (1.f + u);
+		return comp * (mix * node - (mix - 1.f) * sine);
+	}
+};
+
+// ---------------------------------------------------------------------------
 // Überabtastung: Auswahl im Kontextmenü (Zahlenwerte gehen ins JSON, daher
 // nicht umsortieren)
 // ---------------------------------------------------------------------------
@@ -333,6 +699,10 @@ struct InputT {
 	T symmetry = T(0.f);     // Regler SYMMETRY -1..+1
 	T symmetryCv = T(0.f);   // [V]
 	T symmetryAtt = T(0.f);  // Attenuverter -1..+1
+	T tri = T(0.f);          // TRI [V]
+	T order = T(0.f);        // Regler ORDER 0..1 (0 = Falter, 1 = zweiter Former)
+	T orderCv = T(0.f);      // [V]
+	T orderAtt = T(0.f);     // Attenuverter -1..+1
 };
 
 template <typename T>
@@ -358,6 +728,22 @@ struct VoiceT {
 	asdrubale::DcBlock1T<T> couplingIn;
 	CircuitStageT<T> circuit;
 
+	// Belegung der Eingänge. Nur IN: reiner Falter, ORDER ohne Wirkung. Nur TRI:
+	// ein Sinus aus TRI speist den Falter. Beide: zwei unabhängige Klänge.
+	bool inConnected = true;
+	bool triConnected = false;
+
+	// Nur mit TRI in Betrieb
+	asdrubale::Upsampler2T<T> upTri[MAX_STAGES], upTimbre[MAX_STAGES], upSymmetry[MAX_STAGES];
+	asdrubale::Decimator2T<T> dnShaper[MAX_STAGES];
+	TriShaperT<T> shaper;
+	static const int HOLD = 3;
+	T sigHold[HOLD], directHold[HOLD], triHold[HOLD];   // gleicht die Laufzeit des zweiten Formers aus
+	static const int ORDER_DELAY = 64;
+	T orderLine[ORDER_DELAY];
+	int orderPos = 0;
+	bool triWasConnected = false;
+
 	VoiceT() { configure(44100.f, OS_AUTO); }
 
 	// Bei Wechsel von Abtastrate, Überabtastung oder Ausgangsstufe aufrufen (setzt zurück)
@@ -368,6 +754,7 @@ struct VoiceT {
 		coupling.setCutoff(Const::COUPLING_HZ, hostRate);
 		couplingIn.setCutoff(Const::COUPLING_HZ, hostRate * (float) (1 << stages));
 		circuit.setRate(hostRate * (float) (1 << stages));
+		shaper.setRate(hostRate * (float) (1 << stages));
 		reset();
 	}
 
@@ -382,6 +769,20 @@ struct VoiceT {
 		coupling.reset();
 		couplingIn.reset();
 		circuit.reset();
+		resetTri();
+	}
+
+	void resetTri() {
+		for (int i = 0; i < MAX_STAGES; i++) {
+			upTri[i].reset();
+			upTimbre[i].reset();
+			upSymmetry[i].reset();
+			dnShaper[i].reset();
+		}
+		shaper.reset();
+		for (int i = 0; i < HOLD; i++) sigHold[i] = directHold[i] = triHold[i] = T(0.f);
+		for (int i = 0; i < ORDER_DELAY; i++) orderLine[i] = T(0.f);
+		orderPos = 0;
 	}
 
 	int factor() const { return 1 << stages; }
@@ -391,15 +792,29 @@ struct VoiceT {
 		return vselect(y > T(hi), T(hi), y);
 	}
 
+	// Regler und CV zusammengefasst, an den Anschlägen begrenzt
+	static T timbreOf(const InputT<T>& in) {
+		return clampT(in.timbre + in.timbreCv * in.timbreAtt / Const::TIMBRE_CV_FULL, 0.f, 1.f);
+	}
+	static T symmetryOf(const InputT<T>& in) {
+		return clampT(in.symmetry + in.symmetryCv * in.symmetryAtt / Const::SYM_CV_FULL, -1.f, 1.f);
+	}
+	// Anteil des zweiten Formers, 0..1. Im Vorbild teilen sich zwei Vactrols einen
+	// festen Strom; die Rechnung aus den Bauteilen weicht höchstens 0,02 von
+	// dieser S-Kurve ab.
+	static T orderOf(const InputT<T>& in) {
+		T o = clampT(in.order + in.orderCv * in.orderAtt / Const::ORDER_CV_FULL, 0.f, 1.f);
+		return o * o * (3.f - 2.f * o);
+	}
+
 	// Spannung am Eingang des Falters
-	T drive(const InputT<T>& in) const {
+	T folderInput(const T& sig, const T& tim, const T& sym) const {
 		const float dMin = (outputStage == STAGE_CIRCUIT) ? Const::DRIVE_MIN_CIRCUIT : Const::DRIVE_MIN;
 		const float dMax = Const::DRIVE_MAX, inRef = Const::IN_REF;
-		T tim = clampT(in.timbre + in.timbreCv * in.timbreAtt / Const::TIMBRE_CV_FULL, 0.f, 1.f);
-		T sym = clampT(in.symmetry + in.symmetryCv * in.symmetryAtt / Const::SYM_CV_FULL, -1.f, 1.f);
 		float symVolt = symmetryExtended ? Const::SYM_EXTENDED : Const::SYM_NORMAL;
-		return in.sig * (T(dMin) + tim * (dMax - dMin)) / inRef + sym * symVolt;
+		return sig * (T(dMin) + tim * (dMax - dMin)) / inRef + sym * symVolt;
 	}
+	T drive(const InputT<T>& in) const { return folderInput(in.sig, timbreOf(in), symmetryOf(in)); }
 
 	// Hochtasten in buf (buf[0] = Eingangswert), je Stufe eine Verdopplung
 	void upsample(asdrubale::Upsampler2T<T>* filters, T* buf) {
@@ -411,18 +826,68 @@ struct VoiceT {
 		}
 	}
 
+	void downsample(asdrubale::Decimator2T<T>* filters, T* buf) {
+		for (int s = stages - 1; s >= 0; s--) {
+			int m = 1 << s;
+			for (int i = 0; i < m; i++) buf[i] = filters[s].process(buf[2 * i], buf[2 * i + 1]);
+		}
+	}
+
+	// HOLD Samples Verzögerung (hohe Rate)
+	static T hold(T* line, const T& x) {
+		T y = line[HOLD - 1];
+		for (int i = HOLD - 1; i > 0; i--) line[i] = line[i - 1];
+		line[0] = x;
+		return y;
+	}
+
 	T process(const InputT<T>& in) {
 		const bool useCircuit = (outputStage == STAGE_CIRCUIT);
 		const int n = 1 << stages;
-		T buf[MAX_FACTOR];
-		buf[0] = drive(in);
-		upsample(up, buf);
+		T buf[MAX_FACTOR], direct[MAX_FACTOR], second[MAX_FACTOR];
+
+		// TRI neu gesteckt: nicht mit altem Filterinhalt beginnen
+		if (triConnected && !triWasConnected) resetTri();
+		triWasConnected = triConnected;
+
+		if (inConnected || !triConnected) {
+			buf[0] = drive(in);
+			upsample(up, buf);
+			if (useCircuit) {
+				// Das Eingangssignal läuft durch gleiche Filter, damit es zeitgleich ankommt
+				direct[0] = in.sig * Const::CIRCUIT_SCALE;
+				upsample(upDirect, direct);
+			}
+		}
+		if (triConnected) {
+			T tri[MAX_FACTOR], tim[MAX_FACTOR], sym[MAX_FACTOR];
+			tri[0] = in.tri;
+			tim[0] = timbreOf(in);
+			sym[0] = symmetryOf(in);
+			upsample(upTri, tri);
+			upsample(upTimbre, tim);
+			upsample(upSymmetry, sym);
+			for (int i = 0; i < n; i++) {
+				// Das Filter schwingt bei Sprüngen der CV etwas über
+				tim[i] = clampT(tim[i], 0.f, 1.f);
+				sym[i] = clampT(sym[i], -1.f, 1.f);
+				second[i] = shaper.process(tri[i], tim[i], sym[i]);
+				T late = hold(triHold, tri[i]);
+				if (inConnected) {
+					buf[i] = hold(sigHold, buf[i]);
+					if (useCircuit) direct[i] = hold(directHold, direct[i]);
+				}
+				else {
+					const float inRef = Const::IN_REF;
+					T sine = inRef * triToSine(late);
+					buf[i] = folderInput(sine, tim[i], sym[i]);
+					direct[i] = sine * Const::CIRCUIT_SCALE;
+				}
+			}
+			downsample(dnShaper, second);
+		}
 
 		if (useCircuit) {
-			// Das Eingangssignal läuft durch gleiche Filter, damit es zeitgleich ankommt
-			T direct[MAX_FACTOR];
-			direct[0] = in.sig * Const::CIRCUIT_SCALE;
-			upsample(upDirect, direct);
 			for (int i = 0; i < n; i++) {
 				T y = folder.process(buf[i]);
 				T ac = couplingIn.process(y);
@@ -437,13 +902,21 @@ struct VoiceT {
 				buf[i] = softLimit<T>(lowpassOn ? lp : y);
 			}
 		}
+		downsample(dn, buf);
 
-		for (int s = stages - 1; s >= 0; s--) {
-			int m = 1 << s;
-			for (int i = 0; i < m; i++) buf[i] = dn[s].process(buf[2 * i], buf[2 * i + 1]);
+		const float gain = useCircuit ? Const::OUT_GAIN_CIRCUIT : Const::OUT_GAIN;
+		if (triConnected) {
+			// ORDER um die Laufzeit der Filter verzögert, damit es zugleich mit
+			// TIMBRE und SYMMETRY wirkt
+			static const int LATENCY[MAX_STAGES + 1] = {4, 25, 35, 41};
+			orderLine[orderPos] = orderOf(in);
+			T w = orderLine[(orderPos + ORDER_DELAY - LATENCY[stages]) % ORDER_DELAY];
+			orderPos = (orderPos + 1) % ORDER_DELAY;
+			// Auf den Pegel des Falters umgerechnet, damit ein Hochpass genügt
+			const float level = Const::OUT_GAIN_SHAPER / gain;
+			buf[0] += w * (second[0] * level - buf[0]);
 		}
 		// Läuft wie der Tiefpass immer mit, damit er beim Einschalten eingeschwungen ist
-		const float gain = useCircuit ? Const::OUT_GAIN_CIRCUIT : Const::OUT_GAIN;
 		T ac = coupling.process(buf[0]);
 		return gain * (couplingOn ? ac : buf[0]);
 	}

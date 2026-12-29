@@ -7,11 +7,12 @@
 // "Panneggio": polyphoner Wavefolder. Engine in PanneggioCore.hpp
 // (rack-frei, Tests in tests/).
 //
-// Stand Schritt 1: IN -> TIMBRE -> SYMMETRY -> Falter -> OUT.
-// ORDER (Regler, Abschwächer, CV) und TRI sind auf dem Panel und in den Enums
-// schon angelegt, damit Patches beim Ausbau gültig bleiben. Sie haben bis zum
-// Einbau des zweiten Formers (Schritt 2) keine Wirkung auf den Klang; die
-// Tooltips sagen das (NOT_YET).
+// IN -> TIMBRE -> SYMMETRY -> Falter; TRI -> zweiter Former (ebenfalls mit
+// TIMBRE und SYMMETRY); ORDER blendet vom Falter zum zweiten Former über.
+// Belegung der Eingänge:
+//   nur IN        reiner Falter, ORDER ohne Wirkung
+//   nur TRI       ein Sinus aus TRI speist den Falter, beide Wege in Phase
+//   IN und TRI    zwei unabhängige Klänge
 //
 // Polyphon im Minerva-Muster: jeder der 16 Kanäle hat eigene Werte für alle
 // Regler (96 echte Rack-Params). Die GUI zeigt nur den gewählten Kanal
@@ -31,8 +32,6 @@ static constexpr int NUM_CH = 16;
 static constexpr int NUM_GROUPS = NUM_CH / 4;   // je 4 Kanäle in einem float_4
 using simd::float_4;
 enum ParamType { PT_TIMBRE, PT_TIMBRE_ATT, PT_SYMMETRY, PT_SYMMETRY_ATT, PT_ORDER, PT_ORDER_ATT, NUM_PT };
-
-static const char* const NOT_YET = "No function yet (second shaper not built in).";
 
 // Index eines Params: je Reglerart ein zusammenhängender 16er-Block.
 static inline int paramIndex(int type, int ch) {
@@ -108,16 +107,17 @@ struct Panneggio : Module {
 			configParam<PanneggioQuantity>(paramIndex(PT_SYMMETRY_ATT, c), -1.f, 1.f, 0.f,
 			            string::f("Symmetry CV amount (channel %d)", c + 1), "%", 0.f, 100.f);
 			configParam<PanneggioQuantity>(paramIndex(PT_ORDER, c), 0.f, 1.f, 0.f,
-			            string::f("Order (channel %d)", c + 1), "%", 0.f, 100.f)->description = NOT_YET;
+			            string::f("Order (channel %d)", c + 1), "%", 0.f, 100.f)->description =
+			            "0 % = folder, 100 % = second shaper. Needs a cable at TRI.";
 			configParam<PanneggioQuantity>(paramIndex(PT_ORDER_ATT, c), -1.f, 1.f, 0.f,
-			            string::f("Order CV amount (channel %d)", c + 1), "%", 0.f, 100.f)->description = NOT_YET;
+			            string::f("Order CV amount (channel %d)", c + 1), "%", 0.f, 100.f);
 		}
-		configInput(IN_INPUT, "Signal");
-		configInput(TRI_INPUT, "Triangle")->description = NOT_YET;
+		configInput(IN_INPUT, "Signal")->description = "Feeds the folder. If only TRI is patched, a sine derived from TRI is used instead.";
+		configInput(TRI_INPUT, "Triangle")->description = "Feeds the second shaper: +-5 V triangle without DC offset.";
 		configInput(TIMBRE_CV_INPUT, "Timbre CV")->description = "10 V = full knob range at 100 % CV amount.";
 		configInput(SYMMETRY_CV_INPUT, "Symmetry CV")->description = "+-5 V = center to either end at 100 % CV amount.";
-		configInput(ORDER_CV_INPUT, "Order CV")->description = NOT_YET;
-		configOutput(OUT_OUTPUT, "Folded signal");
+		configInput(ORDER_CV_INPUT, "Order CV")->description = "10 V = full knob range at 100 % CV amount.";
+		configOutput(OUT_OUTPUT, "Shaped signal");
 		configBypass(IN_INPUT, OUT_OUTPUT);
 	}
 
@@ -169,6 +169,8 @@ struct Panneggio : Module {
 			v.lowpassOn = lowpassOn;
 			v.symmetryExtended = symmetryExtended;
 			v.couplingOn = couplingOn;
+			v.inConnected = inputs[IN_INPUT].isConnected();
+			v.triConnected = inputs[TRI_INPUT].isConnected();
 
 			panneggio::InputT<float_4> in;
 			in.sig = readIn4(inputs[IN_INPUT], c);
@@ -178,6 +180,10 @@ struct Panneggio : Module {
 			in.symmetry = param4(PT_SYMMETRY, c);
 			in.symmetryCv = readIn4(inputs[SYMMETRY_CV_INPUT], c);
 			in.symmetryAtt = param4(PT_SYMMETRY_ATT, c);
+			in.tri = readIn4(inputs[TRI_INPUT], c);
+			in.order = param4(PT_ORDER, c);
+			in.orderCv = readIn4(inputs[ORDER_CV_INPUT], c);
+			in.orderAtt = param4(PT_ORDER_ATT, c);
 			outputs[OUT_OUTPUT].setVoltageSimd(v.process(in), c);
 		}
 	}
