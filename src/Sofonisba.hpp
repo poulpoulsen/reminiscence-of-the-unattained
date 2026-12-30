@@ -206,6 +206,9 @@ inline bool marf248ExpanderLinkedCached(Module* self, Marf248LinkCache& c) {
 // Enable-Freigabe), zieht das Gate kurz auf 0V, damit nachgeschaltete
 // Huellkurven zuverlaessig neu retriggern - siehe Afg::regateGen.
 static const float REGATE_GAP_SECONDS = 0.005f;
+// Kuerzestes Gate an Gate A/B, wenn die Gate-Laenge unter 100 % steht
+// (Triggerbreite), siehe Afg::stageGate().
+static const float GATE_MIN_SECONDS = 0.001f;
 
 // Loop-Markierungen je Stage (Loop-Expander, Session 1b), getrennt von
 // StageModifierBits: Begin/End einer Schleife, siehe Afg::loopFlags.
@@ -892,6 +895,12 @@ struct Afg {
 	int phasorCount = 0;        // aktive Stages im Segment, 0 = ausserhalb
 	int phasorRank = 0;         // aktive Stages vor der aktuellen
 
+	// Gate-Laenge (Bianca, stageGate()): true, sobald das Gate der laufenden
+	// Stage beendet ist. Es geht dann bis zum naechsten Stage-Eintritt nicht
+	// wieder auf, auch wenn die Laenge per CV steigt. Zurueckgesetzt in
+	// resetPulseEdgeState(), also bei jedem Eintritt, auch in dieselbe Stage.
+	bool gateDone = false;
+
 	// Slew-Zustand: voltageOut ist der zuletzt ausgegebene Wert; voltageFrom
 	// ist der Startwert der aktuellen Stage (Ausgangspunkt der Rampe, falls
 	// MOD_SLOPED gesetzt ist). Ohne MOD_SLOPED springt voltageOut sofort auf
@@ -1318,6 +1327,7 @@ struct Afg {
 		lastPrevActive = false;
 		ratchetIndex = 0;
 		ratchetWasActive = false;
+		gateDone = false;
 	}
 
 	// Status-Flags fuer die dreifarbige Stage-Address-LED (gruen/gelb/rot),
@@ -1796,6 +1806,38 @@ struct Afg {
 		return rack::clamp(10.f * (rank + (falling ? 1.f - p : p)) / count, 0.f, 10.f);
 	}
 
+	// Gate der aktuellen Stage (Bianca, Gate A/B). NACH process() aufrufen.
+	// share = Gate-Laenge als Anteil der Stage-Zeit. Ab 1 (100 %) bleibt das Gate
+	// bis zum Stage-Wechsel high, bei 0 gibt es kein Gate, dazwischen dauert es
+	// mindestens GATE_MIN_SECONDS. Basis ist elapsed: wird die Stage angehalten
+	// (Stop, Sustain, Enable, gestoppte Section), behaelt das Gate seinen
+	// Zustand. Bei Advance zaehlt der gemessene Taktabstand, wenn er kuerzer
+	// als die Stage-Zeit ist (advanceInterval, wie beim Phasor).
+	bool stageGate(const float stageTime[NUM_STAGES], float share) {
+		if (gateDone) {
+			return false;
+		}
+		if (share >= 0.9999f) {
+			return true;
+		}
+		if (share <= 0.f) {
+			// Erst nach der Mindestlaenge als beendet merken: eine CV, die
+			// zusammen mit der Stage wechselt, kommt ein paar Samples spaeter an
+			// und soll das Gate dann noch oeffnen koennen.
+			gateDone = elapsed >= GATE_MIN_SECONDS;
+			return false;
+		}
+		float t = stageTime[currentStage];
+		if (advanceModeActive && !continuousActive && advanceInterval > 0.f) {
+			t = std::min(t, advanceInterval);
+		}
+		// Obergrenze t: elapsed bleibt bei Advance und Continuous an der
+		// Stage-Zeit stehen, das Gate muss auch dann enden.
+		float length = std::min(std::max(share * t, GATE_MIN_SECONDS), t);
+		gateDone = elapsed >= length;
+		return !gateDone;
+	}
+
 	void process(float sampleTime,
 	             const float stageVoltage[NUM_STAGES],
 	             const float stageTime[NUM_STAGES],
@@ -1878,7 +1920,7 @@ struct Afg {
 		advanceModeActive = advanceConnected;
 		bool advanceTriggered = advanceConnected && advanceTrigger.process(advanceVoltage);
 		// Taktabstand fuer den Phasor messen (siehe advanceInterval oben). Wirkt
-		// nur auf phasorVoltage(), nicht auf Stage-Wechsel, VOUT oder TOUT.
+		// nur auf phasorVoltage() und stageGate(), nicht auf Stage-Wechsel, VOUT oder TOUT.
 		if (advanceConnected) {
 			if (advanceSince >= 0.f) {
 				advanceSince += sampleTime;

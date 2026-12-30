@@ -2511,7 +2511,8 @@ struct Marf248 : Module, Marf248Host {
 		}
 
 		// Marf248CvExpander: Gate A/B, Kanal i high sobald die jeweilige
-		// Section aktuell Stage i adressiert - unabhaengig vom Run-Zustand
+		// Section aktuell Stage i adressiert (Dauer: Gate-Laenge, siehe
+		// unten) - unabhaengig vom Run-Zustand
 		// (Manual-Analogon: die Stage-Adresse selbst ist immer "aktiv",
 		// unabhaengig davon ob der interne Zeitablauf laeuft). Optionale
 		// Retrigger-Luecke (Kontextmenue am Expander, regateGapEnabled):
@@ -2525,11 +2526,35 @@ struct Marf248 : Module, Marf248Host {
 
 			Output& gateAOut = cvExp->getOutput(Marf248CvExpander::GATE_A_OUTPUT);
 			Output& gateBOut = cvExp->getOutput(Marf248CvExpander::GATE_B_OUTPUT);
+			// Gate-Laenge: Regler und Poly-CV je Section (Kanal = Stage),
+			// ohne Kabel an B gilt dort die CV von A. 10 V bei vollem
+			// Attenuverter = ganzer Bereich, also 0-10 V mit Regler auf 0 %
+			// oder +-5 V mit Regler auf 50 % (bewusst anders als Curve und
+			// Warp, dort 5 V). Gebraucht wird nur der Wert der
+			// laufenden Stage.
+			// Grundstellung 100 %: Gate bis zum Stage-Wechsel, siehe
+			// Afg::stageGate().
+			Input& gateLenCvA = cvExp->getInput(Marf248CvExpander::GATE_LEN_CV_A_INPUT);
+			Input& gateLenCvBOwn = cvExp->getInput(Marf248CvExpander::GATE_LEN_CV_B_INPUT);
+			Input& gateLenCvB = gateLenCvBOwn.isConnected() ? gateLenCvBOwn : gateLenCvA;
+			const float GATE_LEN_CV_SPAN_VOLTS = 10.f;
+			auto gateShare = [&](int paramId, int attenId, Input& cv, int stage) {
+				float share = cvExp->getParam(paramId).getValue();
+				if (stage < cv.getChannels()) {
+					share += cvExp->getParam(attenId).getValue() * cv.getVoltage(stage) / GATE_LEN_CV_SPAN_VOLTS;
+				}
+				return share;
+			};
+			float shareA = gateShare(Marf248CvExpander::GATE_LEN_A_PARAM, Marf248CvExpander::GATE_LEN_CV_ATTEN_A_PARAM, gateLenCvA, afgA.currentStage);
+			float shareB = gateShare(Marf248CvExpander::GATE_LEN_B_PARAM, Marf248CvExpander::GATE_LEN_CV_ATTEN_B_PARAM, gateLenCvB, afgB.currentStage);
+			bool gateA = afgA.stageGate(resolvedTimeA, shareA) && !gapActiveA;
+			bool gateB = afgB.stageGate(resolvedTimeB, shareB) && !gapActiveB;
+
 			gateAOut.setChannels(16);
 			gateBOut.setChannels(16);
 			for (int i = 0; i < NUM_STAGES; i++) {
-				bool highA = (i == afgA.currentStage) && !gapActiveA;
-				bool highB = (i == afgB.currentStage) && !gapActiveB;
+				bool highA = (i == afgA.currentStage) && gateA;
+				bool highB = (i == afgB.currentStage) && gateB;
 				gateAOut.setVoltage(highA ? 10.f : 0.f, i);
 				gateBOut.setVoltage(highB ? 10.f : 0.f, i);
 			}

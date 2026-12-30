@@ -70,6 +70,14 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 		// Marf248.hpp fuer die Potenz-Abbildung (ersetzt die anfaengliche,
 		// symmetrische Smootherstep-Fassung).
 		WARP_GLOBAL_PARAM,
+		// Gate-Laenge je Section als Anteil der Stage-Zeit, 0..1 linear.
+		// Grundstellung 1 (100 %) = Gate bis zum Stage-Wechsel, also das
+		// Verhalten vor Einfuehrung der Regler; alte Patches ohne diese
+		// Params behalten damit ihr Gate. Rechnung: Afg::stageGate().
+		GATE_LEN_A_PARAM,
+		GATE_LEN_B_PARAM,
+		GATE_LEN_CV_ATTEN_A_PARAM,
+		GATE_LEN_CV_ATTEN_B_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -87,6 +95,11 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 		// -1..+1 in Marf248::process() - analog zum Curve-CV-Muster oben,
 		// jetzt mit derselben bipolaren -1..+1-Semantik wie Curve.
 		WARP_CV_INPUT,
+		// Gate-Laenge-CV je Section: Poly (16 = Stage 1-16), additiv zum
+		// Regler. Ohne Kabel an B gilt dort die CV von A, mit dem
+		// Attenuverter von B.
+		GATE_LEN_CV_A_INPUT,
+		GATE_LEN_CV_B_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -127,9 +140,15 @@ struct Marf248CvExpander : Module, Marf248ExpanderMarker {
 		// displayMultiplier=100 (jetzt -100%..+100%, positiv="bauchig",
 		// negativ="durchhaengend", siehe Enum-Kommentar oben).
 		configParam(WARP_GLOBAL_PARAM, -1.f, 1.f, 0.f, "Ratchet Warp Blend globaler Bias", "%", 0.f, 100.f);
+		configParam(GATE_LEN_A_PARAM, 0.f, 1.f, 1.f, "Section A gate length", "% of stage time", 0.f, 100.f);
+		configParam(GATE_LEN_B_PARAM, 0.f, 1.f, 1.f, "Section B gate length", "% of stage time", 0.f, 100.f);
+		configParam(GATE_LEN_CV_ATTEN_A_PARAM, -1.f, 1.f, 0.f, "Section A gate length CV attenuverter", "%", 0.f, 100.f);
+		configParam(GATE_LEN_CV_ATTEN_B_PARAM, -1.f, 1.f, 0.f, "Section B gate length CV attenuverter", "%", 0.f, 100.f);
 		configInput(STAGE_TIME_CV_INPUT, "Stage Time CV (poly, 16 = Stage 1-16)");
 		configInput(CURVE_CV_INPUT, "Slew Curve CV (poly, 16 = Stage 1-16)");
 		configInput(WARP_CV_INPUT, "Ratchet Warp Blend CV (poly, 16 = Stage 1-16)");
+		configInput(GATE_LEN_CV_A_INPUT, "Section A gate length CV (poly, 16 = Stage 1-16)");
+		configInput(GATE_LEN_CV_B_INPUT, "Section B gate length CV (poly, 16 = Stage 1-16, normalled to A)");
 		configOutput(GATE_A_OUTPUT, "Section A Gate (poly, 16 = Stage 1-16)");
 		configOutput(GATE_B_OUTPUT, "Section B Gate (poly, 16 = Stage 1-16)");
 		configOutput(PHASOR_A_OUTPUT, "Section A Phasor (0-10 V per pass of the active stages)");
