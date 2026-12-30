@@ -62,7 +62,7 @@ struct PiegheChannelText : TransparentWidget {
 	Pieghe* module = nullptr;
 
 	void draw(const DrawArgs& args) override {
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (!font || font->handle < 0)
 			return;
 		nvgFontFaceId(args.vg, font->handle);

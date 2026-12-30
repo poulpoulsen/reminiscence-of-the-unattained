@@ -15,7 +15,7 @@ Aufbau: eine Zeile je Faltung (Nummer in der Mitte), links POSITION, rechts
 AMOUNT, jeweils Regler, Abschwaecher (ATT) und CV-Buchse.
 
 Aufruf:
-    python3 make_panel_pieghe.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_pieghe.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_pieghe.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 
