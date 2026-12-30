@@ -2,7 +2,7 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
-## Unreleased
+## 2.7.0 - 2027-01
 
 ### Added
 - **Pieghe** – expander for Panneggio (14 HP): position and amount of each of
