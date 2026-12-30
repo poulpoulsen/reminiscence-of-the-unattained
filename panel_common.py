@@ -587,8 +587,8 @@ class Layout:
 def run(name, default_out, build, preview=None, layout=None):
     """build(te) -> Panel, preview() -> SVG-Gruppe, layout: Layout (beide optional)."""
     ap = argparse.ArgumentParser(description=f"Panel-SVG fuer {name} erzeugen")
-    ap.add_argument("--font", default="res/fonts/Nunito-Bold.ttf",
-                    help="TTF fuer die Beschriftung (Standard: res/fonts/Nunito-Bold.ttf)")
+    ap.add_argument("--font", default="fonts/Nunito-Bold.ttf",
+                    help="TTF fuer die Beschriftung (Standard: fonts/Nunito-Bold.ttf)")
     ap.add_argument("--out", default=default_out)
     ap.add_argument("--keep-text", action="store_true",
                     help="Text nicht in Pfade umwandeln (zum Nacharbeiten in Inkscape)")

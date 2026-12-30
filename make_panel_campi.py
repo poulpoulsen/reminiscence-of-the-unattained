@@ -17,7 +17,7 @@ bisher PanelLabel im C++). Die Rahmen mischen ODD- und EVEN-Baender und
 haben deshalb kein farbiges Kopfband.
 
 Aufruf:
-    python3 make_panel_campi.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_campi.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_campi.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

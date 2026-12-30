@@ -18,7 +18,7 @@ liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Aufruf:
-    python3 make_panel_elena.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_elena.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_elena.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

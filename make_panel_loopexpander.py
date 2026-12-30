@@ -19,7 +19,7 @@ ist damit sofort Rack-tauglich. Mit --keep-text bleibt echter Text stehen
 (zum Nacharbeiten in Inkscape; dann vor dem Einsatz "Pfad > Objekt in Pfad").
 
 Aufruf:
-    python3 make_panel_loopexpander.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_loopexpander.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_loopexpander.py --preview   # zusaetzlich Vorschau mit Bauteilen
 
 """

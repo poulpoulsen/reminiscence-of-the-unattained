@@ -599,7 +599,7 @@ struct ElenaSelectKnob : OpaqueWidget {
 		bool isActive = (pending == displayed);
 		NVGcolor textColor = isActive ? nvgRGB(90, 220, 110) : nvgRGB(235, 170, 60);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 15.f);
@@ -717,7 +717,7 @@ struct ElenaToggle : app::Switch {
 		nvgStrokeWidth(args.vg, 1.f);
 		nvgStroke(args.vg);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 8.f);
@@ -829,14 +829,14 @@ struct ElenaRangeLabel : TransparentWidget {
 		// NanoVG/fontstash nimmt als Schriftgroesse die Hoehe Oberlaenge bis
 		// Unterlaenge (hhea ascent - descent), nicht die Em-Hoehe. Damit die
 		// Schrift so gross wird wie im SVG, wird um dieses Verhaeltnis
-		// vergroessert: Nunito-Bold (1999 + 572) / 2048 (hhea, res/fonts/Nunito-Bold.ttf).
+		// vergroessert: Nunito-Bold (1999 + 572) / 2048 (hhea, Nunito-Bold.ttf aus Rack).
 		const float NUNITO_LINE = 1.2554f;
 		static const char* rangeText[3][2] = {
 			{"0 V", "10 V"}, {"-5 V", "+5 V"}, {"-10 V", "+10 V"}};
 		// Ohne Modul (Modul-Browser): Standardbereich 0-10 V
 		int set = module ? rangeLabelSet(module->inputRange[section]) : 0;
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (!font || font->handle < 0)
 			return;
 		nvgFontFaceId(args.vg, font->handle);

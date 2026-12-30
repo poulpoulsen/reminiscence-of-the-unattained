@@ -680,7 +680,7 @@ struct EuropaOnIndicator : TransparentWidget {
 
 		if (text.empty())
 			return;
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (!font || font->handle < 0)
 			return;
 		// NanoVG (fontstash) nimmt die Schriftgroesse NICHT als Em-Hoehe wie
@@ -755,7 +755,7 @@ struct GenSelectKnob : OpaqueWidget {
 		int displayed = module ? module->displayedGen : 0;
 		NVGcolor textColor = (pending == displayed) ? nvgRGB(90, 220, 110) : nvgRGB(235, 170, 60);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 15.f);
