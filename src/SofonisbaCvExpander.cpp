@@ -14,7 +14,7 @@
 struct Marf248CvExpanderWidget : ModuleWidget {
 	Marf248CvExpanderWidget(Marf248CvExpander* module) {
 		setModule(module);
-		// 12 HP, Breite kommt aus dem SVG (60,96 mm)
+		// 16 HP, Breite kommt aus dem SVG (81,28 mm)
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Bianca.svg")));
 
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, 0)));
@@ -22,8 +22,8 @@ struct Marf248CvExpanderWidget : ModuleWidget {
 		addChild(createWidget<ScrewSilver>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewSilver>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Zwei Spalten TIME / CURVE symmetrisch um die Panelmitte; Reihen:
-		// TIME/CURVE (CV, Attenuverter, Offset/Bias), RATCHET WARP, GATE/PHASOR je Section
+		// Drei Spalten TIME / CURVE / GATE LENGTH; Reihen: CV, Attenuverter,
+		// Offset/Bias bzw. Laenge A und B, darunter RATCHET WARP, GATE/PHASOR je Section
 		namespace L = BiancaLayout;
 
 		// LINK-Licht unter dem Modulnamen, zwischen den Ueberschriften TIME und CURVE
@@ -39,11 +39,19 @@ struct Marf248CvExpanderWidget : ModuleWidget {
 		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_CURVE, L::ROW_ATTEN)), module, Marf248CvExpander::CURVE_CV_ATTEN_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_CURVE, L::ROW_OFFSET)), module, Marf248CvExpander::CURVE_GLOBAL_PARAM));
 
+		// GATE LENGTH: CV, Attenuverter und Regler, links A, rechts B
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_LEN_A, L::ROW_CV)), module, Marf248CvExpander::GATE_LEN_CV_A_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_LEN_B, L::ROW_CV)), module, Marf248CvExpander::GATE_LEN_CV_B_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_LEN_A, L::ROW_ATTEN)), module, Marf248CvExpander::GATE_LEN_CV_ATTEN_A_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_LEN_B, L::ROW_ATTEN)), module, Marf248CvExpander::GATE_LEN_CV_ATTEN_B_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(L::COL_LEN_A, L::ROW_OFFSET)), module, Marf248CvExpander::GATE_LEN_A_PARAM));
+		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(L::COL_LEN_B, L::ROW_OFFSET)), module, Marf248CvExpander::GATE_LEN_B_PARAM));
+
 		// RATCHET WARP in einer Reihe: CV unter TIME, Attenuverter mittig,
-		// Blend (globaler Bias) unter CURVE
+		// Blend (globaler Bias) unter GATE LENGTH
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(L::COL_TIME, L::ROW_WARP)), module, Marf248CvExpander::WARP_CV_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_CENTER, L::ROW_WARP)), module, Marf248CvExpander::WARP_CV_ATTEN_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_CURVE, L::ROW_WARP)), module, Marf248CvExpander::WARP_GLOBAL_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(L::COL_CURVE, L::ROW_WARP)), module, Marf248CvExpander::WARP_CV_ATTEN_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(L::COL_LEN, L::ROW_WARP)), module, Marf248CvExpander::WARP_GLOBAL_PARAM));
 
 		// Je Section GATE und PHASOR nebeneinander auf dunklem Ausgangsfeld
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(L::COL_GATE_A, L::ROW_GATE)), module, Marf248CvExpander::GATE_A_OUTPUT));
