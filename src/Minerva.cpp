@@ -324,7 +324,7 @@ struct MinervaSelectKnob : OpaqueWidget {
 		bool isActive = (pending == displayed);
 		NVGcolor textColor = isActive ? nvgRGB(90, 220, 110) : nvgRGB(235, 170, 60);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 15.f);
@@ -445,7 +445,7 @@ struct MinervaToggle : app::Switch {
 		nvgStrokeWidth(args.vg, 1.f);
 		nvgStroke(args.vg);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, 8.f);

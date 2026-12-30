@@ -20,7 +20,7 @@ Aufbau (wie Sofonisba: Ueberschrift ueber dem Rahmen, kurze Beschriftung darin):
     SECTION A | SECTION B   dunkle Ausgangsfelder mit Section-Band, je GATE und PHASOR
 
 Aufruf:
-    python3 make_panel_bianca.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_bianca.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_bianca.py --preview      # zusaetzlich Vorschau mit Bauteilen
 """
 

@@ -18,7 +18,7 @@ haben deshalb kein farbiges Kopfband; die Bandfarbe tragen Buchstabe und
 Frequenz jeder Spalte (Schachbrett).
 
 Aufruf:
-    python3 make_panel_partita.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_partita.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_partita.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

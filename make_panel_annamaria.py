@@ -20,7 +20,7 @@ Oberlaenge); im SVG ist "top" die Versalhoehe. LBL_CAP_DY gleicht das aus,
 damit die Schrift an derselben Stelle steht wie vorher.
 
 Aufruf:
-    python3 make_panel_annamaria.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_annamaria.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_annamaria.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

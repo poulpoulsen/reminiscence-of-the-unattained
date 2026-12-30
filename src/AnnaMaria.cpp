@@ -1058,7 +1058,7 @@ struct AnnaMariaToggle : app::Switch {
 		nvgStrokeWidth(args.vg, 1.f);
 		nvgStroke(args.vg);
 
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 		if (font && font->handle >= 0 && state >= 0 && state < (int) texts.size()) {
 			nvgFontFaceId(args.vg, font->handle);
 			nvgFontSize(args.vg, fontSize);

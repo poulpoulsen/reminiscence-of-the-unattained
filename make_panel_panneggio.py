@@ -17,7 +17,7 @@ unten Regler, Abschwaecher (ATT), CV-Buchse. Darunter IN, TRI und OUT.
 Farben: Blau = Falter (IN, TIMBRE, SYMMETRY), Rot = zweiter Former (TRI, ORDER).
 
 Aufruf:
-    python3 make_panel_panneggio.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_panneggio.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_panneggio.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

@@ -26,7 +26,7 @@ Buchsenreihe: die vier Reihen liegen nur 9,3 mm auseinander, darunter ist
 kein Platz.
 
 Aufruf:
-    python3 make_panel_europa.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_europa.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_europa.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

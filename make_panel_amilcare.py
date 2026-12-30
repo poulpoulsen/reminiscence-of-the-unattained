@@ -20,7 +20,7 @@ Raster: 7 Spalten (A-G) im 27-mm-Abstand, symmetrisch um die Panelmitte,
 dunklen Platten bleibt.
 
 Aufruf:
-    python3 make_panel_amilcare.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_amilcare.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_amilcare.py --preview      # zusaetzlich Vorschau mit Bauteilen
 
 """
