@@ -19,6 +19,12 @@ All notable changes to the plugin "reminiscence of the unattained".
 - Azzardo: Sample & Hold, Integrator and Noise are rearranged to make room for
   MIX. Cables in existing patches stay connected to the same jacks.
 
+## 2.6.1 - 2026-12
+
+### Changed
+- The font Nunito-Bold is now loaded from Rack instead of being bundled with
+  the plugin. The panels look the same.
+
 ## 2.6.0 - 2026-12
 
 ### Added

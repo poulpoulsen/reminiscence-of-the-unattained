@@ -18,7 +18,7 @@ Text stehen, z.B. zum Nacharbeiten in Inkscape; dann vor dem Einsatz in
 Rack "Pfad > Objekt in Pfad" ausfuehren.
 
 Aufruf:
-    python3 make_panel_sofonisba.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_sofonisba.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_sofonisba.py --preview      # zusaetzlich Vorschau mit Bauteilen
 
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py

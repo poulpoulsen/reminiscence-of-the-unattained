@@ -38,8 +38,9 @@
 // Zeilenhoehe - spuerbar besser lesbar, ohne das Layout komplett zu
 // sprengen.
 //
-// Nunito-Bold.ttf liegt unter res/fonts/Nunito-Bold.ttf im Plugin-
-// Verzeichnis. Ohne diese Datei liefert loadFont() einen leeren Font
+// Nunito-Bold.ttf bringt Rack selbst mit (asset::system), das Plugin
+// liefert sie nicht mit. fonts/ im Repo ist nur fuer die Panel-Skripte.
+// Ohne diese Datei liefert loadFont() einen leeren Font
 // (font->handle == -1) und draw() ueberspringt den Text still (kein
 // Crash, aber keine sichtbare Beschriftung) - siehe Guard in
 // PanelLabel::draw().
@@ -70,7 +71,7 @@ struct PanelLabel : Widget {
 		: text(std::move(text)), color(color), fontSize(fontSize), align(align), rotationDeg(rotationDeg) {
 		box.pos = mm2px(posMM);
 		box.size = Vec(0.f, 0.f); // reines Text-Overlay, keine eigene Hitbox
-		font = APP->window->loadFont(asset::plugin(pluginInstance, "res/fonts/Nunito-Bold.ttf"));
+		font = APP->window->loadFont(asset::system("res/fonts/Nunito-Bold.ttf"));
 	}
 
 	void draw(const DrawArgs& args) override {

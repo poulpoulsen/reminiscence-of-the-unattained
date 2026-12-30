@@ -16,7 +16,7 @@ src/ScacchiLayout.hpp, und ScacchiWidget (Sofonisba.cpp)
 liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 
 Aufruf:
-    python3 make_panel_scacchi.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_scacchi.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_scacchi.py --preview      # zusaetzlich Vorschau mit Bauteilen
 
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py

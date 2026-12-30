@@ -14,7 +14,7 @@ Position aendern: hier, Skript ausfuehren, Plugin neu kompilieren.
 Gemeinsamer Teil (Farben, Schrift, TextEngine, Panel, Ablauf): panel_common.py.
 
 Aufruf:
-    python3 make_panel_minerva.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_minerva.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_minerva.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 

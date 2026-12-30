@@ -19,7 +19,7 @@ src/LuciaLayout.hpp, und Marf248CompactWidget (Sofonisba.cpp)
 liest sie von dort. Position aendern: hier, Skript ausfuehren, neu kompilieren.
 
 Aufruf:
-    python3 make_panel_lucia.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_lucia.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_lucia.py --preview      # zusaetzlich Vorschau mit Bauteilen
 """
 

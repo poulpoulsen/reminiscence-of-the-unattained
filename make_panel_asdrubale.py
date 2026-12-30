@@ -19,7 +19,7 @@ abstaende (+6,2/+7,5 mm) sind im Rack abgenommen. Buchsenbeschriftung
 siehe JACK_LBL.
 
 Aufruf:
-    python3 make_panel_asdrubale.py --font res/fonts/Nunito-Bold.ttf
+    python3 make_panel_asdrubale.py --font fonts/Nunito-Bold.ttf
     python3 make_panel_asdrubale.py --preview   # zusaetzlich Vorschau mit Bauteilen
 """
 
