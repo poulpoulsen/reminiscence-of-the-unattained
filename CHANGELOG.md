@@ -2,6 +2,29 @@
 
 All notable changes to the plugin "reminiscence of the unattained".
 
+## 2.7.0 - 2027-01
+
+### Added
+- **Pieghe** – expander for Panneggio (14 HP): position and amount of each of
+  the five folds, each with attenuverter and CV input up to audio rate.
+  Individual settings for all 16 channels, following the channel selected on
+  Panneggio. At its default settings, and without Pieghe, the sound of
+  Panneggio is unchanged.
+- Azzardo: output MIX in the Noise section. A slider blends from white through
+  a mixture of all three colors to dark, with the same power in every position.
+  CV input with attenuverter; a polyphonic cable there also sets the number of
+  noise channels (context menu: Auto).
+- Bianca: adjustable gate length for GATE A and GATE B, from 0 to 100 % of the
+  stage time. Each section has its own knob and a polyphonic CV input with
+  attenuverter for the length per stage (10 V = 100 %); without a cable, B uses
+  the CV of A. With Advance, the length follows the measured clock. At the
+  default of 100 %, the gates behave as before.
+
+### Changed
+- Azzardo: Sample & Hold, Integrator and Noise are rearranged to make room for
+  MIX. Cables in existing patches stay connected to the same jacks.
+- Bianca is now 16 HP wide instead of 12 HP.
+
 ## 2.6.1 - 2026-12
 
 ### Changed

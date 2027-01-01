@@ -5,6 +5,8 @@
 
 namespace PanneggioLayout {
 
+static constexpr float SCREW_X[2] = {5.54f, 55.42f};
+static constexpr float SCREW_Y[2] = {3.5f, 125.0f};
 static constexpr float SEL_X = 18.5f;
 static constexpr float ACT_X = 42.5f;
 static constexpr float SEL_Y = 20.0f;

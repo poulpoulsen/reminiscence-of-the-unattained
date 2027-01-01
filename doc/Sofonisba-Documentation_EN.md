@@ -2,7 +2,7 @@
 
 This is the technical documentation of the VCV Rack C++ implementation of a multiple arbitrary function generator, heavily inspired by the wonderful Buchla world of modules. It describes the main module **Sofonisba**, its compact variant **Lucia** with the stage panel **Scacchi**, and the two expansion modules **Amilcare** (trigger expander, 42HP) and **Bianca** (CV expander, 12HP): every control, every input and output, the internal signal processing, the most important C++ functions, and the known pitfalls in how the features interact.
 
-The plugin comprises fifteen modules in total. The ten others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), the random voltage source **Azzardo** (`Azzardo-Dokumentation_DE.md` / `Azzardo-Documentation_EN.md`), the wavefolder **Panneggio** (`Panneggio-Dokumentation_DE.md` / `Panneggio-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
+The plugin comprises sixteen modules in total. The eleven others have their own documentation: the quad function generator **Europa** (`Europa-Dokumentation_DE.md` / `Europa-Documentation_EN.md`), the polyphonic dual voltage processor **Minerva** (`Minerva-Dokumentation_DE.md` / `Minerva-Documentation_EN.md`), the CV processor **Elena** (`Elena-Dokumentation_DE.md` / `Elena-Documentation_EN.md`), the quad low-pass gate **Anna-Maria** (`AnnaMaria-Dokumentation_DE.md` / `AnnaMaria-Documentation_EN.md`), the loop expander **Ritornello** (`Ritornello-Dokumentation_DE.md` / `Ritornello-Documentation_EN.md`), the frequency shifter **Asdrubale** (`Asdrubale-Dokumentation_DE.md` / `Asdrubale-Documentation_EN.md`), the random voltage source **Azzardo** (`Azzardo-Dokumentation_DE.md` / `Azzardo-Documentation_EN.md`), the wavefolder **Panneggio** with its expander **Pieghe** (together in `Panneggio-Dokumentation_DE.md` / `Panneggio-Documentation_EN.md`), and the filter bank **Partita** with its expander **Campi** (together in `Partita-Dokumentation_DE.md` / `Partita-Documentation_EN.md`).
 
 Sources: publicly available user documentation and community resources on the hardware that inspired this module family.
 
@@ -45,6 +45,7 @@ Status: All features described in this documentation were tested and confirmed l
    - [Stage Number Broadcast](#sec4-14) · [[#4.14 Stage Number Broadcast|Obsidian]]
    - [Slider Display in the Limited Ranges](#sec4-15) · [[#4.15 Slider Display in the Limited Ranges|Obsidian]]
    - [Phasor Output (Bianca)](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]
+   - [Gate Length (Bianca)](#sec4-17) · [[#4.17 Gate Length (Bianca)|Obsidian]]
 5. [Sofonisba – Function Reference (C++)](#sec5) · [[#5. Sofonisba – Function Reference (C++)|Obsidian]]
 6. [Amilcare – Trigger Expander](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]
 7. [Bianca – CV Expander](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]
@@ -62,7 +63,7 @@ Status: All features described in this documentation were tested and confirmed l
 ## 1. Architecture Overview
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-The plugin consists of fifteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the ten others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi, Azzardo, Panneggio) have their own documentation.
+The plugin consists of sixteen VCV Rack modules. Five of them belong to the Sofonisba family and are described in this file; the eleven others (Europa, Minerva, Elena, Anna-Maria, Ritornello, Asdrubale, Partita, Campi, Azzardo, Panneggio, Pieghe) have their own documentation.
 
 **Sofonisba** *(`Sofonisba.hpp`, `Sofonisba.cpp`)*<br>
 The main module (136HP) contains two independent AFG sections (A/B) that share 16 common stages, as well as the entire core DSP logic.
@@ -74,7 +75,7 @@ The compact variant (53HP) uses the same `struct Marf248` and thus the same DSP 
 Optional 42HP expander with additional trigger and gate inputs and outputs: Clear, Presets, Scale/Key, Start/End of Cycle, Run Gates, Advance, Address Memory, Stage Modifier CV including VOLT_EXT/TIME_EXT channel selection, and SEXT.
 
 **Bianca** *(`SofonisbaCvExpander.hpp/.cpp`)*<br>
-Optional 12HP expander: polyphonic CV modulation of stage time and slew curve, polyphonic gate outputs per stage, and one phasor output per section.
+Optional 16HP expander: polyphonic CV modulation of stage time and slew curve, polyphonic gate outputs per stage with adjustable length, and one phasor output per section.
 
 **Basic principle of the expander mechanism:** Both expanders have no DSP logic of their own – they are pure "jack carriers". `Marf248::process()` checks on every sample whether a matching module is docked on the left or right (`getLeftExpander()`/`getRightExpander()`), and reads and writes its parameters, inputs, and outputs directly. This avoids message passing and double buffering and is only permissible because the expanders have no independent processing of their own (see the VCV Rack Plugin API Guide, section "Expanders": "you can implement its entire DSP algorithm in the [primary] module"). Conversely, the expanders check on their own every frame whether a Sofonisba is docked, so that they cleanly reset their outputs and lights to 0V when removed or moved.
 
@@ -113,7 +114,10 @@ Fourteenth module: random voltage source (24HP) with the sections Quantized, Sto
 **Panneggio** *(`Panneggio.cpp`, `PanneggioCore.hpp`, `modelPanneggio`)*<br>
 Fifteenth module: wavefolder (12HP) with a second shaper for triangle waves; polyphonic with individual values per channel. Own engine, technically independent of Sofonisba (see `Panneggio-Documentation_EN.md`).
 
-All fifteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`, `modelPanneggio`).
+**Pieghe** *(`Pieghe.hpp`, `Pieghe.cpp`, `modelPieghe`)*<br>
+Sixteenth module: expander for Panneggio (14HP), controls position and amount of the five folds individually; polyphonic with individual values per channel. The processing happens in Panneggio (see `Panneggio-Documentation_EN.md`).
+
+All sixteen modules are registered in `plugin.cpp`/`plugin.hpp` (`modelMarf248`, `modelMarf248Compact`, `modelMarf248TriggerExpander`, `modelMarf248CvExpander`, `modelEuropa`, `modelMinerva`, `modelElena`, `modelAnnaMaria`, `modelMarf248LoopExpander`, `modelAsdrubale`, `modelPartita`, `modelCampi`, `modelScacchi`, `modelAzzardo`, `modelPanneggio`, `modelPieghe`).
 
 ---
 
@@ -748,6 +752,38 @@ The time base is `elapsed`, not the ramp clock `slopeElapsed`, which keeps runni
 
 ---
 
+<a id="sec4-17"></a>
+
+### 4.17 Gate Length (Bianca)
+*[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
+
+GATE LENGTH sets how much of the stage time the gates at `GATE_A/B_OUTPUT` fill: short for staccato, long for legato. Each section has a knob, a polyphonic CV input and an attenuverter for this.
+
+| Setting | Gate |
+|---|---|
+| 100% (default) | high until the stage change, without a gap before the next stage |
+| in between | share of the stage time, at least 1ms |
+| 0% | no gate |
+
+**Length per stage via CV:** Channels 1–16 of the input belong to stages 1–16. The CV is added to the knob and the sum is limited to 0–100%. With the attenuverter fully up, 10V correspond to the full length. A CV from 0 to 10V covers the whole range with the knob at 0%, a CV from −5 to +5V with the knob at 50%.
+
+**One cable for both sections:** While CV B is unpatched, B uses the CV of A, scaled by ATT B. With ATT B at 0, B is not affected.
+
+| Situation | Gate below 100% |
+|---|---|
+| Section stopped, Stop, Sustain, Enable | keeps its state; the rest of the length runs afterwards |
+| Sustain/Enable release | a gate that is still open gets the retrigger gap (5ms), a finished one stays low |
+| Advance ([4.10](#sec4-10)), clock faster than the stage time | share of the measured clock interval |
+| Advance, slower clock | share of the stage time, then a pause until the next clock |
+| Continuous | starts on the address change, share of the stage time |
+| Strobe, Reset, Pendulum turning point, Ritornello loop | every stage entry starts a new gate |
+| Length rises via CV after the gate has ended | stays low until the next stage entry |
+| Mute, Ratchet | no effect |
+
+**Implementation:** `Afg::stageGate()` compares `elapsed` with share × stage time. With Advance, the smaller of clock interval and stage time counts, as for the phasor ([4.16](#sec4-16)). The flag `gateDone` prevents a finished gate from opening again within the same stage. At 0% it is only set after 1ms: a CV that changes together with the stage arrives a few samples later and can still open the gate this way. Pulse 1/2, APOUT and EOS remain 1ms triggers.
+
+---
+
 <a id="sec5"></a>
 
 ## 5. Sofonisba – Function Reference (C++)
@@ -822,7 +858,7 @@ Ring search for the next `MOD_FIRST` or `MOD_LAST` stage for the automatic wrapa
 Core logic for the next stage step (Forward/Reverse/Pendulum, Skip handling), see [4.2](#sec4-2). Sets `elapsed` and `slopeElapsed` to 0. Extended: like `jumpToStage()`, additionally triggers `eosGen`, see [4.7](#sec4-7).
 
 **`Afg::resetPulseEdgeState()`**<br>
-Resets the edge previous-values for P1/P2/First/Last (on every stage (re-)entry). Extended: additionally resets `ratchetIndex` and `ratchetWasActive`, see [4.13](#sec4-13).
+Resets the edge previous-values for P1/P2/First/Last (on every stage (re-)entry). Extended: additionally resets `ratchetIndex` and `ratchetWasActive`, see [4.13](#sec4-13), and `gateDone`, see [4.17](#sec4-17).
 
 **`Afg::process(...)`**<br>
 Main processing of a section per sample: Start/Stop, Run Gate, Advance, Sustain/Enable/Stop logic, automatic sequencing, voltage and time output, all pulse outputs including Ratcheting (see [4.13](#sec4-13)). Takes the already resolved stage arrays (voltage, time, modifier, curve power, ratchet count, warp blend, ratchet offset) as well as Key/Scale and the Start/Stop/Run Gate/Advance inputs. The signature is extended by a `float* outEos` output parameter (EOS pulse voltage, see [4.7](#sec4-7)). At the very beginning, before any possible `advanceStage()`, it advances the ramp clock `slopeElapsed` (capped at the stage time) and computes the slope phase from it, see [4.4](#sec4-4).
@@ -835,6 +871,9 @@ New: counts the active stages of the current First/Last segment (`phasorCount`, 
 
 **`Afg::currentPhasorDir()`**<br>
 New: direction of the phasor (+1/−1) derived from Reverse and Pendulum, including the repeated stage at the Pendulum turning point.
+
+**`Afg::stageGate(stageTime, share)`**<br>
+New: returns whether the gate of the current stage is high; `share` is the length as a share of the stage time. Called after `process()`, see [4.17](#sec4-17).
 
 ### `Sofonisba.cpp`
 
@@ -1064,7 +1103,7 @@ An earlier bug: `triggerStagePulses()` evaluated the P1/P2/First/Last bits only 
 ## 7. Bianca – CV Expander
 *[↑ Back to table of contents](#toc) · [[#Table of Contents|Obsidian]]*
 
-12HP expander (originally 6HP, extended for the slew curve CV column; the width also stayed at 12HP in the Ratcheting session – the new Warp Blend row was added vertically instead of through another column, see below). Likewise a pure jack carrier without DSP logic of its own.
+16HP expander (development history: 6HP → 12HP for the slew curve CV column → 16HP for the GATE LENGTH column). Likewise a pure jack carrier without DSP logic of its own.
 
 *[See [Figure 4](#fig4) for the complete panel with all labeled jacks and controls · [[#Figure 4 – Bianca Panel (12HP)|Obsidian]]]*
 
@@ -1078,6 +1117,9 @@ Additive CV per stage on the Curve knob position (curvature of the slew curve), 
 
 **`WARP_CV_INPUT`** (new, poly, 16 channels)<br>
 Ratchet warp blend CV, see [4.13](#sec4-13). Added onto `WARP_GLOBAL_PARAM`, then limited to −1..+1. Own attenuverter (`WARP_CV_ATTEN_PARAM`), ±5V reference span as with the Curve CV: with the attenuverter fully up, ±5V correspond to a blend of ±100%.
+
+**`GATE_LEN_CV_A_INPUT` / `GATE_LEN_CV_B_INPUT`** (new, poly, 16 channels)<br>
+CV for the gate length of each section, see [4.17](#sec4-17) · [[#4.17 Gate Length (Bianca)|Obsidian]]. Added to the knob, the sum is limited to 0–100%. The reference is 10V, not ±5V as with Curve and Warp. Without a cable, B uses the CV of A.
 
 ### Parameters
 
@@ -1099,10 +1141,16 @@ Attenuverter for Ratchet Warp Blend CV (−1..+1).
 **`WARP_GLOBAL_PARAM`** *(new)*<br>
 Global blend bias (−1..+1, displayed as −100..+100%): always acts on all 16 stages, even without a patched cable at `WARP_CV_INPUT` – analogous to `CURVE_GLOBAL_PARAM`. Positive = sub-triggers close to the stage start, negative = close to the stage end, 0% = evenly distributed, see [4.13](#sec4-13).
 
+**`GATE_LEN_A_PARAM` / `GATE_LEN_B_PARAM`** *(new)*<br>
+Gate length per section, 0–100% of the stage time, linear. Default 100%, so old patches keep their gates.
+
+**`GATE_LEN_CV_ATTEN_A_PARAM` / `GATE_LEN_CV_ATTEN_B_PARAM`** *(new)*<br>
+Attenuverters for the gate length CV (−100..+100%), default 0.
+
 ### Outputs
 
 **`GATE_A_OUTPUT` / `GATE_B_OUTPUT`** (poly, 16 channels)<br>
-Channel i is high (10V) as soon as Section A/B is currently addressing stage i – independent of the run state. Optional retrigger gap (context menu, `regateGapEnabled`, default on): Pulls the gate of the currently addressed stage briefly to 0V (about 5ms) when a re-entry without an index change is detected (Pendulum turning point, Strobe to the same address, Sustain/Enable release), so that downstream envelope generators retrigger reliably. Unaffected by Ratcheting: Even with Ratcheting active, the gate stays high for the full stage duration and does not pulse along with the sub-triggers (deliberate design decision so that the stage gate remains externally usable independent of Ratcheting; the actual ratchet sub-triggers are at P1OUT/P2OUT of the main module, see [4.13](#sec4-13)). Pitfall: Because of the seamless channel transitions, the poly-to-mono conversion of these gates produces a continuously high level (verified with Bogaudio MONO on the scope) – for trigger purposes, APOUT is the better choice, see [Section 10](#sec10).
+Channel i is high (10V) as soon as Section A/B is currently addressing stage i – independent of the run state. GATE LENGTH determines for how long; by default until the stage change (see [4.17](#sec4-17)). Optional retrigger gap (context menu, `regateGapEnabled`, default on): Pulls the gate of the currently addressed stage briefly to 0V (about 5ms) when a re-entry without an index change is detected (Pendulum turning point, Strobe to the same address, Sustain/Enable release), so that downstream envelope generators retrigger reliably. Unaffected by Ratcheting: Even with Ratcheting active, the gate stays high for its set length and does not pulse along with the sub-triggers (deliberate design decision so that the stage gate remains externally usable independent of Ratcheting; the actual ratchet sub-triggers are at P1OUT/P2OUT of the main module, see [4.13](#sec4-13)). Pitfall: Combined to mono, the gates produce a continuously high level at 100% length; below 100% they become individual gates, see [10.7](#sec10).
 
 **`PHASOR_A_OUTPUT` / `PHASOR_B_OUTPUT`** (new, mono)<br>
 Ramp 0–10V over one pass of the section's active stages, see [4.16](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]. 0V without a docked Sofonisba or Lucia. Appended at the end of the enum, so cables in old patches are preserved.
@@ -1113,7 +1161,7 @@ Right-click on the panel: "Retrigger gap on stage re-entry (~5ms)" (checkbox, `r
 
 ### Panel Layout
 
-Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in two columns TIME and CURVE, symmetric around the panel centre (±15mm): at the top the CV input, below it the attenuverter and finally the offset (TIME) or the global curve bias (CURVE, deliberately a larger knob). Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter in the middle and the global blend under CURVE. At the bottom there are two dark output fields, SECTION A and SECTION B, each with GATE on the left and PHASOR on the right (10mm spacing). The LINK light sits below the module name. The layout has been checked in Rack.
+Since the rework for the VCV Library, frames, output fields and labels come from the SVG panel `res/Bianca.svg` (generated with `make_panel_bianca.py`). The controls stand in three columns TIME, CURVE and GATE LENGTH (26mm apart): at the top the CV input, below it the attenuverter and finally the offset (TIME), the global curve bias (CURVE, deliberately a larger knob) or the length (GATE LENGTH). The GATE LENGTH column has everything twice, Section A on the left and B on the right. Below follows the RATCHET WARP row with the CV input under TIME, the attenuverter under CURVE and the global blend under GATE LENGTH. At the bottom there are two dark output fields, SECTION A and SECTION B, each with GATE on the left and PHASOR on the right (14mm spacing). The LINK light sits between the TIME and CURVE headings. The layout has been checked in Rack.
 
 ---
 
@@ -1192,9 +1240,14 @@ The processing loop for `PRESET_LOAD_POLY_INPUT` only runs from p=0 to p=11 (12 
 
 Per section there are three mechanisms that can change `currentStage`: the normal timer auto-advance, Continuous addressing, and clock-quantized Advance. All three are explicitly decoupled from one another in the code via mutual `!continuousActive`/`!advanceModeActive` guards: Continuous always takes precedence (timer and Advance stay inactive as long as Continuous is running), while Advance ignores Start/Stop and Run Gate completely as long as the Advance jack is patched. Anyone who tries, for example, to use Run Gate and Advance simultaneously to control the same section will find that Advance always wins.
 
-### 10.7 CV Expander Gates: Poly-to-Mono Conversion Yields a Continuous Level
+### 10.7 CV Expander Gates: Poly-to-Mono Conversion Yields a Continuous Level at 100% Length
 
-The polyphonic gate outputs (`GATE_A/B_OUTPUT`) of the CV expander are designed so that exactly one channel – the currently addressed stage – is high. When converting to a mono signal (e.g. via Bogaudio MONO), however, the seamless channel transitions between the 16 channels produce a continuously high level instead of individual trigger pulses (verified on the scope). For pure trigger purposes, APOUT is the right choice instead, as it delivers a true 1ms pulse on every stage change.
+At the polyphonic gate outputs (`GATE_A/B_OUTPUT`), at most one channel is high at any time, that of the currently addressed stage. When converting to a mono signal (e.g. via Bogaudio MONO or VCV Sum), the result depends on GATE LENGTH ([4.17](#sec4-17)):
+
+- **100% (default):** The channels change seamlessly, which produces a continuously high level (verified on the scope).
+- **Below 100%:** There is a gap before every new stage. The mono signal consists of individual gates and restarts an envelope on every stage. If the level still stays high, see 10.20.
+
+For pure trigger purposes, APOUT is the simpler choice, as it delivers a 1ms pulse on every stage change.
 
 ### 10.8 Start/Stop Has No Effect During Continuous Addressing
 
@@ -1308,6 +1361,15 @@ The phasor output ([4.16](#sec4-16)) always rises continuously, but it can look 
 - **Pendulum:** The triangle has no jump back. Modules that count cycles by the jump from 10 to 0V do not detect a cycle here.
 - **Holding stages:** During Stop, Sustain or Enable the phasor stands still, and so does everything it controls.
 
+### 10.20 Gate Length Has No Effect
+
+If the gates at `GATE_A/B_OUTPUT` show no gap despite GATE LENGTH ([4.17](#sec4-17)), one of these points is usually the reason:
+
+- **Knob and CV add up:** With the knob at 100%, a positive CV cannot shorten the gate. For a CV from 0 to 10V, the knob belongs at 0%. For a gap after every gate, the sum must not reach 100%, e.g. with the attenuverter at 95%.
+- **Section stopped or Stop on all stages, stepping by Strobe:** The stage time stands still and the gate stays high until the next Strobe. With Continuous it keeps running, so the length works there.
+- **Mono cable at the CV input:** It only affects stage 1. All stages require a polyphonic cable with 16 channels.
+- **Short stages:** With a stage time of 50ms and a length of 95%, the gap lasts only 2.5ms and is easy to miss on the scope.
+
 ---
 
 <a id="sec11"></a>
@@ -1386,7 +1448,10 @@ The phasor output ([4.16](#sec4-16)) always rises continuously, but it can look 
 - **Undo for the Voltage and Time sliders** (2026-12-22): While building Scacchi it turned out that the sliders created no undo entry, while the knobs did. Added following the pattern of Rack's knobs: one drag = one entry. Applies to Sofonisba, Lucia and Scacchi.
 - **Phasor output on Bianca** (2026-12-23, see [4.16](#sec4-16) · [[#4.16 Phasor Output (Bianca)|Obsidian]]): Until now, a phasor in sync with the sequence could only be assembled awkwardly from the gates and Reference. All active stages get the same share of the range; if the share followed the stage time, the result would always be the same straight line and the stage times would no longer show in the phasor.
 - **Phasor: position before continuity**: If something changes while running (Skip, Reset, an early Advance), the phasor jumps to the correct position. The alternative, spreading the rest over the remaining stages, would have avoided the jump but would no longer have matched the stage until the next pass.
-- **Phasor: clock measurement only with Advance**: With a clock faster than the stage time, the phasor would otherwise have jumped at every stage boundary. The measurement is used for the phasor only; VOUT and TOUT still follow the stage time.
+- **Phasor: clock measurement only with Advance**: With a clock faster than the stage time, the phasor would otherwise have jumped at every stage boundary. The measurement is used for the phasor only (since 2026-12-30 also for the gate length); VOUT and TOUT still follow the stage time.
+- **Gate length on Bianca** (2026-12-30, see [4.17](#sec4-17) · [[#4.17 Gate Length (Bianca)|Obsidian]]): Until now the stage gates were always as long as the stage, and staccato needed additional modules. The setting is a share of the stage time and not a fixed duration, so that the proportion stays the same at any tempo. Each section has its own controls and its own CV. Bianca was widened from 12 to 16HP for this.
+- **Gate length: 10V instead of ±5V reference**: At first, 5V = full range applied as with Curve and Warp. When testing with a CV from 0 to 10V, the gate therefore stayed high permanently from 5V up. With 10V, both 0–10V and ±5V cover the whole range with the attenuverter fully up.
+- **Gate length: holding before running out**: While the stage time stands still, the gate keeps its state. With Sustain and Enable, a connected envelope thus stays open for as long as the stage holds.
 
 ---
 
@@ -1445,7 +1510,7 @@ This is usually `~/.Rack2/plugins-linux-x64/`. Remove any old version of the plu
 
 The following figures are schematic panel diagrams (not a photorealistic Rack export), generated from the same coordinate constants that are also found in the `ModuleWidget` constructors – positions and colors therefore correspond to the actual panel. The coloring follows the panel's five-part color scheme: System (gray), Musical (violet), Section A (blue), Section B (orange), Stage modifier (turquoise) – see [1.](#sec1). The files are available as SVG (vector graphics, losslessly scalable) in the `docs/figures/` folder next to this file.
 
-Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 136HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
+Note: The figures date from before the SVG panels. Column structure and controls are still correct; widths (Sofonisba now 136HP, Bianca 16HP), individual positions (Amilcare grid, Bianca) and colours have changed since. The panel graphics in `res/*.svg` are authoritative.
 
 <a id="fig1"></a>
 
@@ -1477,4 +1542,4 @@ Referenced from [6.](#sec6) · [[#6. Amilcare – Trigger Expander|Obsidian]]. A
 *[[#Figure 4 – Bianca Panel (12HP)|Obsidian]]*
 
 ![Bianca Panel](figures/SofonisbaCvExpander_Panel.svg)<br>
-Referenced from [7.](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]. Stage Time CV and Slew Curve CV inputs with their attenuverters and offset/bias controls, the new Ratchet Warp Blend row (CV, attenuverter, global bias) below them, and the Gate A/B outputs (moved down by two rows). The phasor outputs are missing from this older figure; they sit to the right of each GATE, see `res/Bianca.svg`.
+Referenced from [7.](#sec7) · [[#7. Bianca – CV Expander|Obsidian]]. Stage Time CV and Slew Curve CV inputs with their attenuverters and offset/bias controls, the new Ratchet Warp Blend row (CV, attenuverter, global bias) below them, and the Gate A/B outputs (moved down by two rows). The GATE LENGTH column and the phasor outputs are missing from this older figure (Bianca is now 16HP wide); they sit to the right of each GATE, see `res/Bianca.svg`.

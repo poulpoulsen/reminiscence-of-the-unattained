@@ -41,7 +41,7 @@ Azzardo vereint sechs Bereiche rund um den Zufall:
 | **Fluctuating 1 / 2** | wandernde oder springende Zufallsspannung, dazu Pulse und Gates | nein, eigener Takt |
 | **Sample & Hold** | festgehaltene Werte einer beliebigen Spannung, abwechselnd auf zwei Ausgänge | ja |
 | **Integrator** | geglättete Spannung mit einstellbarer Zeit | nein |
-| **Noise** | drei Rauschfarben | nein |
+| **Noise** | drei Rauschfarben und eine stufenlose Mischung daraus | nein |
 
 Alle Steuerspannungen liegen zwischen 0 und 10 V. Die Bereiche sind intern nicht verbunden, jede Verbindung wird gesteckt. Fluctuating kann mit seinen Pulsen die übrigen Bereiche antreiben, eine externe Clock ist nicht nötig, lässt sich aber anschließen.
 
@@ -86,7 +86,10 @@ Eingänge sitzen auf hellem Grund, Ausgänge auf dunklen Platten.
 | `ALL`, `A`, `B`, `PULSE A`, `PULSE B` | Ausgänge |
 | Integrator `TIME`, `ATT` | Zeit und bipolarer Abschwächer für `CV` |
 | Integrator `IN`, `CV`, `OUT` | Signal, Zeitsteuerung, Ausgang |
-| `WHITE`, `PINK`, `DARK` | Rauschausgänge |
+| Noise `WHITE`, `PINK`, `DARK` | Rauschausgänge |
+| Noise Schieber | Mischung an `MIX`, links hell, rechts dunkel |
+| Noise `ATT`, `CV` | bipolarer Abschwächer und Eingang, steuert den Schieber |
+| Noise `MIX` | Ausgang der Mischung |
 
 ### 2.4 LEDs
 
@@ -367,6 +370,24 @@ Für eine kräftige, langsame Zufallsspannung aus Rauschen kommt das Rauschen zu
 
 Alle drei Ausgänge haben etwa denselben Pegel, rund 1,7 V Effektivwert, unabhängig von der Abtastrate. Anders als die Steuerspannungen ist Noise bipolar.
 
+### MIX: die drei Farben überblenden
+
+Der Schieber blendet stufenlos durch die drei Farben, das Ergebnis liegt an `MIX`. In den Stellungen links, Mitte und rechts steht der Griff genau unter `WHITE`, `PINK` und `DARK`. Außer an den beiden Enden sind immer alle drei beteiligt:
+
+| Schieber | `WHITE` | `PINK` | `DARK` |
+|---|---|---|---|
+| 0 % (links) | 100 % | – | – |
+| 25 % | 56 % | 38 % | 6 % |
+| 50 % (Standard) | 25 % | 50 % | 25 % |
+| 75 % | 6 % | 38 % | 56 % |
+| 100 % (rechts) | – | – | 100 % |
+
+In der Mitte steht also eine Mischung, kein reines Rosa. Das gibt es unverändert an `PINK`.
+
+**Gleiche Leistung (Equal Power):** `MIX` hat in jeder Stellung denselben Effektivwert wie die Einzelausgänge, rund 1,7 V. Beim Überblenden wird es also weder lauter noch leiser im Sinne der Spannung. Für das Ohr klingt die rechte Seite trotzdem leiser, weil der größte Teil von `DARK` unterhalb des Hörbereichs liegt. Das ist an den Einzelbuchsen genauso.
+
+**CV:** Die Spannung an `CV` wird mit `ATT` gewichtet und zum Schieber addiert. 10 V entsprechen dem ganzen Weg. Der Griff selbst bewegt sich dabei nicht.
+
 ---
 
 <a id="az-poly"></a>
@@ -383,7 +404,7 @@ Die Regler gelten für alle Kanäle gemeinsam. **Jeder Kanal hat seinen eigenen 
 | Fluctuating | `CV` und `CLOCK` beider Kanäle, gemeinsam für 1 und 2 |
 | Sample & Hold | `IN` und `PULSE`, der größeren Kanalzahl |
 | Integrator | `IN` und `CV`, der größeren Kanalzahl |
-| Noise | immer 1 |
+| Noise | `CV` für `MIX`, sonst 1; gilt für alle vier Ausgänge |
 
 Für Quantized, Stored, Fluctuating und Noise lässt sich die Kanalzahl im Kontextmenü fest auf 1 bis 16 stellen. Dann taktet **ein einziger Mono-Puls** alle Kanäle, und jeder liefert eigene Werte, zum Beispiel 16 verschiedene Zufallsspannungen auf einem Kabel.
 
@@ -402,7 +423,7 @@ Ein Mono-Kabel wirkt auf alle Kanäle. Hat ein polyphones Kabel weniger Kanäle,
 | **Channels quantized** | Auto / 1–16 | Auto |
 | **Channels stored** | Auto / 1–16 | Auto |
 | **Channels fluctuating** | Auto / 1–16 | Auto |
-| **Channels noise** | Auto / 1–16 | Auto (1 Kanal) |
+| **Channels noise** | Auto / 1–16 | Auto (ohne Kabel an `CV` 1 Kanal) |
 
 Die Einstellungen werden mit dem Patch gespeichert.
 
@@ -419,6 +440,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **`SHAPE`:** öffnet das Filter exponentiell bis zum Hundertfachen des Takts. Ganz rechts wird der Abtastwert direkt ausgegeben.
 - **`STEP`:** der Abtastwert vor dem Filter, 0 bis 10 V. Im Original gibt es diese Spannung nur im Inneren der Schaltung.
 - **Spannungsbereich von `OUT`:** Je weicher das Filter, desto kleiner würde die Schwankung. Eine Verstärkung um 5 V gleicht das aus und läuft zu 0 und 10 V hin sanft in die Grenze. Berechnet liegt `OUT` in der weichen Stellung bis etwa 17 Hz 90 % der Zeit zwischen 0,8 und 9,3 V.
+- **`MIX`:** Anteile (1−x)², 2x(1−x) und x² für `WHITE`, `PINK` und `DARK`, x ist die Schieberstellung von 0 bis 1. Die drei Farben entstehen aus demselben weißen Rauschen und sind deshalb verwandt; einfach addiert wäre die Summe unterwegs bis zu 2 dB zu laut, bei hohen Abtastraten noch etwas mehr. Azzardo berechnet diese Verwandtschaft für die aktuelle Abtastrate und gleicht sie aus.
 - **`GATE`:** Springt `RATE` per CV plötzlich stark nach oben, kann ein Gate bis zu 1 ms nach dem Puls beginnen, damit die Pause erhalten bleibt.
 - **Speichern:** Mit dem Patch werden die Registerstände von Quantized und Stored, die Werte von Sample & Hold und der Stand des Integrators gespeichert. Nach dem Laden geht es dort weiter. Fluctuating und Noise starten jedes Mal neu.
 - **Neues Modul und Initialize:** starten an einer zufälligen Stelle.
@@ -442,6 +464,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **Akkord aus einem Puls:** **Channels stored** auf 4, ein Mono-Puls an `PULSE`, `EVEN` über einen polyphonen Quantizer auf einen polyphonen Oszillator. Jeder Puls ergibt vier neue Töne.
 - **Immer feinere Stufen:** Ein langsamer LFO (0–10 V) auf Quantized `CV`, `N` ganz links, `ATT` ganz rechts – aus zwei Werten werden nach und nach 64.
 - **Verschobene Stimmung:** Eine langsame Hüllkurve auf Stored `CV` – `BELL` wandert als Ganzes von tiefen zu hohen Werten.
+- **Wind und Brandung:** Fluctuating `OUT` (`SHAPE` links, langsame `RATE`) auf `CV` von Noise, `ATT` etwas auf, `MIX` in ein Filter oder einen VCA – das Rauschen wird von selbst heller und dunkler.
 - **Rauschen als Zufallsquelle:** `WHITE` an Sample & Hold `IN`, eine Clock an `PULSE` – das klassische Zufallstreppchen, um 0 V herum.
 
 ---
@@ -460,6 +483,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 - **Fluctuating scheint stillzustehen:** Bei kleinster `RATE` dauert ein Takt 20 Sekunden. Steckt ein Kabel in `CLOCK`, läuft der Kanal nur mit Clock-Pulsen.
 - **`RATE` zeigt keine Hertz mehr:** In `CLOCK` steckt ein Kabel, der Regler stellt dann das Verhältnis zur Clock ein.
 - **Noise durch den Integrator fast stumm:** gewollt, siehe [Integrator](#az-integrator) ([[#8. Integrator|Obsidian]]).
+- **`MIX` klingt rechts leiser:** gewollt, die Leistung ist gleich, liegt bei `DARK` aber größtenteils unterhalb des Hörbereichs.
 - **`ALL` folgt bei schnellen Pulsen dem Eingang, statt zu halten:** Die Pulse kommen schneller als das Abtastfenster. Im Kontextmenü 0.1 ms wählen.
 - **Doppelklick auf `RATE` ergibt 1,58 Hz:** Das ist die Mitte des Regelwegs. Weil der Regler exponentiell läuft, ist sie das geometrische Mittel aus 0,05 und 50 Hz. Glatte Werte lassen sich per Rechtsklick eintippen, auch mit Komma.
 
@@ -471,6 +495,7 @@ Die Einstellungen werden mit dem Patch gespeichert.
 
 - **Schieberegister statt einfacher Zufallszahlen.** Die leichten Zusammenhänge zwischen aufeinanderfolgenden Werten machen den Charakter des Originals aus.
 - **Echtes Rosa bei `PINK`.** Die aus dem Plan gelesenen Bauteilwerte ergeben ein dunkleres Rauschen als dort bezeichnet; ich habe mich an die Bezeichnung gehalten.
+- **`MIX` mit Schieber.** Gibt es im Original nicht. Beim Patchen fehlte mir ein stufenloser Übergang zwischen den drei Farben. Alle drei sind gleichzeitig beteiligt, nicht nur die beiden Nachbarn, und die Leistung bleibt überall gleich.
 - **Polyphon mit gemeinsamen Reglern,** ohne Kanalwahl wie bei Minerva oder Partita. Jeder Kanal hat ohnehin eigenen Zufall, Unterschiede kommen über polyphone CV.
 - **Bipolare Abschwächer an den CV-Eingängen.** Gibt es im Original nicht, sind aber immer nützlich.
 - **`PULSE` und `PROB` an Fluctuating.** Gibt es im Original nicht, angeregt durch ein anderes Rack-Modul. Azzardo braucht dadurch keine externe Clock.

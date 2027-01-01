@@ -22,7 +22,8 @@ Aufruf:
 """
 
 from panel_common import (COL, FS_TITLE, FS_HEAD, FS_LABEL, FS_BRAND, PLUGIN_NAME,
-                          Layout, Panel, Preview, run, panel_width)
+                          Layout, Panel, Preview, run, panel_width,
+                          HP_MM, PANEL_H)
 
 # ---------------------------------------------------------------------------
 # Geometrie (Bauteilpositionen gehen ueber LAYOUT an PanneggioWidget)
@@ -36,6 +37,11 @@ Y_PLUGIN = 6.9
 Y_SUBTITLE = 9.3
 
 FX0, FX1 = 3.0, W - 3.0
+
+# Schrauben wie bei Pieghe: oben auf Hoehe des Namens, unten mit gleichem Abstand
+# zum Rand, seitlich buendig mit den Rahmen (die Schraube ist 1 HP breit)
+SCREW_X = (FX0 + HP_MM / 2, FX1 - HP_MM / 2)
+SCREW_Y = (Y_TITLE, PANEL_H - Y_TITLE)
 
 # Kanalwahl (wie Minerva)
 CH_TOP, CH_BOTTOM = 12.0, 31.0
@@ -63,7 +69,7 @@ JACK_LBL = 6.1             # Mitte der Buchsenbeschriftung (Rack-Test 2026-12-28
 
 # Werte, die Panneggio.cpp braucht -> src/PanneggioLayout.hpp
 LAYOUT = Layout("src/PanneggioLayout.hpp", "PanneggioLayout",
-                "SEL_X ACT_X SEL_Y COL_X KNOB_Y ATT_Y CV_Y IO_Y",
+                "SCREW_X SCREW_Y SEL_X ACT_X SEL_Y COL_X KNOB_Y ATT_Y CV_Y IO_Y",
                 globals())
 
 COLUMNS = (("TIMBRE", "sec_a"), ("SYMMETRY", "sec_a"), ("ORDER", "sec_b"))
@@ -102,7 +108,7 @@ def build(te):
 
 def preview_layer():
     v = Preview()
-    v.screws(W)
+    v.screws(W, xs=SCREW_X, ys=SCREW_Y)
     v.select(SEL_X, SEL_Y)
     v.activate(ACT_X, SEL_Y)
     for x, value in zip(COL_X, KNOB_VALUES):

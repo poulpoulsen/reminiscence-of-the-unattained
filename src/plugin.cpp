@@ -20,4 +20,5 @@ void init(Plugin* p) {
 	p->addModel(modelScacchi);
 	p->addModel(modelAzzardo);
 	p->addModel(modelPanneggio);
+	p->addModel(modelPieghe);
 }

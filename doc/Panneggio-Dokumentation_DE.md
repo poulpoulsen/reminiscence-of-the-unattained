@@ -23,6 +23,7 @@ Modul im Plugin *reminiscence of the unattained* · 12 HP · polyphon bis 16 Kan
 11. [Patch-Ideen](#pa-patches) ([[#11. Patch-Ideen|Obsidian]])
 12. [Hinweise und Eigenheiten](#pa-hinweise) ([[#12. Hinweise und Eigenheiten|Obsidian]])
 13. [Designentscheidungen](#pa-entscheidungen) ([[#13. Designentscheidungen|Obsidian]])
+14. [Expander Pieghe](#pa-pieghe) ([[#14. Expander Pieghe|Obsidian]])
 
 ---
 
@@ -35,7 +36,7 @@ Panneggio macht aus einfachen Wellenformen obertonreiche Klänge. Dafür hat es 
 - **Der Falter** klappt die Spitzen einer Welle um, statt sie abzuschneiden. Je lauter das Signal am Falter ist, desto mehr Falten entstehen. Am besten eignet sich ein Sinus.
 - **Der zweite Former** braucht ein Dreieck. Er macht daraus eine Säge mit einem kleinen Absatz in der Mitte.
 
-`TIMBRE` und `SYMMETRY` wirken auf beide Former, `ORDER` blendet vom Falter zum zweiten Former über.
+`TIMBRE` und `SYMMETRY` wirken auf beide Former, `ORDER` blendet vom Falter zum zweiten Former über. Mit dem Expander [Pieghe](#pa-pieghe) ([[#14. Expander Pieghe|Obsidian]]) lässt sich jede Faltung einzeln regeln.
 
 **Schnellstart:** Dreieck eines VCO an `TRI`, `OUT` an den Mixer. `TIMBRE` aufdrehen, dann `ORDER` bewegen.
 
@@ -240,3 +241,77 @@ Die Einstellungen gelten für alle Kanäle und werden mit dem Patch gespeichert.
 - **Gleichbleibender Pegel beim zweiten Former.** Mit der angenommenen Optokoppler-Kennlinie allein würde er beim Aufdrehen mehr als doppelt so laut. Die Referenzdokumentation nennt aber denselben Pegel an beiden Enden, und so ist er auch leichter zu spielen.
 - **Circuit und Clean.** Beide bleiben wählbar. Circuit klingt runder und ist der Standard.
 - **Hochpass an `TRI`.** Beim ersten Test hing ein LFO mit 0 bis 10 V am Eingang, und die halbe Welle fehlte. Das soll niemandem sonst passieren.
+
+---
+
+<a id="pa-pieghe"></a>
+
+## 14. Expander Pieghe
+
+Pieghe (14 HP) regelt jede der fünf Faltungen einzeln: wo sie einsetzt und wie stark sie ausfällt. *Pieghe* ist italienisch für „Falten“.
+
+In Grundstellung klingt Panneggio mit Pieghe genauso wie ohne. Pieghe wirkt nur auf den Falter, der zweite Former bleibt unberührt.
+
+### Panel
+
+Jede Zeile gehört zu einer Faltung, die Nummer steht in der Mitte.
+
+| Element | Funktion |
+|---|---|
+| `LINK` | leuchtet, wenn Pieghe von einem Panneggio bedient wird |
+| `CHANNEL` | Kanal, dessen Werte die Regler zeigen |
+| `POSITION` | verschiebt den Einsatz der Faltung, −100 bis +100 %, Mitte = Original |
+| `AMOUNT` | Stärke der Faltung, 0 bis 100 %, 100 % = Original |
+| `ATT` | bipolarer Abschwächer für die `CV`-Buchse daneben, Mitte = aus |
+| `CV` | Steuereingang, addiert sich zum Regler |
+
+### POSITION und AMOUNT
+
+![Faltkurve mit geregelter Faltung 3](figures/Pieghe_Folds.svg)<br>
+*Kennlinie des Falters, waagerecht die Spannung am Falter, senkrecht sein Ausgang. Links `AMOUNT`, rechts `POSITION` der dritten Faltung. Die Ziffern markieren die fünf Faltungen.*
+
+- **`AMOUNT`** regelt, wie weit das Signal an dieser Faltung umklappt. Bei 0 % ist die Faltung weg, die Kurve läuft gerade zur nächsten.
+- **`POSITION`** verschiebt den Umkehrpunkt um bis zu ±0,4 V. Das entspricht etwa ±7 % am Regler `TIMBRE`: nach links setzt die Faltung früher ein, nach rechts später. Die Faltungen können sich nicht überholen.
+- Beides wirkt auf die obere und die untere Halbwelle gleich.
+- Eine Faltung ist nur zu hören, wenn `TIMBRE` das Signal bis zu ihr treibt, siehe die Tabelle bei [TIMBRE](#pa-timbre) ([[#4. TIMBRE|Obsidian]]). Zum Ausprobieren `TIMBRE` auf 100 % stellen.
+
+### Steuerspannungen
+
+| Eingang | Bereich | Wirkung bei `ATT` +100 % |
+|---|---|---|
+| `POSITION` `CV` | ±5 V | 5 V = von der Mitte bis zum Anschlag |
+| `AMOUNT` `CV` | 0 bis 10 V | 10 V = ganzer Reglerweg |
+
+`AMOUNT` steht ab Werk auf 100 %, eine positive CV kann dort nichts mehr erhöhen. Entweder den Regler auf 0 % drehen oder `ATT` nach links, dann senkt die CV die Faltung ab. Beide Eingänge arbeiten ohne Trägheit bis in den Audiobereich.
+
+### Andocken
+
+- Pieghe **rechts** neben einem Panneggio gehört immer zu diesem.
+- Pieghe **links** neben einem Panneggio gehört zu ihm, wenn links vom Pieghe kein weiterer Panneggio steht und der Panneggio rechts keinen eigenen Pieghe hat.
+- Ein Panneggio bedient höchstens einen Pieghe.
+- Steht Pieghe auf Bypass, gilt wieder die Originalkurve.
+
+### Polyphonie
+
+Jeder der 16 Kanäle hat eigene Werte. Die Regler zeigen immer den Kanal, der an Panneggio mit `ACTIVATE` gewählt ist. In der Einstellung Auto zählen auch die CV-Eingänge von Pieghe für die Kanalzahl.
+
+Rechtsklick auf einen Regler überträgt seinen Wert: **Apply to all 16 channels**, **Apply to all 5 folds** oder **Apply to all folds and channels**.
+
+### Patch-Ideen
+
+- **Wandernde Falten:** fünf langsame LFOs mit verschiedenem Tempo auf die fünf `POSITION` `CV`. Der Klang bleibt in Bewegung, ohne dass sich `TIMBRE` ändert.
+- **Falten nacheinander:** `TIMBRE` auf 100 %, alle `AMOUNT` auf 0 %, `ATT` auf +100 %. Fünf versetzte Hüllkurven öffnen die Faltungen in beliebiger Reihenfolge.
+- **Lücken im Spektrum:** nur Faltung 2 oder 4 auf 0 %. Die Welle bekommt breite, flache Stellen.
+- **Raue Kante:** ein Oszillator im Audiobereich auf ein einzelnes `POSITION` `CV`.
+
+### Hinweise
+
+- **Der Klang wird sehr leise:** `AMOUNT` 1 steht um 25 %, `TIMBRE` nahe 0 %. Der erste Umkehrpunkt liegt dann bei 0 V. Darunter kommt das Signal umgepolt wieder.
+- **Alle `AMOUNT` auf 0 %:** Die Kurve ist eine flache, umgepolte Gerade. Bei kleinem `TIMBRE` ist das deutlich leiser als das Original.
+- **Aliasing:** Mit eingeschaltetem *Output lowpass* ändert sich wenig. Ohne ihn werden hohe Töne rauer, wenn benachbarte Faltungen dicht zusammenstehen. Dann hilft mehr *Oversampling*.
+
+### Designentscheidungen
+
+- **`AMOUNT` als Höhe des Umkehrpunkts.** Die Verstärkung einer Faltstufe herunterzudrehen, läge näher. Die Stufen heben sich aber gegenseitig auf: Fehlt eine, liefe das Signal auf bis zu 60 V hoch und würde nur noch abgeschnitten. So bleibt die Kurve immer in ihrem gewohnten Rahmen.
+- **Unabhängige Positionen.** Jede Faltung hat ihren eigenen Bereich. Größere Wege wären möglich, dann müssten sich die Faltungen aber gegenseitig verschieben, und das Aliasing nähme deutlich zu.
+- **Kein eigener Kanalwähler.** Pieghe folgt der Kanalwahl von Panneggio. Beide Module zeigen so immer denselben Kanal.

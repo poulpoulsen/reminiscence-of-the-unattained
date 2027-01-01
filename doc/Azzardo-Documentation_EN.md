@@ -41,7 +41,7 @@ Azzardo combines six sections, all to do with chance:
 | **Fluctuating 1 / 2** | a wandering or stepped random voltage, plus pulses and gates | no, has its own clock |
 | **Sample & Hold** | held values of any voltage, alternating between two outputs | yes |
 | **Integrator** | a smoothed voltage with adjustable time | no |
-| **Noise** | three colours of noise | no |
+| **Noise** | three colours of noise and a continuous blend of them | no |
 
 All control voltages lie between 0 and 10 V. The sections are not connected internally; every connection is patched. Fluctuating can drive the other sections with its pulses, so no external clock is needed, but one can be connected.
 
@@ -86,7 +86,10 @@ Inputs sit on the light background, outputs on dark plates.
 | `ALL`, `A`, `B`, `PULSE A`, `PULSE B` | outputs |
 | Integrator `TIME`, `ATT` | time, and attenuverter for `CV` |
 | Integrator `IN`, `CV`, `OUT` | signal, time control, output |
-| `WHITE`, `PINK`, `DARK` | noise outputs |
+| Noise `WHITE`, `PINK`, `DARK` | noise outputs |
+| Noise slider | blend at `MIX`, left bright, right dark |
+| Noise `ATT`, `CV` | attenuverter and input, controls the slider |
+| Noise `MIX` | output of the blend |
 
 ### 2.4 LEDs
 
@@ -367,6 +370,24 @@ For a strong, slow random voltage made from noise, send the noise to Sample & Ho
 
 All three outputs have about the same level, roughly 1.7 V RMS, regardless of the sample rate. Unlike the control voltages, Noise is bipolar.
 
+### MIX: blending the three colours
+
+The slider blends continuously through the three colours, and the result appears at `MIX`. In the left, middle and right positions the handle sits exactly below `WHITE`, `PINK` and `DARK`. Except at the two ends, all three always take part:
+
+| Slider | `WHITE` | `PINK` | `DARK` |
+|---|---|---|---|
+| 0 % (left) | 100 % | – | – |
+| 25 % | 56 % | 38 % | 6 % |
+| 50 % (default) | 25 % | 50 % | 25 % |
+| 75 % | 6 % | 38 % | 56 % |
+| 100 % (right) | – | – | 100 % |
+
+The middle is therefore a mixture, not pure pink. Pure pink remains available at `PINK`.
+
+**Equal power:** In every position `MIX` has the same RMS level as the single outputs, roughly 1.7 V. In terms of voltage, blending makes it neither louder nor quieter. To the ear the right side still sounds quieter, because most of `DARK` lies below the audible range. The single jacks behave in the same way.
+
+**CV:** The voltage at `CV` is scaled by `ATT` and added to the slider. 10 V correspond to the full travel. The handle itself does not move.
+
 ---
 
 <a id="az-poly"></a>
@@ -383,7 +404,7 @@ The knobs apply to all channels together. **Every channel has its own randomness
 | Fluctuating | `CV` and `CLOCK` of both channels, shared by 1 and 2 |
 | Sample & Hold | `IN` and `PULSE`, whichever has more channels |
 | Integrator | `IN` and `CV`, whichever has more channels |
-| Noise | always 1 |
+| Noise | `CV` for `MIX`, otherwise 1; applies to all four outputs |
 
 For Quantized, Stored, Fluctuating and Noise the channel count can be fixed to 1 to 16 in the context menu. **A single mono pulse** then clocks all channels and each delivers its own values, for example 16 different random voltages on one cable.
 
@@ -402,7 +423,7 @@ A mono cable acts on all channels. If a polyphonic cable carries fewer channels 
 | **Channels quantized** | Auto / 1–16 | Auto |
 | **Channels stored** | Auto / 1–16 | Auto |
 | **Channels fluctuating** | Auto / 1–16 | Auto |
-| **Channels noise** | Auto / 1–16 | Auto (1 channel) |
+| **Channels noise** | Auto / 1–16 | Auto (1 channel without a cable in `CV`) |
 
 The settings are saved with the patch.
 
@@ -419,6 +440,7 @@ The settings are saved with the patch.
 - **`SHAPE`:** opens the filter exponentially up to one hundred times the clock. Fully right, the sampled value is output directly.
 - **`STEP`:** the sampled value before the filter, 0 to 10 V. In the original this voltage only exists inside the circuit.
 - **Voltage range of `OUT`:** The smoother the filter, the smaller the movement would become. A gain around 5 V compensates for this and eases gently into the limits at 0 and 10 V. In calculations, `OUT` lies between 0.8 and 9.3 V for 90 % of the time in the smooth position, up to about 17 Hz.
+- **`MIX`:** shares (1−x)², 2x(1−x) and x² for `WHITE`, `PINK` and `DARK`, where x is the slider position from 0 to 1. The three colours are made from the same white noise and are therefore related; simply added, the sum would be up to 2 dB too loud along the way, slightly more at high sample rates. Azzardo calculates this relationship for the current sample rate and compensates for it.
 - **`GATE`:** If a CV suddenly raises `RATE` a lot, a gate can start up to 1 ms after the pulse so that the pause is kept.
 - **Saving:** The patch stores the register states of Quantized and Stored, the values of Sample & Hold and the state of the integrator. After loading they continue from there. Fluctuating and Noise start afresh each time.
 - **New module and Initialize:** start at a random position.
@@ -442,6 +464,7 @@ The settings are saved with the patch.
 - **A chord from one pulse:** **Channels stored** set to 4, a mono pulse at `PULSE`, `EVEN` through a polyphonic quantizer into a polyphonic oscillator. Every pulse gives four new notes.
 - **Finer and finer steps:** a slow LFO (0–10 V) into Quantized `CV`, `N` fully left, `ATT` fully right – two values gradually become 64.
 - **Shifting mood:** a slow envelope into Stored `CV` – `BELL` moves as a whole from low to high values.
+- **Wind and surf:** Fluctuating `OUT` (`SHAPE` left, slow `RATE`) into `CV` of Noise, `ATT` slightly up, `MIX` into a filter or VCA – the noise grows brighter and darker by itself.
 - **Noise as a random source:** `WHITE` into Sample & Hold `IN`, a clock into `PULSE` – the classic random staircase, centred on 0 V.
 
 ---
@@ -460,6 +483,7 @@ The settings are saved with the patch.
 - **Fluctuating seems to stand still:** At the lowest `RATE` one clock period lasts 20 seconds. With a cable in `CLOCK` the channel only runs on clock pulses.
 - **`RATE` no longer shows hertz:** There is a cable in `CLOCK`; the knob then sets the ratio to the clock.
 - **Noise through the integrator is almost silent:** intended, see [Integrator](#az-integrator) ([[#8. Integrator|Obsidian]]).
+- **`MIX` sounds quieter on the right:** intended, the power is the same, but with `DARK` most of it lies below the audible range.
 - **`ALL` follows the input instead of holding when pulses are fast:** The pulses arrive faster than the sampling window. Choose 0.1 ms in the context menu.
 - **Double-clicking `RATE` gives 1.58 Hz:** This is the middle of the knob travel. Because the knob is exponential, it is the geometric mean of 0.05 and 50 Hz. Round values can be typed in by right-click.
 
@@ -471,6 +495,7 @@ The settings are saved with the patch.
 
 - **Shift registers instead of plain random numbers.** The slight relationships between successive values make up the character of the original.
 - **True pink noise at `PINK`.** The component values read from the schematic give a darker noise than labelled there; I followed the label.
+- **`MIX` with a slider.** Not present in the original. While patching I missed a continuous transition between the three colours. All three take part at the same time, not just the two neighbours, and the power stays the same everywhere.
 - **Polyphonic with shared knobs,** without a channel selection as on Minerva or Partita. Every channel has its own randomness anyway; differences come from polyphonic CV.
 - **Attenuverters on the CV inputs.** Not present in the original, but always useful.
 - **`PULSE` and `PROB` on Fluctuating.** Not present in the original, inspired by another Rack module. They free Azzardo from needing an external clock.
